@@ -8,37 +8,39 @@ Runs a small cluster of NVIDIA DGX Spark computers from a Windows PC: live statu
 
 Each Spark appears as a drive in a file explorer. Its GPU, CPU, unified memory, power, disks and network are on a live panel, the models on its disks are listed and downloaded, models are loaded and unloaded through recipes, and every Spark can be locked, put to sleep, shut down, restarted or woken from the same window.
 
-It is one app of the Hoard family: it works on its own, from the Hoard Hub, from Faustus and from any MCP client. Faustus reads it to use the Sparks as its default model backend.
+It is one app of the Hoard family. Run it on its own or from the Hoard Hub. It publishes the running model endpoints for Faustus and exposes its tools to MCP clients.
 
 ## What it does
 
 **Cluster status**
-- **Equipo**: one card per Spark with state, uptime, GPU use, temperature, power and clock, CPU use per core, unified memory, disk, CX7 links and the models it serves (head or worker). A Task Manager-style view per Spark with large charts, processes, containers, detected inference servers and network interfaces.
-- **Red CX7 - Pares de Sparks**: reads each pair's detected link state, speed, MTU and destination addresses from cached metrics. A manual read, not a connectivity or throughput test.
-- **Historial**: per-minute samples kept for 90 days by default (GPU use, CPU, unified memory, temperature, power), shown over 1 h to 30 days for all Sparks or one, with a crosshair, gaps and outages marked, and a summary per Spark including energy in kWh and, with a price set, the cost.
-- **Avisos**: a Spark whose probe keeps failing, or a model server whose health check keeps failing, opens an incident: a banner on every page, the list of outages with start and duration, an event on the family bus and a notification through the hub. Powering a Spark off from the app is recorded as expected.
-- **GPU errors**: new kernel messages of each Spark are read every minute and the ones reporting an NVIDIA Xid, a full-chip reset or a GSP failure are kept, flagged on the Spark card and announced. It only warns; it never restarts or resets anything.
+- **Cluster**: one card per Spark with state, uptime, GPU use, temperature, power and clock, CPU use per core, unified memory, disk, CX7 links and the models it serves (head or worker). A Task Manager-style view per Spark with large charts, processes, containers, detected inference servers and network interfaces.
+- **CX7 network · Spark pairs**: a manual read of cached link state, speed and MTU per interface, with detected destination addresses for each direction of a pair.
+- **History**: per-minute samples kept for 90 days by default. Charts show GPU use, unified memory, temperature and power over 1 h to 30 days for all Sparks or one, with a crosshair, gaps and outages. The API also returns CPU history. The summary shows energy per Spark in kWh and, with a price set, the cost.
+- **Alerts**: repeated probe or model health failures open an incident after a configurable delay (90 seconds by default). Active incidents appear in a banner and History lists outages with start time and duration. With the Hub connected, the app publishes events and can send notifications. Powering a Spark off, restarting it or putting it to sleep from the app marks the resulting outage as expected.
+- **GPU errors**: by default, the app reads new kernel messages from enabled Sparks every minute and keeps reports of NVIDIA Xid, full-chip reset and GSP failures, flagged on the Spark card and listed in Serving. Hub notifications are configurable. The watcher only reports errors.
 
 **Serving**
-- **Sirviendo**: live figures of every running inference server read from the metrics page each vLLM server publishes: generation and prompt-reading tokens per second with a ten-minute chart, requests running and waiting, KV cache use, tokens per step and acceptance of speculative decoding, median and 95th percentile of time to first token and between tokens, preemption warnings, tokens served so far and the base URL ready to copy.
+- **Serving**: live figures for running inference servers that publish vLLM metrics: generation and prompt-reading tokens per second with a ten-minute chart, requests running and waiting, KV cache use, tokens per step and acceptance of speculative decoding, median and 95th percentile of time to first token and between tokens, preemption warnings, tokens served so far and the base URL ready to copy.
 - **Clients** of each server, taken from the container's access log and, on this PC, from the operating system's connection table, with names you can edit.
-- **Velocidad**: a measurement you start explicitly (it asks first) that runs at 1, 8, 16 and 64 concurrent streams with unique prompts and reports aggregate and per-stream tokens per second, first-token p50 and p95 and failed requests. The last 20 results per server are kept, and **Comparar mediciones** compares two saved cards level by level.
-- **Capacidad**: the context the server accepts, the KV pool in tokens and what the recipe recorded as verified.
+- **Speed**: a measurement you start explicitly (it asks first) that runs at 1, 8, 16 and 64 concurrent streams with unique prompts and reports aggregate and per-stream tokens per second, first-token p50 and p95 and failed requests. The last 20 results per server are kept, and **Compare measurements** compares two saved cards level by level.
+- **Capacity**: the context the server accepts, the KV pool in tokens and what the recipe recorded as verified.
 
 **Files and models**
-- **Archivos**: an explorer with every Spark as a drive: address bar, history, search, details and icon views, hidden files, preview of text, JSON, images, video and audio, in-place editing of text files, upload by drag and drop, download, new folder and file, rename, cut/copy/paste, sending to other Sparks over the CX7 cables, properties and a trash per Spark with restore. Writes stay inside the Spark user's home folder.
-- **Modelos**: what is loaded now with its OpenAI-compatible URL; recipes with Load, Unload and Restart; models on each disk with size, architecture, quantisation and context; downloads from Hugging Face (optionally only files matching patterns); copies between Sparks over CX7 (rsync, resumable, with an optional destination folder); jobs with progress, logs and detail view.
+- **Files**: an explorer with every Spark as a drive: address bar, history, search, details and icon views, hidden files, preview of text, JSON, PDF, images, video and audio, in-place editing of text files, upload by drag and drop, download, new folder and file, rename, cut/copy/paste, properties and a trash per Spark with restore. The explorer limits ordinary file edits to the SSH user's home. Transfers to other Sparks use CX7 when available and the LAN otherwise.
+- **Models**: what is loaded now with its OpenAI-compatible URL; recipes with Load, Unload and Restart; models on each disk with size, architecture, quantisation and context; downloads from Hugging Face with optional file patterns and gated-model access configured in Settings; resumable rsync copies between Sparks over CX7 or the LAN, with an optional destination folder. Track job progress, filter by Spark and state, open details and logs, or cancel a running job.
 - **Recipes**: a folder with `recipe.json` and the scripts that start and stop a server (`start.sh`, `stop.sh`, optional `health.sh` and `logs.sh`). Loading copies the folder to each Spark it uses, starts it as a detached job and waits until the head answers on its port; conflicts with another loaded recipe are reported and the other can be unloaded first. Measured recipes show input tokens, generation speed, time to first token and retrieval results from their recorded data.
-- **Recovery**: a managed recipe that degenerates (two complete structural canary failures) can be reloaded through the existing lifecycle, under the principal-model lock; see [`docs/recovery.md`](docs/recovery.md).
+- **Recovery**: a reported structural failure in a managed recipe can trigger a reload after two failed canary checks and an idle check, under the principal-model lock and a Hub lease. See [recovery](docs/recovery.md).
 
 **Power and desktop**
-- Lock, sleep, shut down and restart one Spark or all of them; waking uses wake-on-LAN with the wired MAC address learnt while the Spark was on. Models are unloaded before a shutdown.
-- **Escritorio**: from a Spark's page, shows and drives its own graphical desktop in the browser. On demand the Spark runs a VNC server with an XFCE session on a virtual screen, used with a built-in noVNC client: fullscreen, resolution that follows the window, two-way clipboard, and it works at phone width. Installation is a confirmed job.
+- Lock, sleep, shut down and restart one Spark or all of them. Waking uses wake-on-LAN with the wired MAC address learnt while the Spark was on. Before sleep, shutdown or restart, the app attempts to unload the affected deployments by default.
+- **Desktop**: from a Spark's page, open and control its XFCE session on a virtual screen over VNC, including from a mobile browser. The built-in noVNC client supports fullscreen, resizing and two-way clipboard for text and images when the browser grants access. Installation is a confirmed job. Drop files on the viewer to upload them to the Spark. The session stops after 30 minutes without a viewer by default.
 
 **Endpoints for other programs**
-- `GET /api/endpoints` lists the inference servers running now, the default recipe first. `GET /api/serving` returns the live figures of those servers.
+- `GET /api/health` identifies the service, and `GET /api/overview` returns the live cluster status. `GET /api/endpoints` lists running inference servers, with the configured default chat recipe first when available. `GET /api/serving` returns serving figures and clients. `GET /api/history` and `GET /api/alerts` expose metric history and incidents.
 
 ## Run it
+
+Use Python 3.11 or later.
 
 ```
 python -m venv venv
@@ -46,11 +48,23 @@ venv\Scripts\pip install -r requirements.txt
 venv\Scripts\python -m prometheus_hoard        # http://127.0.0.1:5205
 ```
 
-The Sparks are reached with the SSH configuration of the PC (`~/.ssh/config` and its `Include`s). In Ajustes each Spark can have a different address or a jump host. `PROMETHEUS_FAKE=1` starts an invented three-Spark cluster in a temporary folder, for trying the interface without hardware. The recipes folder is a setting.
+Open the URL printed at startup. The launcher listens on loopback by default and opens a browser with `--browser`. Use `--no-browser` or `HOARD_NO_BROWSER=1` to suppress opening it. The interface defaults to Spanish (Spain) and saves your choice of Spanish or English. You can install it from a supported browser.
+
+The app reads the host computer's SSH configuration (`~/.ssh/config` and its `Include` directives). In Settings each Spark can have a different address or a jump host. The remote helpers use `python3` on the Spark. If the Hub has moved Prometheus to a Spark, use the Hub to bring it back before launching the PC copy.
+
+| Setting | What it controls |
+| --- | --- |
+| `PROMETHEUS_PORT` / `--port` | Preferred port (default 5205). If another service occupies it, the launcher picks a free port unless `PORT_STRICT=1` is set. |
+| `PROMETHEUS_DATA_DIR` / `--data-dir` | Settings and app state. Defaults to `data/` in a checkout. |
+| `PROMETHEUS_ALLOWED_HOSTS` / `--host` | Extra allowed request hosts (comma-separated) and, separately, the listen address. |
+| `PROMETHEUS_SSH_DIR` | SSH configuration directory. Defaults to `~/.ssh`. |
+| `PROMETHEUS_RECIPES_DIR` | Initial recipes folder when a folder has yet to be saved in Settings. |
+| `PROMETHEUS_FAKE=1` | Simulated cluster with three Sparks on fresh settings, without SSH. Use a separate data directory for the demo: it stores demo files and replaces the recipes-folder setting there. |
 
 ## Connect to Faustus and the Hoard family
 
-- **MCP**: `python mcp_server.py` is the stdio bridge (about fifty tools); `faustus-plugin.json` describes it for Faustus and the Hoard Hub. Destructive tools (permanent deletes, emptying the trash, deleting a model, power actions, shell commands) need `confirm=true`.
+- **MCP**: `python mcp_server.py` runs the stdio bridge for the 53 app tools. `faustus-plugin.json` describes it for Faustus and the Hoard Hub. The bridge reads the catalogue at `GET /api/agent/tools` and calls `POST /api/agent/call` with the app's Bearer token. Set `PROMETHEUS_URL` for a different loopback URL and `PROMETHEUS_TOKEN_FILE` or `PROMETHEUS_TOKEN` to override the token source. For an isolated instance, give the bridge the same `PROMETHEUS_DATA_DIR` and set `PROMETHEUS_PORT` or `PROMETHEUS_URL` to match the server. Set `PROMETHEUS_BRIDGE_AUTOSTART=0` to require an already running app.
+- **Confirmation**: `confirm=true` is required for permanent deletes, emptying the trash, deleting a model, shutdown/restart/sleep, shell commands, desktop installation and running a speed measurement.
 - **Tool groups**:
 
 | Area | Tools |
@@ -64,17 +78,17 @@ The Sparks are reached with the SSH configuration of the PC (`~/.ssh/config` and
 | Settings | `settings_get`, `settings_set` |
 
 - **Copilot**: a floating Faustus button opens the assistant in a side panel. It is told which Spark, deployments and settings are open and any unsaved fields (the model-hub token and file contents are never sent); the view reloads in place after each turn and settings send only the fields you changed (`nodes_patch`, `nodes_remove`).
-- **Hub**: events `prometheus.alert.spark_down`, `spark_up`, `server_down` and `server_up`, notifications, and a lease on the principal model so only one app reloads it at a time.
-- **Skills**: `cluster-model-serving`, `deployment-patterns`, `docker-patterns` and `performance-optimization` are offered to connecting agents.
+- **Hub**: the app publishes `prometheus.alert.spark_down`, `prometheus.alert.spark_up`, `prometheus.alert.server_down` and `prometheus.alert.server_up`. Managed recovery uses a Hub lease. Set `HOARD_HUB_URL` to point to a specific Hub.
+- **Skills**: the manifest requests `cluster-model-serving`, `deployment-patterns`, `docker-patterns` and `performance-optimization`. When the skill shelf has entries, the bridge offers them as prompts and adds `skills_list`, `skill_read`, `skills_library` and `skills_assign`. A shelf served by the app also exposes `skills_refresh` through HTTP and MCP. `HOARD_SKILLS=0` disables the shelf and `HOARD_COPILOT=0` disables the copilot.
 
 ## Limits
 
-- Serving figures come only from vLLM's metrics page; a server of another engine is listed with the reason it has no figures. About 15 minutes of samples are kept in memory, so charts start empty after a restart.
-- One client address is one device: programs on other computers are not told apart and a proxy hides its clients. Token totals only count what the app saw while it ran.
+- Live serving figures come from vLLM metrics. Servers that lack those metrics are listed with a status explaining why the figures are unavailable. About 15 minutes of chart samples are kept in memory, so charts start empty after a restart.
+- One client address is one device. Programs on other computers share that device's entry, and requests through a proxy appear under the proxy's address. Token totals derive from sampled server counters and persist across app restarts.
 - The speed measurement competes with whatever else uses the model, and a server that rejects `ignore_eos` may end some streams early.
 - The remote desktop is a VNC session of its own, not the Spark's console: no 3D acceleration or audio, and what is open in it closes when it stops. Installing it needs passwordless `sudo` for `apt-get`.
 - Shutdown, restart and sleep need passwordless `sudo` (or a polkit rule) on the Sparks; wake-on-LAN needs it enabled in the firmware.
-- It does not install drivers, change the Sparks' network or build inference engines; recipes do that. Whole folders cannot be downloaded to the PC in one go.
+- Recipes run their own setup scripts. Downloads from the file explorer are per file.
 
 ## Project layout
 
@@ -85,6 +99,8 @@ The Sparks are reached with the SSH configuration of the PC (`~/.ssh/config` and
 | `mcp_server.py` | Stdio MCP bridge |
 | `docs/` | Architecture, recovery, screenshots |
 | `tests/` | pytest suite |
+
+Install the Python development dependencies with `python -m pip install -e ".[dev]"` for the backend tests. The UI build uses the development dependencies in `package.json`. For UI development, `npm run client` serves the client on `VITE_PORT` (5173 by default) and proxies API requests to `PROMETHEUS_PORT` (or `PORT`, then 5205).
 
 ```
 python -m pytest           # backend, against the invented cluster

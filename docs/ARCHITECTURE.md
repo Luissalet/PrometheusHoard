@@ -6,7 +6,7 @@ are unchanged. Accepted requests/job IDs are separate from later draft edits;
 closed instances cannot close a new dialog. A stable close callback preserves
 autofocus through parent job refreshes. The model-copy context carries the source,
 selected destinations, draft and accepted request, not an inferred resolved path.
-No backend, catalogue45, dependency, job metadata or stored history changes.
+The dialog uses the existing backend, dependencies, job metadata and stored history.
 
 The Jobs view sends Spark/state filters to the existing jobs_list handler before
 the fixed limit of 50; its Finished view alone retains the incumbent local non-running
@@ -19,7 +19,7 @@ provider distinguishes requested/result criteria, loading/error, visible IDs and
 the selected job from download drafts. No backend/schema/storage/dependency or
 poll interval changes; existing 2/8s polling considers global active jobs as well.
 
-The existing Hugging Face download modal exposes `model_download(include)` as optional literal lines. `download-request.js` trims line edges, removes empty lines and omits include when empty; it performs no file matching. The native downloader, its whole-repository expected size and job lifecycle remain unchanged. A modal-local draft snapshot keeps later edits unsent after an accepted request and prevents a closed instance from closing a later modal. Its stable close callback prevents parent job refreshes from rerunning autofocus while editing patterns; Modal and shared hooks are unchanged. The creation context exposes requested include strings with object_id null; patterns are not added to saved job.meta. FakeWorld does not simulate pattern selection, so QA proves argument/command transmission without claiming selectively materialized bytes. The current catalogue has 45 tools; no tool/schema was added.
+The existing Hugging Face download modal exposes `model_download(include)` as optional literal lines. `download-request.js` trims line edges, removes empty lines and omits include when empty; it performs no file matching. The native downloader, its whole-repository expected size and job lifecycle remain unchanged. A modal-local draft snapshot keeps later edits unsent after an accepted request and prevents a closed instance from closing a later modal. Its stable close callback prevents parent job refreshes from rerunning autofocus while editing patterns; Modal and shared hooks are unchanged. The creation context exposes requested include strings with object_id null; patterns are not added to saved job.meta. FakeWorld does not simulate pattern selection, so QA proves argument/command transmission without claiming selectively materialized bytes.
 
 Equipo's manual CX7 pair panel calls the existing `fabric_status` handler through
 the normal UI API. It renders each native directional destination IP and cached
