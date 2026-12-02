@@ -13,7 +13,7 @@ from collections import deque
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any, Callable, Optional
 
-from .config import Settings
+from .config import DEFAULT_SETTINGS, Settings
 from .errors import SparkError
 from .transport import SshTransport, Transport, run_script
 
@@ -278,13 +278,17 @@ class Cluster:
                 self.probe_all()
             except Exception:  # noqa: BLE001 - the poller must survive anything
                 log.exception("probe round failed")
-            wait = max(0.2, self._interval() - (time.monotonic() - started))
-            # wake up early when someone starts looking (touch) after an idle period
-            end = time.monotonic() + wait
-            while not self._stop.is_set() and time.monotonic() < end:
-                if time.monotonic() - self._last_touch < 1.0 and wait > float(self.settings["poll_s"]):
-                    break
-                self._stop.wait(0.25)
+            try:
+                wait = max(0.2, self._interval() - (time.monotonic() - started))
+                # wake up early when someone starts looking (touch) after an idle period
+                end = time.monotonic() + wait
+                while not self._stop.is_set() and time.monotonic() < end:
+                    if time.monotonic() - self._last_touch < 1.0 and wait > float(self.settings["poll_s"]):
+                        break
+                    self._stop.wait(0.25)
+            except Exception:  # noqa: BLE001 - a settings read must not stop the poller
+                log.exception("probe scheduling failed")
+                self._stop.wait(DEFAULT_SETTINGS["idle_poll_s"])
 
     def stop(self) -> None:
         self._stop.set()

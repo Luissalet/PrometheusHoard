@@ -12,6 +12,7 @@ import math
 import sqlite3
 import threading
 import time
+from contextlib import suppress
 from pathlib import Path
 from typing import Any, Callable, Iterable, Optional
 
@@ -110,10 +111,11 @@ class MetricsStore:
     def close(self) -> None:
         with self._lock:
             try:
-                self.flush()
-                self._db.close()
-            except sqlite3.Error:
-                pass
+                with suppress(sqlite3.Error):
+                    self.flush()
+            finally:
+                with suppress(sqlite3.Error):
+                    self._db.close()
 
     # ------------------------------------------------------------------ reading
     @staticmethod

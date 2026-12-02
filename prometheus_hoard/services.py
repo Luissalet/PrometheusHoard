@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import threading
 import time
+from contextlib import ExitStack
 from typing import Any, Optional
 
 from .alerts import Alerts
@@ -114,13 +115,11 @@ class Services:
 
     def stop(self) -> None:
         self._stop.set()
-        self.recovery.close()
-        self.xid.stop()
-        self.clients.stop()
-        self.serving.stop()
-        self.cluster.stop()
-        self.recipes.close()
-        self.metrics.close()
+        steps = (self.recovery.close, self.xid.stop, self.clients.stop, self.serving.stop,
+                 self.cluster.stop, self.recipes.close, self.metrics.close)
+        with ExitStack() as cleanup:
+            for close in reversed(steps):
+                cleanup.callback(close)
 
     # ------------------------------------------------------------------ events and secrets
     def emit(self, kind: str, data: dict[str, Any]) -> None:
