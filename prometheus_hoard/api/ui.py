@@ -15,10 +15,9 @@ from fastapi import APIRouter, File, Form, Request, UploadFile
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
-from ..agent_tools import TOOLS_BY_NAME, tool_catalog
 from ..errors import SparkError
 from ..hoard_link import family
-from .deps import services, tool
+from .deps import TOOLS_BY_NAME, services, tool, tool_catalog
 
 router = APIRouter(prefix="/api")
 

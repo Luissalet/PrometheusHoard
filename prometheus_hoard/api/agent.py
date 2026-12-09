@@ -6,9 +6,9 @@ from typing import Any
 
 from fastapi import APIRouter, Request
 
-from ..agent_tools import AGENT_INSTRUCTIONS, call_tool, tool_catalog
+from ..agent_tools import AGENT_INSTRUCTIONS
 from ..hoard_link.agentkit import make_agent_router
-from .deps import services
+from .deps import call_tool, services, tool_catalog
 
 
 def _call(name: str, arguments: dict[str, Any], request: Request) -> Any:

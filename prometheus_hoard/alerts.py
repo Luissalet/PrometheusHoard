@@ -22,6 +22,7 @@ import uuid
 from pathlib import Path
 from typing import Any, Callable, Optional
 
+from .errors import SparkError
 from .hoard_link.atomic import read_json, write_json_atomic
 
 log = logging.getLogger("prometheus.alerts")
@@ -190,6 +191,23 @@ class Alerts:
                 self._save()
         except Exception as exc:  # noqa: BLE001 - a notification must never stop the watch
             log.warning("alerts: notification failed: %s", exc)
+
+    def review(self, incident_id: str, *, reviewed: bool, note: str) -> dict[str, Any]:
+        with self._lock:
+            for index, incident in enumerate(self.incidents):
+                if incident["id"] == incident_id:
+                    break
+            else:
+                raise SparkError("not_found", "Incident not found.")
+            updated = {**incident, "review": {"reviewed": reviewed, "note": note, "updated": self.clock()}}
+            incidents = self.incidents.copy()
+            incidents[index] = updated
+            try:
+                write_json_atomic(self.path, {"incidents": incidents})
+            except OSError as exc:
+                raise SparkError("unavailable", "Could not save the incident review.") from exc
+            self.incidents = incidents
+            return dict(updated)
 
     # ------------------------------------------------------------------ views
     def snapshot(self, *, hours: float = 168.0, node: str = "", limit: int = 100) -> dict[str, Any]:

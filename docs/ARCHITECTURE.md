@@ -1,5 +1,7 @@
 # Architecture
 
+Incident follow-up is stored with each incident in alerts.json. The alert watcher owns technical start and end times. The operator owns the review state and note. The Cluster page and MCP use the same incident_review handler. The existing alerts tool returns the review alongside the incident.
+
 CopyModelModal exposes the existing model_copy(dest) as an optional literal parent
 folder. Empty omits dest; the native home-prefix adaptation and rsync semantics
 are unchanged. Accepted requests/job IDs are separate from later draft edits;

@@ -7,6 +7,7 @@ import { useHistories } from "../components/hooks.js";
 import { PowerButton, powerState } from "../components/power.jsx";
 import { columns, fabricOf, mainDisk, memFrac } from "../components/node.js";
 import FabricPairs from "../components/FabricPairs.jsx";
+import Incidents from "../components/Incidents.jsx";
 
 const C = { gpu: "var(--hoard-accent)", cpu: "#5aa9e6", mem: "#b48ef0", net: "#e0a84a", net2: "#e07a5f" };
 
@@ -55,6 +56,8 @@ export default function Equipo() {
           <a className="btn-link text-[12px]" href="#/modelos">{t("see_models")}</a>
         </div>
       </section>
+
+      <Incidents />
 
       <FabricPairs nodes={nodes} />
 
