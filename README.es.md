@@ -63,6 +63,8 @@ La app lee la configuración SSH del equipo donde se ejecuta (`~/.ssh/config` y 
 
 ## Conexión con Faustus y la familia Hoard
 
+**Direcciones de familia.** `faustus-plugin.json` declara `x-family.open`, de modo que la paleta y la búsqueda del Hub abren el elemento exacto: `hoard://prometheus/job/<id>` abre el detalle del trabajo (`/#/modelos?s=jobs&job=<id>`), `hoard://prometheus/node/<id>` la página de la Spark (`/#/spark/<id>`) y `hoard://prometheus/history/<id>` su historial (`/#/historial/<id>`).
+
 - **MCP**: `python mcp_server.py` ejecuta el puente por stdio para las 53 herramientas de la app. `faustus-plugin.json` lo describe para Faustus y el Hoard Hub. El puente lee el catálogo en `GET /api/agent/tools` y llama a `POST /api/agent/call` con el token Bearer de la app. Usa `PROMETHEUS_URL` para otra URL local y `PROMETHEUS_TOKEN_FILE` o `PROMETHEUS_TOKEN` para cambiar el origen del token. Para una instancia aislada, da al puente el mismo `PROMETHEUS_DATA_DIR` y ajusta `PROMETHEUS_PORT` o `PROMETHEUS_URL` al servidor. Con `PROMETHEUS_BRIDGE_AUTOSTART=0` la app debe estar ya en marcha.
 - **Confirmación**: se exige `confirm=true` para los borrados permanentes, vaciar la papelera, borrar un modelo, apagar, reiniciar, suspender, ejecutar comandos de shell, instalar el escritorio y empezar una medición de velocidad.
 - **Grupos de herramientas**:

@@ -72,7 +72,7 @@ export default function Modelos({ query }) {
 
       <DiskModels nodes={nodes} onJob={jobs.reload} />
 
-      <Jobs jobs={jobs} query={jobQuery} onQuery={setJobQuery} nodes={nodes} />
+      <Jobs jobs={jobs} query={jobQuery} onQuery={setJobQuery} nodes={nodes} openJob={query.get("job")} />
 
       {logsOf && <LogsModal d={logsOf} nodes={nodes} onClose={() => setLogsOf(null)} />}
     </div>
@@ -538,15 +538,18 @@ function HfModal({ nodes, onClose, onDone }) {
 }
 
 // ------------------------------------------------------------------ jobs
-function Jobs({ jobs, query, onQuery, nodes }) {
+function Jobs({ jobs, query, onQuery, nodes, openJob }) {
   const { t, lang, toastError, notify } = useApp();
   const [busy, run] = useBusy();
   const [more, setMore] = useState(false);
-  const [selected, setSelected] = useState(null);
+  const [selected, setSelected] = useState(openJob || null);
+  // a job's address (#/modelos?s=jobs&job=<id>) opens its detail, also when the page is already on screen
+  useEffect(() => { if (openJob) setSelected(openJob); }, [openJob]);
   const [selectionNotice, setSelectionNotice] = useState(false);
   const returned = jobs.data?.jobs || [];
   const list = returned.filter(j => query.state !== "finished" || j.state !== "running");
   useEffect(() => { setMore(false); }, [query.node, query.state]);
+  useEffect(() => { if (openJob && list.findIndex(j => j.id === openJob) >= 10) setMore(true); }, [openJob, jobs.data]);
   useEffect(() => {
     if (jobs.data && selected && !list.some(j => j.id === selected)) { setSelected(null); setSelectionNotice(true); }
   }, [jobs.data, query.state, selected]);

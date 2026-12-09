@@ -25,6 +25,11 @@
     "outage-alerts"
   ],
   "x-family": {
+    "open": [
+      {"uri": "hoard://prometheus/job/{id}", "path": "/#/modelos?s=jobs&job={id}"},
+      {"uri": "hoard://prometheus/node/{id}", "path": "/#/spark/{id}"},
+      {"uri": "hoard://prometheus/history/{id}", "path": "/#/historial/{id}"}
+    ],
     "isolated_instance": {
       "data_env": "PROMETHEUS_DATA_DIR",
       "port_env": "PROMETHEUS_PORT"
