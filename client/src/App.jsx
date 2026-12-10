@@ -6,6 +6,7 @@ import { createSerialPoll } from "./polling.js";
 import { ConfirmDialog, Icon, ICONS, Spinner } from "./components/ui.jsx";
 import { useCopilotRefresh } from "./components/hooks.js";
 import Equipo from "./pages/Equipo.jsx";
+import { incidentHref } from "./components/Incidents.jsx";
 import Spark from "./pages/Spark.jsx";
 // the remote desktop page carries the VNC client: loaded only when someone opens it
 const Escritorio = lazy(() => import("./pages/Escritorio.jsx"));
@@ -224,7 +225,11 @@ export default function App() {
           )}
           {alarms.length > 0 && route.page !== "historial" && route.page !== "archivos" && (
             <div className="banner banner-danger mb-4" role="alert">
-              {alarms.map((a) => <div key={a.id}>{alertLine(a, t, lang)}</div>)}
+              {alarms.map((a) => (
+                <div key={a.id}>
+                  {route.page === "" ? <a className="btn-link text-left" href={incidentHref(a.id)}>{alertLine(a, t, lang)}</a> : alertLine(a, t, lang)}
+                </div>
+              ))}
               <a className="btn-link" href="#/historial">{t("alert_see")}</a>
             </div>
           )}

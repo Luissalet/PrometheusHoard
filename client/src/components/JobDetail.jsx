@@ -5,7 +5,7 @@ import { bytes, locale, pct } from "../format.js";
 import { CopyButton, ErrorBox, Spinner } from "./ui.jsx";
 import { FamilyCopy, FamilyText, MissingFamilyItem, useFamilyArrival } from "./Family.jsx";
 
-export default function JobDetail({ jobId, onClose, arrived = false }) {
+export default function JobDetail({ jobId, onClose, arrived = false, fromCluster = false }) {
   const { t, lang } = useApp();
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
@@ -28,7 +28,7 @@ export default function JobDetail({ jobId, onClose, arrived = false }) {
   }
   useEffect(() => { load(); return () => { request.current++; }; }, [jobId]);
   const missing = error?.code === "not_found";
-  const target = useFamilyArrival(arrived, data?.title || (missing ? t("job_detail") : null));
+  const target = useFamilyArrival(arrived, data?.title || (missing ? t("job_detail") : null), jobId, !fromCluster);
   const date = (value) => value == null ? t("job_detail_missing") : new Date(value * 1000).toLocaleString(locale(lang));
   const row = (label, value) => <div key={label}><dt className="help">{label}</dt><dd style={{ overflowWrap: "anywhere" }}>{value}</dd></div>;
   return <section ref={target} tabIndex={-1} id={`job-detail-${jobId}`} className="mt-4 min-w-0 space-y-3 border-t pt-4" style={{ borderColor: "var(--hoard-border)" }} aria-label={t("job_detail")}>

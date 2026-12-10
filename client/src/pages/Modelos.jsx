@@ -87,7 +87,7 @@ export default function Modelos({ query }) {
 
       <DiskModels nodes={nodes} onJob={jobs.reload} />
 
-      <Jobs jobs={jobs} query={jobQuery} onQuery={setJobQuery} nodes={nodes} openJob={openJob} />
+      <Jobs jobs={jobs} query={jobQuery} onQuery={setJobQuery} nodes={nodes} openJob={openJob} fromCluster={query.get("from") === "cluster"} />
 
       {logsOf && <LogsModal d={logsOf} nodes={nodes} onClose={() => setLogsOf(null)} />}
     </div>
@@ -559,7 +559,7 @@ function HfModal({ nodes, onClose, onDone }) {
 }
 
 // ------------------------------------------------------------------ jobs
-function Jobs({ jobs, query, onQuery, nodes, openJob }) {
+function Jobs({ jobs, query, onQuery, nodes, openJob, fromCluster }) {
   const { t, lang, toastError, notify } = useApp();
   const [busy, run] = useBusy();
   const [more, setMore] = useState(false);
@@ -582,7 +582,7 @@ function Jobs({ jobs, query, onQuery, nodes, openJob }) {
       actions={<div className="seg" role="group" aria-label={t("filter")}>
         {["all", "active", "finished"].map((f) => <button key={f} type="button" aria-pressed={query.state === (f === "all" ? "" : f)} onClick={() => onQuery({ ...query, state: f === "all" ? "" : f })}>{t(`jobs_${f}`)}</button>)}
       </div>}>
-      {openJob && <JobDetail key={openJob} jobId={openJob} arrived onClose={() => { window.location.hash = "#/modelos?s=jobs"; }} />}
+      {openJob && <JobDetail key={openJob} jobId={openJob} arrived fromCluster={fromCluster} onClose={() => { window.location.hash = "#/modelos?s=jobs"; }} />}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <Field label={t("job_filter_node")}><select className="field" value={query.node} onChange={event => onQuery({ ...query, node: event.target.value })}>
           <option value="">{t("all_sparks")}</option>{nodes.map(node => <option key={node.id} value={node.id}>{node.name || node.id} · {node.id}</option>)}

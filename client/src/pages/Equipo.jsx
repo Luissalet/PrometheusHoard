@@ -12,10 +12,10 @@ import Incidents from "../components/Incidents.jsx";
 const C = { gpu: "var(--hoard-accent)", cpu: "#5aa9e6", mem: "#b48ef0", net: "#e0a84a", net2: "#e07a5f" };
 
 export default function Equipo() {
-  const { t, lang, ov } = useApp();
+  const { t, lang, ov, ovError } = useApp();
   const nodes = ov?.nodes || [];
   const hist = useHistories(nodes.filter((n) => n.online).map((n) => n.id), 5, 2000);
-  if (!ov) return <div className="flex items-center gap-2 help"><Spinner /> {t("loading")}</div>;
+  if (!ov) return ovError ? null : <div className="flex items-center gap-2 help" role="status"><Spinner /> {t("loading")}</div>;
   const c = ov.cluster || {};
   // recipes that serve plus servers started outside a recipe that answer: both are loaded models
   const loaded = [...(ov.deployments || []).filter((d) => d.state === "running"), ...(ov.detected || []).filter((x) => x.up)];
@@ -74,14 +74,14 @@ export default function Equipo() {
           {(ov.jobs || []).length ? (
             <div className="panel p-0 divide-list">
               {ov.jobs.map((j) => (
-                <div key={j.id} className="row-item">
+                <a key={j.id} className="row-item min-h-11" href={"#/modelos?s=jobs&from=cluster&job=" + encodeURIComponent(j.id)}>
                   <Icon d={j.kind === "download" ? ICONS.cloud : j.kind === "copy" ? ICONS.copy : ICONS.recipes} size={16} />
                   <div className="min-w-0 flex-1">
                     <div className="trunc">{j.title}</div>
                     <Bar value={j.progress ?? 0} alarm={false} thin className={j.progress === null || j.progress === undefined ? "bar-indeterminate" : ""} />
                   </div>
                   <span className="help num">{j.progress === null || j.progress === undefined ? "…" : pct(j.progress * 100, lang)}</span>
-                </div>
+                </a>
               ))}
             </div>
           ) : <p className="help panel">{t("no_jobs_running")}</p>}
@@ -124,6 +124,7 @@ function SparkCard({ node: n, samples }) {
   const xids = ov?.xid?.by_node?.[n.id] || 0;
   const ps = powerState(n, t);
   const open = () => { window.location.hash = `#/spark/${encodeURIComponent(n.id)}`; };
+  const id = encodeURIComponent(n.id);
   const col = columns(samples);
   const fab = fabricOf(n);
   const disk = mainDisk(n);
@@ -145,6 +146,11 @@ function SparkCard({ node: n, samples }) {
         <Chip className={ps.tone}>{ps.busy && <span className="spinner spinner-xs" />}{ps.label}</Chip>
         <span onClick={(e) => e.stopPropagation()}><PowerButton node={n} compact /></span>
       </header>
+      <div className="flex flex-wrap gap-2 px-3 pt-2" onClick={(event) => event.stopPropagation()}>
+        <a className="btn btn-sm min-h-11" href={"#/historial/" + id}>{t("nav_history")}</a>
+        <a className="btn btn-sm min-h-11" href={"#/archivos/" + id}>{t("nav_files")}</a>
+        <a className="btn btn-sm min-h-11" href={"#/escritorio/" + id}>{t("nav_desktop")}</a>
+      </div>
 
       {offline ? (
         <div className="spark-off">

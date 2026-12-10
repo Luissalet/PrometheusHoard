@@ -13,7 +13,7 @@ export function FamilyCopy({ kind, id, address }) {
   return <CopyButton text={address || familyAddress(kind, id)} label={t("family_copy")} />;
 }
 
-export function useFamilyArrival(enabled, title, identity) {
+export function useFamilyArrival(enabled, title, identity, announceSource = true) {
   const { notify, t } = useApp();
   const target = useRef(null);
   const announce = useRef(null);
@@ -27,7 +27,7 @@ export function useFamilyArrival(enabled, title, identity) {
       node.setAttribute("data-hoard-arrived", "");
       node.focus({ preventScroll: true });
       node.scrollIntoView({ block: "center", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
-      announce.current();
+      if (announceSource) announce.current();
       timer = setTimeout(() => node.removeAttribute("data-hoard-arrived"), 4000);
     });
     return () => {
@@ -35,7 +35,7 @@ export function useFamilyArrival(enabled, title, identity) {
       clearTimeout(timer);
       node.removeAttribute("data-hoard-arrived");
     };
-  }, [enabled, title, identity]);
+  }, [enabled, title, identity, announceSource]);
 
   return target;
 }
