@@ -192,6 +192,13 @@ class Alerts:
         except Exception as exc:  # noqa: BLE001 - a notification must never stop the watch
             log.warning("alerts: notification failed: %s", exc)
 
+    def get(self, incident_id: str) -> dict[str, Any]:
+        with self._lock:
+            for incident in self.incidents:
+                if incident["id"] == incident_id:
+                    return dict(incident)
+        raise SparkError("not_found", "Incident not found.")
+
     def review(self, incident_id: str, *, reviewed: bool, note: str) -> dict[str, Any]:
         with self._lock:
             for index, incident in enumerate(self.incidents):

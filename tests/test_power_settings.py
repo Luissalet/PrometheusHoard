@@ -61,8 +61,8 @@ def test_agent_route_needs_token(client, services):
 
 def test_every_tool_is_tested():
     import pathlib
-    from prometheus_hoard.api.deps import TOOLS_BY_NAME
+    from prometheus_hoard.agent_tools import TOOLS
 
     text = "".join(p.read_text(encoding="utf-8") for p in pathlib.Path(__file__).parent.glob("test_*.py"))
-    missing = [name for name in TOOLS_BY_NAME if f'"{name}"' not in text]
+    missing = [t.name for t in TOOLS if f'"{t.name}"' not in text]
     assert not missing, missing

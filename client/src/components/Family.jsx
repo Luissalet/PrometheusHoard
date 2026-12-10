@@ -13,7 +13,7 @@ export function FamilyCopy({ kind, id, address }) {
   return <CopyButton text={address || familyAddress(kind, id)} label={t("family_copy")} />;
 }
 
-export function useFamilyArrival(enabled, title) {
+export function useFamilyArrival(enabled, title, identity) {
   const { notify, t } = useApp();
   const target = useRef(null);
   const announce = useRef(null);
@@ -35,7 +35,7 @@ export function useFamilyArrival(enabled, title) {
       clearTimeout(timer);
       node.removeAttribute("data-hoard-arrived");
     };
-  }, [enabled, title]);
+  }, [enabled, title, identity]);
 
   return target;
 }

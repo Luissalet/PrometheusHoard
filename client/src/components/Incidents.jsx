@@ -3,6 +3,7 @@ import { api } from "../api.js";
 import { useApp } from "../context.js";
 import { clock } from "../format.js";
 import { incidentText } from "../incident-i18n.js";
+import { FamilyCopy, FamilyRelated, useFamilyArrival } from "./Family.jsx";
 import { Busy, Chip, ErrorBox, Section, useLoad } from "./ui.jsx";
 
 const incidentHref = (id) => '#/?incident=' + encodeURIComponent(id);
@@ -18,13 +19,14 @@ export default function Incidents() {
   const selected = id && items.find((item) => item.id === id);
   const showPast = selected ? Boolean(selected.ended) : past;
   const visible = items.filter((item) => Boolean(item.ended) === showPast);
-  const titleRef = useRef(null);
+  const fromFamily = route.query.get("from") === "family";
+  const titleRef = useFamilyArrival(fromFamily, selected?.name, selected?.id);
 
   useEffect(() => {
-    if (!selected || !titleRef.current) return;
+    if (fromFamily || !selected || !titleRef.current) return;
     titleRef.current.focus({ preventScroll: true });
     titleRef.current.scrollIntoView({ block: "nearest" });
-  }, [selected?.id]);
+  }, [selected?.id, fromFamily, titleRef]);
 
   function selectFilter(value) {
     setPast(value);
@@ -70,6 +72,7 @@ function IncidentDetail({ item, titleRef, onSaved }) {
   const [error, setError] = useState(null);
   const [saved, setSaved] = useState(false);
   const node = item.node && encodeURIComponent(item.node);
+  const relatedTrigger = useRef(null);
 
   async function save(event) {
     event.preventDefault();
@@ -93,6 +96,8 @@ function IncidentDetail({ item, titleRef, onSaved }) {
         <h3 ref={titleRef} tabIndex={-1} className="min-w-0 wrap-anywhere">{item.name}</h3>
         <Chip>{copy(item.ended ? "closedState" : "openState")}</Chip>
         {item.expected && <Chip>{copy("expected")}</Chip>}
+        <FamilyCopy kind="incident" id={item.id} />
+        <span ref={relatedTrigger} />
       </header>
       <dl className="flex flex-wrap gap-x-4 gap-y-1 help">
         <div><dt className="inline">{copy("starts")} </dt><dd className="inline num">{clock(item.started, lang)}</dd></div>
@@ -108,7 +113,7 @@ function IncidentDetail({ item, titleRef, onSaved }) {
       <form className="space-y-2" onSubmit={save} aria-label={copy("followUp")}>
         <label className="block">
           {copy("note")}
-          <textarea className="input block w-full mt-1" rows={3} value={note} disabled={busy}
+          <textarea className="field block mt-1" rows={3} value={note} disabled={busy}
             onChange={(event) => { setNote(event.target.value); setSaved(false); }} />
         </label>
         <label className="flex w-fit min-h-11 items-center gap-2">
@@ -120,6 +125,7 @@ function IncidentDetail({ item, titleRef, onSaved }) {
         <ErrorBox error={error} />
         {saved && <p className="help" role="status">{copy("saved")}</p>}
       </form>
+      <FamilyRelated kind="incident" id={item.id} title={item.name} indicator={relatedTrigger} />
     </article>
   );
 }

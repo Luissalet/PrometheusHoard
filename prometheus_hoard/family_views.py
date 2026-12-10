@@ -21,6 +21,8 @@ def _saved_title(service, uri: str) -> str | None:
         if kind == "node" and NODE_ID.fullmatch(identity):
             node = service.cluster.nodes.get(identity)
             return node.conf["name"] if node else None
+        if kind == "incident":
+            return service.alerts.get(identity)["name"]
         if kind == "recipe" and NAME.fullmatch(identity):
             return service.recipes.load(identity)["title"]
     except SparkError:

@@ -26,6 +26,7 @@
   ],
   "x-family": {
     "open": [
+      {"uri": "hoard://prometheus/incident/{id}", "path": "/#/?incident={id}&from=family"},
       {"uri": "hoard://prometheus/job/{id}", "path": "/#/modelos?s=jobs&job={id}"},
       {"uri": "hoard://prometheus/node/{id}", "path": "/#/spark/{id}?from=family"},
       {"uri": "hoard://prometheus/history/{id}", "path": "/#/historial/{id}?from=family"},

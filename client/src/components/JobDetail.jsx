@@ -56,7 +56,7 @@ export default function JobDetail({ jobId, onClose, arrived = false }) {
       </dl>
       <p className="help">{t("job_detail_dates_hint")}</p>
       <div className="flex flex-wrap items-center gap-2"><h4 className="flex-1 font-semibold">{t("job_detail_log")}</h4>{data.log && <CopyButton text={data.log} label={t("job_detail_copy_log")} />}</div>
-      {data.log ? <pre className="pre" tabIndex={0} style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}><FamilyText text={data.log} /></pre> : <p className="help">{t("job_detail_log_empty")}</p>}
+      {data.log ? <pre className="pre" data-hoard-links="on" tabIndex={0} style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}><FamilyText text={data.log} /></pre> : <p className="help">{t("job_detail_log_empty")}</p>}
       {(data.watch || (data.meta && Object.keys(data.meta).length > 0)) && <details>
         <summary className="help">{t("job_detail_metadata")}</summary>
         <pre className="pre mt-2" tabIndex={0} style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{JSON.stringify({ ...(data.watch ? { watch: data.watch } : {}), ...(data.meta && Object.keys(data.meta).length ? { meta: data.meta } : {}) }, null, 2)}</pre>

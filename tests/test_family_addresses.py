@@ -20,6 +20,7 @@ CLIENT = ROOT / "client" / "src"
 
 # (uri, locator, path expected under the app's address)
 CASES = [
+    ("hoard://prometheus/incident/i-27", None, "/#/?incident=i-27&from=family"),
     ("hoard://prometheus/job/j-20260101-abc", None, "/#/modelos?s=jobs&job=j-20260101-abc"),
     ("hoard://prometheus/job/a%20b", None, "/#/modelos?s=jobs&job=a%20b"),
     ("hoard://prometheus/node/spark2", None, "/#/spark/spark2?from=family"),
@@ -65,7 +66,7 @@ def _hub_resolve(tmp_path: Path, cases: list) -> dict:
 def test_open_patterns_are_valid_for_the_hub(tmp_path):
     declared = _manifest()["x-family"]["open"]
     answer = _hub_resolve(tmp_path, [])
-    assert answer["errors"] == [] and answer["patterns"] == len(declared) == 7
+    assert answer["errors"] == [] and answer["patterns"] == len(declared) == 8
 
 
 def test_each_uri_opens_the_exact_page(tmp_path):
@@ -151,6 +152,29 @@ def test_non_related_details_do_not_query_memory(client, monkeypatch):
     ]:
         answer = client.get("/api/family/related", params={"uri": uri, "title": "Archive Diagnostics"})
         assert answer.json()["reason"] == "declined"
+
+
+def test_incident_related_reads_only_its_saved_title(services, call, monkeypatch):
+    alerts = services.alerts
+    alerts._open("spark:demo", "spark", "demo", "Archive Diagnostics", started=alerts.clock(),
+                 error="Sample outage", expected=False, node="demo")
+    item = call("alerts")["active"][0]
+    wire = []
+
+    def recall(query, **options):
+        wire.append(query)
+        return {"ok": True, "result": [{"uri": "hoard://notes/document/fixture",
+                                        "title": "Diagnostic guide", "scope": {"sphere": "personal"}}]}
+
+    monkeypatch.setattr(fam_related._know, "recall", recall)
+    monkeypatch.setattr(fam_related, "_apps", lambda timeout: {})
+    fam_related.forget()
+    try:
+        answer = call("family_related", {"uri": "hoard://prometheus/incident/" + item["id"]})
+        assert [hit["title"] for hit in answer["items"]] == ["Diagnostic guide"]
+        assert wire == [fam_related.query_for(item["name"])["query"]]
+    finally:
+        fam_related.forget()
 
 
 def test_family_browser_modules_are_served(client):
