@@ -20,6 +20,7 @@ CLIENT = ROOT / "client" / "src"
 
 # (uri, locator, path expected under the app's address)
 CASES = [
+    ("hoard://prometheus/procedure/i-27", None, "/#/?incident=i-27&from=family"),
     ("hoard://prometheus/incident/i-27", None, "/#/?incident=i-27&from=family"),
     ("hoard://prometheus/job/j-20260101-abc", None, "/#/modelos?s=jobs&job=j-20260101-abc"),
     ("hoard://prometheus/job/a%20b", None, "/#/modelos?s=jobs&job=a%20b"),
@@ -66,7 +67,7 @@ def _hub_resolve(tmp_path: Path, cases: list) -> dict:
 def test_open_patterns_are_valid_for_the_hub(tmp_path):
     declared = _manifest()["x-family"]["open"]
     answer = _hub_resolve(tmp_path, [])
-    assert answer["errors"] == [] and answer["patterns"] == len(declared) == 8
+    assert answer["errors"] == [] and answer["patterns"] == len(declared) == 9
 
 
 def test_each_uri_opens_the_exact_page(tmp_path):
@@ -187,4 +188,4 @@ def test_family_browser_modules_are_served(client):
         assert "javascript" in response.headers["Content-Type"]
         assert marker in response.text
     assert response.text.count("isLocalUrl(res.url)") >= 1
-    assert _manifest()["x-knowledge"]["writes"] == []
+    assert _manifest()["x-knowledge"]["writes"] == ["procedure"]

@@ -68,25 +68,27 @@ function IncidentDetail({ item, titleRef, onSaved }) {
   const copy = (key) => incidentText(lang, key);
   const [reviewed, setReviewed] = useState(item.review?.reviewed ?? false);
   const [note, setNote] = useState(item.review?.note ?? "");
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState(null);
+  const [publication, setPublication] = useState(null);
   const [error, setError] = useState(null);
   const [saved, setSaved] = useState(false);
   const node = item.node && encodeURIComponent(item.node);
   const relatedTrigger = useRef(null);
 
-  async function save(event) {
-    event.preventDefault();
-    setBusy(true);
+  async function save(action) {
+    setBusy(action);
     setError(null);
     setSaved(false);
+    setPublication(null);
     try {
       await api.call("incident_review", { incident_id: item.id, reviewed, note });
       setSaved(true);
       await onSaved();
+      if (action === "publish") setPublication(await api.call("incident_publish", { incident_id: item.id }));
     } catch (issue) {
       setError(issue);
     } finally {
-      setBusy(false);
+      setBusy(null);
     }
   }
 
@@ -110,20 +112,31 @@ function IncidentDetail({ item, titleRef, onSaved }) {
           <a className="btn btn-sm min-h-11" href={'#/historial/' + node}>{copy("history")}</a>
         </div>
       )}
-      <form className="space-y-2" onSubmit={save} aria-label={copy("followUp")}>
+      <form className="space-y-2" onSubmit={(event) => { event.preventDefault(); save("save"); }} aria-label={copy("followUp")}>
         <label className="block">
           {copy("note")}
-          <textarea className="field block mt-1" rows={3} value={note} disabled={busy}
-            onChange={(event) => { setNote(event.target.value); setSaved(false); }} />
+          <textarea className="field block mt-1" rows={3} value={note} disabled={Boolean(busy)}
+            onChange={(event) => { setNote(event.target.value); setSaved(false); setPublication(null); }} />
         </label>
         <label className="flex w-fit min-h-11 items-center gap-2">
-          <input type="checkbox" checked={reviewed} disabled={busy}
-            onChange={(event) => { setReviewed(event.target.checked); setSaved(false); }} />
+          <input type="checkbox" checked={reviewed} disabled={Boolean(busy)}
+            onChange={(event) => { setReviewed(event.target.checked); setSaved(false); setPublication(null); }} />
           {copy("check")}
         </label>
-        <Busy busy={busy} className="btn btn-primary min-h-11" type="submit">{copy("save")}</Busy>
+        <div className="flex flex-wrap gap-2">
+          <Busy busy={busy === "save"} disabled={Boolean(busy)} className="btn btn-primary min-h-11" type="submit">{copy("save")}</Busy>
+          <Busy busy={busy === "publish"} disabled={Boolean(busy) || !note.trim()} className="btn min-h-11" onClick={() => save("publish")}>
+            {copy("publish")}
+          </Busy>
+        </div>
         <ErrorBox error={error} />
-        {saved && <p className="help" role="status">{copy("saved")}</p>}
+        {saved && !publication && <p className="help" role="status">{copy("saved")}</p>}
+        {publication && (
+          <div className="flex flex-wrap items-center gap-2" role="status">
+            <p className="help">{copy(publication.ok ? "published" : publication.queued ? "queued" : "publishFailed")}</p>
+            {publication.ok && <FamilyCopy address={publication.uri} />}
+          </div>
+        )}
       </form>
       <FamilyRelated kind="incident" id={item.id} title={item.name} indicator={relatedTrigger} />
     </article>

@@ -20,6 +20,10 @@ const COPY = {
   check: ["Marcar como revisada", "Mark as reviewed"],
   save: ["Guardar seguimiento", "Save follow-up"],
   saved: ["Seguimiento guardado.", "Follow-up saved."],
+  publish: ["Guardar y publicar nota", "Save and publish note"],
+  published: ["Nota publicada en la memoria central.", "Note published to central memory."],
+  queued: ["Publicaci?n pendiente. Puedes reintentar cuando vuelva la memoria central.", "Publication is pending. Retry when central memory is available."],
+  publishFailed: ["La memoria central no ha podido guardar la nota.", "Central memory could not save the note."],
 };
 
 export function incidentText(lang, key) {

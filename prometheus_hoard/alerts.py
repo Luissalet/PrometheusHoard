@@ -206,6 +206,9 @@ class Alerts:
                     break
             else:
                 raise SparkError("not_found", "Incident not found.")
+            previous = incident.get("review") or {}
+            if previous.get("reviewed") == reviewed and previous.get("note") == note:
+                return dict(incident)
             updated = {**incident, "review": {"reviewed": reviewed, "note": note, "updated": self.clock()}}
             incidents = self.incidents.copy()
             incidents[index] = updated
