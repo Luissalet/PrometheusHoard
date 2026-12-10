@@ -14,10 +14,13 @@ export function FamilyCopy({ kind, id, address }) {
 }
 
 export function useFamilyArrival(enabled, title, identity, announceSource = true) {
-  const { notify, t } = useApp();
+  const { t } = useApp();
   const target = useRef(null);
   const announce = useRef(null);
-  announce.current = () => notify(t("family_arrived", { title }));
+  announce.current = () => {
+    const status = document.getElementById("family-arrival-status");
+    if (status) status.textContent = t("family_arrived", { title });
+  };
 
   useEffect(() => {
     const node = target.current;

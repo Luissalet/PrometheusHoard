@@ -238,6 +238,7 @@ export default function App() {
           </Suspense>
         </main>
       </div>
+      <div id="family-arrival-status" className="sr-only" role="status" aria-atomic="true" />
       <Toasts toasts={toasts} onClose={closeToast} />
       <ConfirmDialog request={confirmReq} onClose={closeConfirm} />
     </AppContext.Provider>
