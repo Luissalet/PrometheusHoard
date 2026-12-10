@@ -9,6 +9,7 @@ from typing import Any, Literal, Optional
 from pydantic import BaseModel, Field
 
 from .errors import SparkError
+from .family_views import related_for
 from .hoard_link.agentkit import Empty, Tool, ann
 from .hoard_link.agentkit import call_tool as _call_tool
 from .hoard_link.agentkit import tool_catalog as _catalog
@@ -37,6 +38,10 @@ def _d(first: str, detail: str = "", synonyms: str = "") -> str:
 
 
 NodeField = Field(..., min_length=1, max_length=60, description="Spark id (spark1), its name (Spark1) or SSH alias.")
+
+
+class FamilyRelatedArgs(BaseModel):
+    uri: str = Field(description="Family address of a saved Spark or recipe.")
 
 
 class NodeArg(BaseModel):
@@ -441,6 +446,8 @@ TOOLS: list[Tool] = [
          ModelDeleteArgs, D, lambda s, a: s.models.delete(a.node, a.model, confirm=a.confirm)),
     Tool("jobs_list", _d("Downloads, copies and recipe steps running or finished. Trabajos en marcha.", synonyms="descargas, progreso, cola"),
          JobsArgs, R, lambda s, a: {"jobs": s.jobs.list(state=a.state, node=a.node, limit=a.limit)}),
+    Tool("family_related", _d("Find family items related to a Spark or recipe by its saved name. Relacionado.",
+         synonyms="familia, memoria central, relacionado"), FamilyRelatedArgs, R, lambda s, a: related_for(s, a.uri)),
     Tool("job_get", _d("One job with its progress and the end of its log. Detalle de un trabajo.", synonyms="log, progreso"), JobArg, R,
          lambda s, a: s.jobs.get(a.job)),
     Tool("job_cancel", _d("Stop a running job (a download can be resumed later). Cancelar trabajo.", synonyms="parar descarga"), JobArg, W,

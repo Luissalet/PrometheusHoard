@@ -6,6 +6,7 @@ import { Bar, Busy, Chip, CopyButton, Empty, ErrorBox, Field, Icon, ICONS, Modal
 import { useContextProvider, usePoll } from "../components/hooks.js";
 import RecipeMeasurements from "../components/RecipeMeasurements.jsx";
 import JobDetail from "../components/JobDetail.jsx";
+import { FamilyCopy, FamilyRelated, FamilyText, MissingFamilyItem, useFamilyArrival } from "../components/Family.jsx";
 import { downloadRequest } from "../download-request.js";
 import { jobQueryArguments, useJobHistory } from "../job-history.js";
 
@@ -26,10 +27,17 @@ export default function Modelos({ query }) {
   usePoll(() => deps.reload(), moving ? 2000 : 8000);
   usePoll(() => jobs.reload(), jobsActive ? 2000 : 8000);
 
+  const openJob = query.get("job");
+  const openRecipe = query.get("recipe");
   useEffect(() => {
-    const s = query.get("s");
-    if (s) setTimeout(() => document.getElementById(`${s}-section`)?.scrollIntoView({ behavior: "smooth", block: "start" }), 120);
-  }, [query]);
+    const section = query.get("s");
+    if (!section || openJob || openRecipe) return;
+    const frame = requestAnimationFrame(() => document.getElementById(section + "-section")?.scrollIntoView({ block: "start" }));
+    return () => cancelAnimationFrame(frame);
+  }, [query, openJob, openRecipe]);
+
+  const recipeRows = recipes.data?.recipes || [];
+  const selectedRecipe = openRecipe ? recipeRows.find((r) => r.name === openRecipe) : null;
 
   const loaded = deployments.filter((d) => ACTIVE.has(d.state));
   const detected = ov?.detected || [];
@@ -59,20 +67,27 @@ export default function Modelos({ query }) {
         ) : <Empty icon={ICONS.models} title={t("nothing_loaded")}>{t("nothing_loaded_help")}</Empty>}
       </Section>
 
-      <Section id="recipes" title={t("sec_recipes")} count={(recipes.data?.recipes || []).length || undefined}
+      <Section id="recipes" title={t("sec_recipes")} count={openRecipe ? undefined : recipeRows.length || undefined}
         sub={recipes.data?.folder ? <span className="inline-flex items-center gap-1.5">{t("recipes_folder")}: <span className="mono">{recipes.data.folder}</span> <CopyButton text={recipes.data.folder} /></span> : null}
         actions={<button type="button" className="btn btn-sm" onClick={recipes.reload}><Icon d={ICONS.refresh} size={14} />{t("refresh")}</button>}>
         {recipes.error && <ErrorBox error={recipes.error} onRetry={recipes.reload} />}
-        {recipes.loading && !recipes.data ? <Loading /> : (recipes.data?.recipes || []).length ? (
+        {openRecipe ? (
+          selectedRecipe ? <>
+            <a className="btn btn-sm" href="#/modelos?s=recipes">{t("sec_recipes")}</a>
+            <RecipeCard key={selectedRecipe.name} r={selectedRecipe} dep={deployments.find((d) => d.recipe === selectedRecipe.name)}
+              nodes={nodes} reload={deps.reload} onLogs={setLogsOf} detail />
+          </> : recipes.data ? <MissingFamilyItem back="#/modelos?s=recipes" label={t("sec_recipes")} />
+            : !recipes.error && <Loading />
+        ) : recipes.loading && !recipes.data ? <Loading /> : recipeRows.length ? (
           <div className="card-grid">
-            {recipes.data.recipes.map((r) => <RecipeCard key={r.name} r={r} dep={deployments.find((d) => d.recipe === r.name)} nodes={nodes} reload={deps.reload} onLogs={(d) => setLogsOf(d)} />)}
+            {recipeRows.map((r) => <RecipeCard key={r.name} r={r} dep={deployments.find((d) => d.recipe === r.name)} nodes={nodes} reload={deps.reload} onLogs={setLogsOf} />)}
           </div>
-        ) : <Empty icon={ICONS.recipes} title={t("no_recipes")}>{t("no_recipes_help", { folder: recipes.data?.folder || "" })}</Empty>}
+        ) : !recipes.error && <Empty icon={ICONS.recipes} title={t("no_recipes")}>{t("no_recipes_help", { folder: recipes.data?.folder || "" })}</Empty>}
       </Section>
 
       <DiskModels nodes={nodes} onJob={jobs.reload} />
 
-      <Jobs jobs={jobs} query={jobQuery} onQuery={setJobQuery} nodes={nodes} openJob={query.get("job")} />
+      <Jobs jobs={jobs} query={jobQuery} onQuery={setJobQuery} nodes={nodes} openJob={openJob} />
 
       {logsOf && <LogsModal d={logsOf} nodes={nodes} onClose={() => setLogsOf(null)} />}
     </div>
@@ -222,12 +237,15 @@ function DetectedCard({ x, nodes }) {
   );
 }
 
-function RecipeCard({ r, dep, nodes, reload, onLogs }) {
+function RecipeCard({ r, dep, nodes, reload, onLogs, detail = false }) {
   const { t, lang, nodeName } = useApp();
   const { busy, start, stop, restart } = useDeploy(reload);
+  const title = r.title || r.name;
+  const arrived = useFamilyArrival(detail, title);
+  const relatedTrigger = useRef(null);
   if (r.invalid) {
     return (
-      <article className="panel card space-y-2 card-invalid">
+      <article ref={arrived} tabIndex={detail ? -1 : undefined} className="panel card space-y-2 card-invalid">
         <div className="flex items-center gap-2"><Icon d={ICONS.warn} size={18} /><h3 className="flex-1 mono">{r.name}</h3><Chip className="chip-danger">{t("invalid")}</Chip></div>
         <p className="mono help" style={{ overflowWrap: "anywhere" }}>{r.invalid}</p>
       </article>
@@ -238,16 +256,18 @@ function RecipeCard({ r, dep, nodes, reload, onLogs }) {
   const offline = r.nodes.filter((id) => !nodes.find((n) => n.id === id)?.online);
   const measured = r.measured && Object.keys(r.measured).length ? r.measured : null;
   return (
-    <article className={`panel card space-y-2.5 ${state === "running" ? "card-live" : ""}`}>
+    <article ref={arrived} tabIndex={detail ? -1 : undefined} className={`panel card space-y-2.5 ${state === "running" ? "card-live" : ""}`}>
       <div className="flex items-start gap-2">
         <Icon d={ICONS.recipes} size={20} />
         <div className="min-w-0 flex-1">
-          <h3 style={{ overflowWrap: "anywhere" }}>{r.title || r.name}</h3>
+          <h3 className="break-anywhere">{detail ? title : <a className="btn-link text-left" href={"#/modelos?s=recipes&recipe=" + encodeURIComponent(r.name)}>{title}</a>}</h3>
           <div className="help mono trunc">{r.name}</div>
+          {detail && <span ref={relatedTrigger} />}
         </div>
+        {detail && <FamilyCopy kind="recipe" id={r.name} />}
         {live && <Chip className={DEP_TONE[state]}>{(state === "starting" || state === "stopping") && <span className="spinner spinner-xs" />}{t(`dep_${state}`)}</Chip>}
       </div>
-      {r.description && <p>{r.description}</p>}
+      {r.description && <p className="break-anywhere"><FamilyText text={r.description} /></p>}
       <NodeChips ids={r.nodes} head={r.nodes.length > 1 ? r.head : null} nodes={nodes} />
       <dl className="facts">
         <div><dt>{t("model")}</dt><dd className="mono">{r.model || "—"}</dd></div>
@@ -256,7 +276,7 @@ function RecipeCard({ r, dep, nodes, reload, onLogs }) {
         <div><dt>{t("engine")}</dt><dd>{r.engine || "—"} · {t("port")} {r.port}</dd></div>
       </dl>
       {(r.tags || []).length > 0 && <div className="flex flex-wrap gap-1">{r.tags.map((x) => <Chip key={x}>{x}</Chip>)}</div>}
-      {r.notes && <p className="help" style={{ whiteSpace: "pre-wrap" }}>{r.notes}</p>}
+      {r.notes && <p className="help whitespace-pre-wrap break-anywhere"><FamilyText text={r.notes} /></p>}
       {measured && <RecipeMeasurements measured={measured} />}
       {(state === "starting" || state === "stopping") && dep && (
         <div className="banner banner-info flex items-center gap-2"><span className="spinner" />{dep.step ? `${t("step")}: ${dep.step}. ` : ""}{deploymentMessage(dep, t, nodeName) || t("starting_wait")}</div>
@@ -272,6 +292,7 @@ function RecipeCard({ r, dep, nodes, reload, onLogs }) {
         )}
         {live && <button type="button" className="btn btn-sm" onClick={() => onLogs(dep)}><Icon d={ICONS.terminal} size={14} />{t("view_logs")}</button>}
       </div>
+      {detail && <FamilyRelated kind="recipe" id={r.name} title={title} indicator={relatedTrigger} />}
     </article>
   );
 }
@@ -542,18 +563,15 @@ function Jobs({ jobs, query, onQuery, nodes, openJob }) {
   const { t, lang, toastError, notify } = useApp();
   const [busy, run] = useBusy();
   const [more, setMore] = useState(false);
-  const [selected, setSelected] = useState(openJob || null);
-  // a job's address (#/modelos?s=jobs&job=<id>) opens its detail, also when the page is already on screen
-  useEffect(() => { if (openJob) setSelected(openJob); }, [openJob]);
+  const [selected, setSelected] = useState(null);
   const [selectionNotice, setSelectionNotice] = useState(false);
   const returned = jobs.data?.jobs || [];
   const list = returned.filter(j => query.state !== "finished" || j.state !== "running");
   useEffect(() => { setMore(false); }, [query.node, query.state]);
-  useEffect(() => { if (openJob && list.findIndex(j => j.id === openJob) >= 10) setMore(true); }, [openJob, jobs.data]);
   useEffect(() => {
     if (jobs.data && selected && !list.some(j => j.id === selected)) { setSelected(null); setSelectionNotice(true); }
   }, [jobs.data, query.state, selected]);
-  useContextProvider(() => ({ kind: "job-history", object_id: null, dirty: false, fields: { requested: jobQueryArguments(query), view_state: query.state, result_query: jobs.resultQuery ? jobQueryArguments(jobs.resultQuery) : null, result_view_state: jobs.resultQuery?.state ?? null, loading: jobs.loading, error: jobs.error?.message || null, returned_ids: returned.map(j => j.id), visible_ids: list.map(j => j.id), selected_job_id: list.some(j => j.id === selected) ? selected : null } }));
+  useContextProvider(() => ({ kind: "job-history", object_id: null, dirty: false, fields: { requested: jobQueryArguments(query), view_state: query.state, result_query: jobs.resultQuery ? jobQueryArguments(jobs.resultQuery) : null, result_view_state: jobs.resultQuery?.state ?? null, loading: jobs.loading, error: jobs.error?.message || null, returned_ids: returned.map(j => j.id), visible_ids: list.map(j => j.id), selected_job_id: openJob || (list.some(j => j.id === selected) ? selected : null) } }));
   const cancel = (j) => run(j.id, async () => {
     await api.call("job_cancel", { job: j.id });
     notify(t("job_cancelled_msg", { title: j.title }));
@@ -564,6 +582,7 @@ function Jobs({ jobs, query, onQuery, nodes, openJob }) {
       actions={<div className="seg" role="group" aria-label={t("filter")}>
         {["all", "active", "finished"].map((f) => <button key={f} type="button" aria-pressed={query.state === (f === "all" ? "" : f)} onClick={() => onQuery({ ...query, state: f === "all" ? "" : f })}>{t(`jobs_${f}`)}</button>)}
       </div>}>
+      {openJob && <JobDetail key={openJob} jobId={openJob} arrived onClose={() => { window.location.hash = "#/modelos?s=jobs"; }} />}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <Field label={t("job_filter_node")}><select className="field" value={query.node} onChange={event => onQuery({ ...query, node: event.target.value })}>
           <option value="">{t("all_sparks")}</option>{nodes.map(node => <option key={node.id} value={node.id}>{node.name || node.id} · {node.id}</option>)}
@@ -611,7 +630,7 @@ function Jobs({ jobs, query, onQuery, nodes, openJob }) {
                     <pre className="pre mt-1">{j.log}</pre>
                   </details>
                 )}
-                {selected === j.id && <JobDetail key={j.id} jobId={j.id} onClose={() => setSelected(null)} />}
+                {!openJob && selected === j.id && <JobDetail key={j.id} jobId={j.id} onClose={() => setSelected(null)} />}
               </div>
             );
           })}

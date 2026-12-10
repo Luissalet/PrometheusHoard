@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { api } from "../../api.js";
 import { useApp } from "../../context.js";
+import { FamilyCopy, useFamilyArrival } from "../../components/Family.jsx";
+import { fileAddress } from "../../family-address.js";
 import { bytes, clock, dirname, ext, num } from "../../format.js";
 import { Busy, Chip, ErrorBox, Field, Icon, ICONS, KindIcon, Modal, Spinner, useBusy, useLoad, useNarrow } from "../../components/ui.jsx";
 import { useContextProvider } from "../../components/hooks.js";
@@ -53,9 +55,10 @@ function prettyJson(text) {
 }
 
 /** The right-hand preview: text with line numbers (editable), images, video, audio, PDF, or the facts of the item. */
-export function Preview({ node, entry, entries, writable, onOpen, onSaved, onClose, standalone }) {
+export function Preview({ node, entry, entries, writable, onOpen, onSaved, onClose, standalone, home, arrived = false }) {
   const { t, lang, notify } = useApp();
   const kind = previewKind(entry);
+  const target = useFamilyArrival(arrived, entry?.name);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState("");
   const [raw, setRaw] = useState(false);
@@ -98,12 +101,13 @@ export function Preview({ node, entry, entries, writable, onOpen, onSaved, onClo
 
   return (
     <div className={`preview ${standalone ? "preview-standalone" : ""}`}>
-      <div className="preview-head">
+      <div ref={target} tabIndex={-1} className="preview-head">
         <KindIcon kind={entry.kind} size={22} />
         <div className="min-w-0 flex-1">
           <div className="preview-name">{entry.name}</div>
           <div className="help">{typeLabel(entry, t)}{!entry.dir && ` · ${bytes(entry.size, lang)}`}</div>
         </div>
+        {home && <FamilyCopy address={fileAddress(entry.dir ? "folder" : "file", node, entry.path, home)} />}
         {onClose && <button type="button" className="btn btn-sm btn-icon btn-ghost" onClick={onClose} aria-label={t("close_preview")}><Icon d={ICONS.close} size={14} /></button>}
       </div>
       <div className="preview-tools">

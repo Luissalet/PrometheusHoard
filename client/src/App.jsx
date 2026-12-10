@@ -173,7 +173,12 @@ export default function App() {
 
   return (
     <AppContext.Provider value={value}>
-      <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:z-50 skip-link focus:p-2">{t("skip")}</a>
+      <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:z-50 skip-link focus:p-2" onClick={(event) => {
+        event.preventDefault();
+        const main = document.getElementById("main");
+        main.focus({ preventScroll: true });
+        main.scrollIntoView();
+      }}>{t("skip")}</a>
       <div className="min-h-dvh md:grid md:grid-cols-[220px_minmax(0,1fr)]">
         <aside className="sticky top-0 z-30 border-b md:flex md:h-dvh md:flex-col md:self-start md:border-b-0 md:border-r">
           <div className="brand">
@@ -206,7 +211,7 @@ export default function App() {
             </div>
           </div>
         </aside>
-        <main id="main" className={`min-w-0 ${route.page === "archivos" ? "main-explorer" : "px-4 py-4 md:px-7 md:py-6"}`}>
+        <main id="main" tabIndex={-1} className={`min-w-0 ${route.page === "archivos" ? "main-explorer" : "px-4 py-4 md:px-7 md:py-6"}`}>
           {ovError && !ov && (
             <div className="banner banner-danger mb-4" role="alert">
               {t("unreachable")}: {ovError.message}. <button type="button" className="btn-link" onClick={refreshOv}>{t("retry")}</button>

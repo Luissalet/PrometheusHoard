@@ -5,6 +5,7 @@ import { useApp } from "../context.js";
 import { uptime } from "../format.js";
 import { Busy, Chip, CopyButton, ErrorBox, Icon, ICONS, Section, Spinner, useBusy, useLoad } from "../components/ui.jsx";
 import { usePoll } from "../components/hooks.js";
+import { FamilyCopy, MissingFamilyItem, useFamilyArrival } from "../components/Family.jsx";
 
 const FIT_KEY = "prometheus.desktop.fit";      // older choice (scale yes/no), read once to pick the first mode
 const MODE_KEY = "prometheus.desktop.mode";
@@ -23,8 +24,8 @@ const readAuto = () => { try { return localStorage.getItem(AUTO_CLIP_KEY) !== "0
 const saveAuto = (v) => { try { localStorage.setItem(AUTO_CLIP_KEY, v ? "1" : "0"); } catch { /* private window */ } };
 
 /** The Escritorio page: without a Spark id, the list; with one, that Spark's remote desktop (install, start, view, stop). */
-export default function Escritorio({ param }) {
-  return param ? <SparkDesktop id={param} /> : <Picker />;
+export default function Escritorio({ param, query }) {
+  return param ? <SparkDesktop id={param} family={query.get("from") === "family"} /> : <Picker />;
 }
 
 function Picker() {
@@ -49,7 +50,7 @@ function Picker() {
   );
 }
 
-function SparkDesktop({ id }) {
+function SparkDesktop({ id, family }) {
   const { t, lang, ov, confirm, notify, changed } = useApp();
   const [busy, run] = useBusy();
   const st = useLoad(() => api.call("desktop_status", { node: id }), [id]);
@@ -59,6 +60,7 @@ function SparkDesktop({ id }) {
   usePoll(() => st.reload(), installing ? 1500 : 3000, true);
   const base = (ov?.nodes || []).find((n) => n.id === id);
   const name = s?.name || base?.name || id;
+  const arrived = useFamilyArrival(family, s || base ? name : null);
 
   const install = async () => {
     const list = (s?.missing || []).join(", ");
@@ -77,15 +79,17 @@ function SparkDesktop({ id }) {
     await run("stop", async () => { await api.call("desktop_stop", { node: id }); notify(t("desk_stopped", { name })); await st.reload(); });
   };
 
+  if (st.error?.code === "not_found") return <MissingFamilyItem back="#/escritorio" label={t("nav_desktop")} />;
   return (
     <div className="space-y-5">
       <div><a className="btn btn-sm btn-ghost" href={`#/spark/${encodeURIComponent(id)}`}><Icon d={ICONS.back} size={14} />{name}</a></div>
-      <header className="page-head">
+      <header ref={arrived} tabIndex={-1} className="page-head">
         <span className="spark-ico spark-ico-lg"><Icon d={ICONS.computer} size={30} /></span>
         <div className="min-w-0 flex-1">
           <h1 className="trunc">{t("desk_title")} · {name}</h1>
           <p className="help">{t("desk_loopback_note")}</p>
         </div>
+        {base && <FamilyCopy kind="desktop" id={id} />}
         {s?.running && <Chip className="chip-ok">{t("desk_state_running")}</Chip>}
         {s && !s.running && s.installed && <Chip>{t("desk_state_stopped")}</Chip>}
         {s?.running && (

@@ -12,6 +12,7 @@ from pathlib import Path
 import pytest
 
 from prometheus_hoard.config import NODE_ID
+from prometheus_hoard.hoard_link import fam_related
 
 ROOT = Path(__file__).resolve().parent.parent
 HUB = Path(os.environ.get("HOARD_HUB_DIR") or ROOT.parent / "Hoard Hub")
@@ -21,10 +22,15 @@ CLIENT = ROOT / "client" / "src"
 CASES = [
     ("hoard://prometheus/job/j-20260101-abc", None, "/#/modelos?s=jobs&job=j-20260101-abc"),
     ("hoard://prometheus/job/a%20b", None, "/#/modelos?s=jobs&job=a%20b"),
-    ("hoard://prometheus/node/spark2", None, "/#/spark/spark2"),
-    ("hoard://prometheus/history/spark2", None, "/#/historial/spark2"),
+    ("hoard://prometheus/node/spark2", None, "/#/spark/spark2?from=family"),
+    ("hoard://prometheus/history/spark2", None, "/#/historial/spark2?from=family"),
+    ("hoard://prometheus/recipe/demo-recipe", None, "/#/modelos?s=recipes&recipe=demo-recipe"),
+    ("hoard://prometheus/desktop/spark2", None, "/#/escritorio/spark2?from=family"),
+    ("hoard://prometheus/folder/spark2/home", None, "/#/archivos/spark2?folder=home"),
+    ("hoard://prometheus/file/spark2/home/lab/notes%20%26%20tests.txt", None,
+     "/#/archivos/spark2?file=home/lab/notes%20%26%20tests.txt"),
 ]
-NOT_LINKED = ["hoard://prometheus/deployment/d1", "hoard://prometheus/job/a/b"]
+NOT_LINKED = ["hoard://prometheus/deployment/d1", "hoard://prometheus/job/a/b", "hoard://prometheus/file/spark2/home/%2E%2E/file"]
 RESOLVER = r"""
 import json, sys
 sys.path.insert(0, sys.argv[1])
@@ -59,7 +65,7 @@ def _hub_resolve(tmp_path: Path, cases: list) -> dict:
 def test_open_patterns_are_valid_for_the_hub(tmp_path):
     declared = _manifest()["x-family"]["open"]
     answer = _hub_resolve(tmp_path, [])
-    assert answer["errors"] == [] and answer["patterns"] == len(declared) == 3
+    assert answer["errors"] == [] and answer["patterns"] == len(declared) == 7
 
 
 def test_each_uri_opens_the_exact_page(tmp_path):
@@ -77,9 +83,6 @@ def test_the_routes_exist_in_the_interface(client, call):
     for page in ("spark", "historial", "modelos"):
         assert re.search(rf'path: "{page}"', app)
     assert "param={route.param} query={route.query}" in app
-    models = (CLIENT / "pages" / "Modelos.jsx").read_text(encoding="utf-8")
-    assert 'openJob={query.get("job")}' in models and "useState(openJob || null)" in models
-    assert "if (openJob) setSelected(openJob);" in models
     page = client.get("/")
     assert page.status_code == 200 and '<div id="root">' in page.text.replace("'", '"')
     bundle = re.search(r'src="(/assets/index-[^"]+\.js)"', page.text).group(1)
@@ -87,3 +90,77 @@ def test_the_routes_exist_in_the_interface(client, call):
     job = call("model_download", {"node": "spark2", "repo": "https://huggingface.co/demo/tiny-model"})
     assert call("job_get", {"job": job["id"]})["id"] == job["id"] and "/" not in job["id"]
     assert NODE_ID.match(job["node"])                                                # what #/spark/<id> receives
+def test_family_related_uses_a_saved_title_and_shared_memory_cache(client, services, call, monkeypatch):
+    recipe = services.recipes.list()[0]
+    uri = "hoard://prometheus/recipe/" + recipe["name"]
+    title = "Archive Diagnostics"
+    monkeypatch.setattr(services.recipes, "load", lambda name: {**recipe, "title": title})
+    wire = []
+
+    def recall(query, **options):
+        wire.append((query, options))
+        return {"ok": True, "result": [{"uri": "hoard://notes/document/fixture", "title": "Diagnostic guide", "scope": {"sphere": "personal"}}]}
+
+    fam_related.forget()
+    monkeypatch.setattr(fam_related._know, "recall", recall)
+    monkeypatch.setattr(fam_related, "_apps", lambda timeout: {"notes": {"url": "https://example.test", "name": "Notes"}})
+    try:
+        answer = client.get("/api/family/related", params={
+            "uri": uri, "title": "forged title", "text": "private log", "scope": "unknown", "limit": 9999,
+        })
+        assert answer.status_code == 200 and answer.headers["Cache-Control"] == "no-store"
+        assert answer.json()["items"][0]["uri"] == "hoard://notes/document/fixture"
+        assert not any("url" in app for app in answer.json()["apps"])
+        assert len(wire) == 1
+        query, options = wire[0]
+        assert query == fam_related.query_for(title)["query"]
+        assert options["scope"] is None and options["limit"] == fam_related.ask_size(6)
+        assert call("family_related", {"uri": uri})["cached"] is True
+        assert len(wire) == 1
+    finally:
+        fam_related.forget()
+
+
+@pytest.mark.parametrize("kind, expected", [("app_down", "memory_unavailable"), ("tool_error", "memory_error"), (None, None)])
+def test_family_related_distinguishes_empty_from_failure(client, services, monkeypatch, kind, expected):
+    node = next(iter(services.cluster.nodes.values()))
+    monkeypatch.setitem(node.conf, "name", "Archive Diagnostics")
+    monkeypatch.setattr(fam_related._know, "recall", lambda *a, **k: (
+        {"ok": False, "kind": kind} if kind else {"ok": True, "result": []}
+    ))
+    fam_related.forget()
+    try:
+        answer = client.get("/api/family/related", params={"uri": f"hoard://prometheus/node/{node.id}"}).json()
+        assert answer["ok"] is (kind is None)
+        assert answer["reason"] == expected
+        assert answer["items"] == []
+    finally:
+        fam_related.forget()
+
+
+def test_non_related_details_do_not_query_memory(client, monkeypatch):
+    def unexpected(*args, **kwargs):
+        pytest.fail("memory must not receive private or unrecognised details")
+
+    monkeypatch.setattr(fam_related._know, "recall", unexpected)
+    for uri in [
+        "hoard://prometheus/job/fixture",
+        "hoard://prometheus/file/demo/home/report",
+        "hoard://prometheus/node/unknown",
+        "hoard://notes/document/fixture",
+    ]:
+        answer = client.get("/api/family/related", params={"uri": uri, "title": "Archive Diagnostics"})
+        assert answer.json()["reason"] == "declined"
+
+
+def test_family_browser_modules_are_served(client):
+    for path, marker in [
+        ("/api/family/related.js", "class HoardRelated"),
+        ("/api/family/uri-links.js", "class HoardLinks"),
+    ]:
+        response = client.get(path)
+        assert response.status_code == 200
+        assert "javascript" in response.headers["Content-Type"]
+        assert marker in response.text
+    assert response.text.count("isLocalUrl(res.url)") >= 1
+    assert _manifest()["x-knowledge"]["writes"] == []

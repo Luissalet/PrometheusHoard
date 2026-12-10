@@ -5,6 +5,7 @@ import { clock, elapsed, num, rel } from "../format.js";
 import { Chip, Empty, ErrorBox, Icon, ICONS, Section, Spinner, useLoad } from "../components/ui.jsx";
 import { usePoll } from "../components/hooks.js";
 import HistoryChart, { SPARK_COLORS } from "../components/HistoryChart.jsx";
+import { FamilyCopy, MissingFamilyItem, useFamilyArrival } from "../components/Family.jsx";
 
 const RANGES = [1, 6, 24, 168, 720];
 const RANGE_KEY = "prometheus.history.hours";
@@ -13,7 +14,7 @@ const readRange = () => { try { const v = Number(localStorage.getItem(RANGE_KEY)
 const keep = (k, v) => { try { localStorage.setItem(k, String(v)); } catch { /* private window */ } };
 
 /** The Historial page: days of GPU, memory, temperature and power per Spark, energy, and the outages of Sparks and model servers. */
-export default function Historial({ param }) {
+export default function Historial({ param, query }) {
   const { t, lang, ov } = useApp();
   const [hours, setHours] = useState(readRange);
   const [peak, setPeak] = useState(() => { try { return localStorage.getItem(PEAK_KEY) === "1"; } catch { return false; } });
@@ -32,6 +33,8 @@ export default function Historial({ param }) {
     };
   }, [nodes]);
   const nameOf = (id) => d?.names?.[id] || nodes.find((n) => n.id === id)?.name || id;
+  const title = t("hist_title") + (node ? " · " + nameOf(node) : "");
+  const arrived = useFamilyArrival(query.get("from") === "family", d ? title : null);
   const series = (field) => ids.map((id) => ({ id, name: nameOf(id), color: colorOf(id), data: d.nodes[id][field] || [] }));
   const bands = (d?.incidents || []).map((i) => ({ from: i.started, to: i.ended || Date.now() / 1000, tone: i.expected ? "expected" : i.kind }));
   const price = d?.energy_price_kwh || 0;
@@ -50,14 +53,18 @@ export default function Historial({ param }) {
   const totalKwh = ids.reduce((s, id) => s + (d?.stats?.[id]?.energy_kwh || 0), 0);
   const active = (ov?.alerts?.active || []);
 
+  if (node && hist.error?.code === "not_found") {
+    return <MissingFamilyItem back="#/historial" label={t("nav_history")} />;
+  }
   return (
     <div className="space-y-6">
-      <header className="page-head">
+      <header ref={arrived} tabIndex={-1} className="page-head">
         <span className="spark-ico spark-ico-lg"><Icon d={ICONS.clock} size={30} /></span>
         <div className="min-w-0 flex-1">
-          <h1>{t("hist_title")}{node ? ` · ${nameOf(node)}` : ""}</h1>
+          <h1 className="break-anywhere">{title}</h1>
           <p className="help">{t("hist_help", { since: d?.store?.oldest ? clock(d.store.oldest, lang) : "—" })}</p>
         </div>
+        {node && d && <FamilyCopy kind="history" id={node} />}
       </header>
 
       <div className="flex flex-wrap items-center gap-2">

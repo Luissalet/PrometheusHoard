@@ -205,6 +205,10 @@ main { overflow-x: clip; }
 .page-head { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 .page-head > .min-w-0:first-child, .page-head > .min-w-0.flex-1 { flex: 1 1 280px; }
 .page-head .help { margin-top: 2px; max-width: 760px; }
+[data-hoard-arrived] { outline: 2px solid var(--hoard-accent); outline-offset: 3px; }
+.break-anywhere { overflow-wrap: anywhere; }
+.family-related { min-width: 0; margin-bottom: 72px; }
+.family-related hoard-related { display: block; min-width: min(320px, 100%); }
 .jump { display: flex; flex-wrap: wrap; gap: 4px; }
 .jump a { font-size: 12.5px; font-weight: 600; color: var(--muted); padding: 3px 10px; border: 1px solid var(--line); border-radius: 999px; }
 .jump a:hover { color: var(--ink); border-color: var(--hoard-border-hover); }

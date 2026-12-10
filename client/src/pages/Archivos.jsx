@@ -4,6 +4,8 @@ import { useApp } from "../context.js";
 import { bytes, clock, dirname, joinPath, num } from "../format.js";
 import { Bar, ErrorBox, Icon, ICONS, KindIcon, Menu, MenuButton, Spinner, useLoad, useNarrow, useStored } from "../components/ui.jsx";
 import { useCopilotRefresh } from "../components/hooks.js";
+import { FamilyCopy, MissingFamilyItem, useFamilyArrival } from "../components/Family.jsx";
+import { fileAddress, filePath } from "../family-address.js";
 import { Preview, Properties, TransferDialog, TrashView, typeLabel } from "./explorer/parts.jsx";
 
 // The clipboard outlives page changes (cut here, paste after a look at another page).
@@ -36,7 +38,10 @@ export default function Archivos({ param, query }) {
   const fallback = nodes.find((n) => n.online)?.id || nodes[0]?.id;
   const node = param || fallback;
   const view = query.get("view") === "trash" ? "trash" : "files";
-  const path = query.get("path") || "~";
+  const folderAddress = query.get("folder");
+  const fileAddressPath = query.get("file");
+  const file = filePath(fileAddressPath);
+  const path = file ? dirname(file) : filePath(folderAddress) || query.get("path") || "~";
   const nodeInfo = nodes.find((n) => n.id === node);
   const nodeName = nodeInfo?.name || node;
 
@@ -71,11 +76,15 @@ export default function Archivos({ param, query }) {
   const setClip = (c) => { CLIP = c; setClipState(c); };
 
   const settings = useLoad(() => api.call("settings_get"), []);
-  const listing = useLoad(() => (node && view === "files" ? api.call("files_list", { node, path, hidden }) : Promise.resolve(null)), [node, path, hidden, view]);
+  const listing = useLoad(() => (node && view === "files" ? api.call("files_list", { node, path, hidden: hidden || !!file }) : Promise.resolve(null)), [node, path, hidden, file, view]);
   useCopilotRefresh(() => listing.reload());   // the assistant finished a turn: re-list in place (selection, search and the open preview stay)
   const data = listing.data && listing.data.node === node && !listing.error ? listing.data : null;
   const cwd = data?.path || "";
   const writable = !!data?.writable;
+  const fileDetails = useLoad(async () => file ? { file, entry: await api.call("file_info", { node, path: file }) } : null, [node, file]);
+  const addressedEntry = file && fileDetails.data?.file === file && fileDetails.data.entry.node === node && !fileDetails.data.entry.dir
+    ? fileDetails.data.entry : null;
+  const folderArrived = useFamilyArrival(!!folderAddress && !!data && !listing.loading, data ? cwd.split("/").filter(Boolean).at(-1) || nodeName : null);
 
   // Back/forward history of this explorer (also follows the browser's own buttons).
   const here = `${node}|${view}|${path}`;
@@ -434,7 +443,10 @@ export default function Archivos({ param, query }) {
   const crumbs = data?.crumbs || [];
   const selSize = selected.filter((e) => !e.dir).reduce((acc, e) => acc + (e.size || 0), 0);
   const jobsRunning = (ov?.jobs || []).length;
-  const previewEntry = single;
+  const previewEntry = addressedEntry || single;
+  const previewOpen = showPane || !!addressedEntry;
+  const activeMobilePreview = addressedEntry || mobilePreview;
+  const closeAddressedPreview = () => go(node, path);
   const cutPaths = clip?.mode === "cut" && clip.node === node ? new Set(clip.paths) : null;
   const sortBy = (key) => setSort((cur) => ({ key, dir: cur.key === key ? -cur.dir : 1 }));
   const sortMark = (key) => (sort.key === key ? <Icon d={sort.dir > 0 ? ICONS.chevronDown : ICONS.arrowUp} size={11} /> : null);
@@ -543,10 +555,14 @@ export default function Archivos({ param, query }) {
     label, icon: sort.key === key ? (sort.dir > 0 ? ICONS.chevronDown : ICONS.arrowUp) : undefined, onClick: () => sortBy(key),
   }));
 
+  if (folderAddress && (!filePath(folderAddress) || listing.error?.code === "not_found") ||
+      fileAddressPath && (!file || fileDetails.error?.code === "not_found" || fileDetails.data?.entry.dir)) {
+    return <div className="p-4"><MissingFamilyItem back={locHash(node, "~")} label={t("nav_files")} /></div>;
+  }
   return (
-    <div className={`xp ${showPane && !narrow && view === "files" ? "with-pane" : ""}`} onKeyDown={onKeyDown}>
+    <div className={`xp ${previewOpen && !narrow && view === "files" ? "with-pane" : ""}`} onKeyDown={onKeyDown}>
       {/* --- top bar: history, address, search */}
-      <div className="xp-top">
+      <div ref={folderArrived} tabIndex={-1} className="xp-top">
         <div className="xp-hist">
           <button type="button" className="btn-icon btn-ghost" onClick={() => goHist(-1)} disabled={!canBack} aria-label={t("back")}><Icon d={ICONS.arrowLeft} size={16} /></button>
           <button type="button" className="btn-icon btn-ghost" onClick={() => goHist(1)} disabled={!canForward} aria-label={t("forward")}><Icon d={ICONS.arrowRight} size={16} /></button>
@@ -554,6 +570,7 @@ export default function Archivos({ param, query }) {
           <button type="button" className="btn-icon btn-ghost" onClick={reload} aria-label={t("refresh")}><Icon d={ICONS.refresh} size={15} /></button>
         </div>
         {addressBar}
+        {view === "files" && data && <FamilyCopy address={fileAddress("folder", node, cwd, data.home)} />}
         {view === "files" && (
           <form className="xp-search" role="search" onSubmit={(e) => { e.preventDefault(); runSearch(searchText); }}>
             <Icon d={ICONS.search} size={14} />
@@ -640,13 +657,17 @@ export default function Archivos({ param, query }) {
             </div>
           </div>
         )}
-        {showPane && !narrow && view === "files" && (
+        {previewOpen && !narrow && view === "files" && (
           <aside className="xp-pane" aria-label={t("preview_pane")}>
-            <Preview node={node} entry={previewEntry} entries={selected} writable={writable} onOpen={open} onSaved={listing.reload} />
+            <Preview node={node} entry={previewEntry} entries={selected} writable={writable} onOpen={open} onSaved={listing.reload}
+              home={data?.home} arrived={!!addressedEntry} onClose={addressedEntry ? closeAddressedPreview : undefined} />
           </aside>
         )}
       </div>
 
+      {file && !addressedEntry && <div className="px-3">
+        {fileDetails.error ? <ErrorBox error={fileDetails.error} onRetry={fileDetails.reload} /> : <p role="status">{t("loading")}</p>}
+      </div>}
       {view === "files" && (
         <div className="statusbar">
           <span>{search ? t("n_results", { n: entries.length }) : t("n_items", { n: entries.length })}</span>
@@ -669,9 +690,11 @@ export default function Archivos({ param, query }) {
       {menu && <Menu at={menu.at} items={menu.items} onClose={() => setMenu(null)} />}
       {dialog?.kind === "props" && <Properties node={node} nodeName={nodeName} entries={dialog.entries} onClose={() => setDialog(null)} />}
       {dialog?.kind === "send" && <TransferDialog node={node} entries={dialog.entries} nodes={nodes} onClose={() => setDialog(null)} />}
-      {mobilePreview && narrow && (
-        <div className="xp-sheet" role="dialog" aria-modal="true" aria-label={mobilePreview.name}>
-          <Preview node={node} entry={mobilePreview} entries={[mobilePreview]} writable={writable} onOpen={open} onSaved={listing.reload} onClose={() => { setMobilePreview(null); setSel(new Set()); }} standalone />
+      {activeMobilePreview && narrow && (
+        <div className="xp-sheet" role="dialog" aria-modal="true" aria-label={activeMobilePreview.name}>
+          <Preview node={node} entry={activeMobilePreview} entries={[activeMobilePreview]} writable={writable} onOpen={open}
+            onSaved={listing.reload} home={data?.home} arrived={!!addressedEntry}
+            onClose={addressedEntry ? closeAddressedPreview : () => { setMobilePreview(null); setSel(new Set()); }} standalone />
         </div>
       )}
     </div>

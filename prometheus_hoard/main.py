@@ -14,6 +14,7 @@ from . import APP_ID, SERVICE, __version__
 from .api import ROUTERS
 from .config import Config
 from .errors import SparkError
+from .family_views import install_family_views
 from .hoard_link import family
 from .hoard_link.agentkit import format_issues, issues_of
 from .hoard_link.guard import install_guard
@@ -58,6 +59,7 @@ def create_app(config: Config | None = None, services: Services | None = None) -
     app.include_router(health_router(SERVICE, __version__, extra=lambda: _health(app)))
     for router in ROUTERS:
         app.include_router(router)
+    install_family_views(app)
     install_pwa(app, name="Prometheus's Hoard", short_name="Prometheus", theme="#121410", background="#121410", cache="prometheus-hoard-assets",
                 lang="es", static_dir=STATIC_DIR, version=__version__)
     install_spa(app, STATIC_DIR)

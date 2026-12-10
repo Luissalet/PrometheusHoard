@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import { api } from "../api.js";
 import { useApp } from "../context.js";
 import { bytes, gib, num, pct, rate, linkSpeed, uptime, rel } from "../format.js";
@@ -7,11 +7,12 @@ import { BigChart, CoreBars, Sparkline, niceMax } from "../components/charts.jsx
 import { useHistories, usePoll } from "../components/hooks.js";
 import { PowerButton, powerState } from "../components/power.jsx";
 import { columns, fabricOf, mainDisk, memFrac } from "../components/node.js";
+import { FamilyCopy, FamilyRelated, MissingFamilyItem, useFamilyArrival } from "../components/Family.jsx";
 
 const C = { gpu: "var(--hoard-accent)", cpu: "#5aa9e6", mem: "#b48ef0", net: "#e0a84a", net2: "#e07a5f", lan: "#4fb2a0", lan2: "#7fd3c3", power: "#e6c35a" };
 const SPANS = [1, 5, 10, 30];
 
-export default function Spark({ param }) {
+export default function Spark({ param, query }) {
   const { t, lang, ov } = useApp();
   const id = param;
   const [minutes, setMinutes] = useState(5);
@@ -22,7 +23,10 @@ export default function Spark({ param }) {
   const base = (ov?.nodes || []).find((n) => n.id === id);
   const n = detail.data && detail.data.id === id ? { ...detail.data, deployments: base?.deployments || detail.data.deployments || [] } : base;
 
+  const arrived = useFamilyArrival(query.get("from") === "family", n?.name);
+  const relatedTrigger = useRef(null);
   if (!n) {
+    if (detail.error?.code === "not_found") return <MissingFamilyItem back="#/" label={t("nav_cluster")} />;
     if (detail.error) return <div className="space-y-3"><a className="btn btn-sm" href="#/"><Icon d={ICONS.back} size={14} />{t("nav_cluster")}</a><ErrorBox error={detail.error} onRetry={detail.reload} /></div>;
     return <div className="flex items-center gap-2 help"><Spinner /> {t("loading")}</div>;
   }
@@ -69,10 +73,11 @@ export default function Spark({ param }) {
   return (
     <div className="space-y-6">
       <div><a className="btn btn-sm btn-ghost" href="#/"><Icon d={ICONS.back} size={14} />{t("nav_cluster")}</a></div>
-      <header className="page-head">
+      <header ref={arrived} tabIndex={-1} className="page-head">
         <span className="spark-ico spark-ico-lg"><Icon d={ICONS.computer} size={30} /><span className="dot" style={{ background: n.online ? "var(--ok)" : "var(--hoard-text-dim)" }} /></span>
         <div className="min-w-0 flex-1">
-          <h1 className="trunc">{n.name}</h1>
+          <h1 className="break-anywhere">{n.name}</h1>
+          <span ref={relatedTrigger} />
           <p className="help">{[n.hostname || n.host, n.os, n.online && n.uptime_s ? t("up_for", { d: uptime(n.uptime_s, lang) }) : null].filter(Boolean).join(" · ")}</p>
         </div>
         <Chip className={ps.tone}>{ps.busy && <span className="spinner spinner-xs" />}{ps.label}</Chip>
@@ -80,6 +85,7 @@ export default function Spark({ param }) {
         <a className="btn" href={`#/escritorio/${encodeURIComponent(n.id)}`}><Icon d={ICONS.desktop} size={15} />{t("desk_open")}</a>
         <a className="btn" href={`#/historial/${encodeURIComponent(n.id)}`}><Icon d={ICONS.clock} size={15} />{t("nav_history")}</a>
         <PowerButton node={n} />
+        <FamilyCopy kind="node" id={id} />
       </header>
 
       {!n.online && (
@@ -239,6 +245,7 @@ export default function Spark({ param }) {
 
       {detail.error && <ErrorBox error={detail.error} onRetry={detail.reload} />}
       <p className="help">{t("refreshing_every", { s: 2 })}</p>
+      <FamilyRelated kind="node" id={id} title={n.name} indicator={relatedTrigger} />
     </div>
   );
 }

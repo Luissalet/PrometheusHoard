@@ -9,6 +9,7 @@
     "build": "vite build",
     "start": "python -m prometheus_hoard",
     "test": "python -m pytest -q",
+    "test:client": "node --test client/*.test.mjs",
     "mcp": "python mcp_server.py"
   },
   "dependencies": {
