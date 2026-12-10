@@ -63,15 +63,16 @@ The app reads the host computer's SSH configuration (`~/.ssh/config` and its `In
 
 ## Connect to Faustus and the Hoard family
 
-**Family addresses.** `faustus-plugin.json` declares `x-family.open`, so the Hub's palette and search open the exact item: `hoard://prometheus/job/<id>` opens the job's detail (`/#/modelos?s=jobs&job=<id>`), `hoard://prometheus/node/<id>` the Spark's page (`/#/spark/<id>`) and `hoard://prometheus/history/<id>` its history (`/#/historial/<id>`). Recipes, remote desktops and individual files and folders also have family addresses. Spark, recipe and incident details show related items from central memory. Family addresses in recipe notes and job logs can be opened through the Hub.
+**Family addresses.** `faustus-plugin.json` declares `x-family.open`, so the Hub's palette and search open the exact item: `hoard://prometheus/job/<id>` opens the job's detail (`/#/modelos?s=jobs&job=<id>`), `hoard://prometheus/node/<id>` the Spark's page (`/#/spark/<id>`), `hoard://prometheus/history/<id>` its history (`/#/historial/<id>`) and `hoard://prometheus/incident/<id>` the incident in Cluster; `hoard://prometheus/procedure/<id>`, the address of a published incident note, opens the same incident. Recipes, remote desktops and individual files and folders also have family addresses. Spark, recipe and incident details show related items from central memory. Family addresses in recipe notes and job logs can be opened through the Hub.
 
-- **MCP**: `python mcp_server.py` runs the stdio bridge for the 53 app tools. `faustus-plugin.json` describes it for Faustus and the Hoard Hub. The bridge reads the catalogue at `GET /api/agent/tools` and calls `POST /api/agent/call` with the app's Bearer token. Set `PROMETHEUS_URL` for a different loopback URL and `PROMETHEUS_TOKEN_FILE` or `PROMETHEUS_TOKEN` to override the token source. For an isolated instance, give the bridge the same `PROMETHEUS_DATA_DIR` and set `PROMETHEUS_PORT` or `PROMETHEUS_URL` to match the server. Set `PROMETHEUS_BRIDGE_AUTOSTART=0` to require an already running app.
+- **MCP**: `python mcp_server.py` runs the stdio bridge for the 56 app tools. `faustus-plugin.json` describes it for Faustus and the Hoard Hub. The bridge reads the catalogue at `GET /api/agent/tools` and calls `POST /api/agent/call` with the app's Bearer token. Set `PROMETHEUS_URL` for a different loopback URL and `PROMETHEUS_TOKEN_FILE` or `PROMETHEUS_TOKEN` to override the token source. For an isolated instance, give the bridge the same `PROMETHEUS_DATA_DIR` and set `PROMETHEUS_PORT` or `PROMETHEUS_URL` to match the server. Set `PROMETHEUS_BRIDGE_AUTOSTART=0` to require an already running app.
 - **Confirmation**: `confirm=true` is required for permanent deletes, emptying the trash, deleting a model, shutdown/restart/sleep, shell commands, desktop installation and running a speed measurement.
 - **Tool groups**:
 
 | Area | Tools |
 | --- | --- |
 | Status | `sparks_overview`, `spark_status`, `spark_history`, `metrics_history`, `alerts`, `xid_events`, `fabric_status`, `endpoints` |
+| Incidents and family | `incident_review` (save the follow-up note and the reviewed mark), `incident_publish` (send the saved note to central memory as a procedure), `family_related` (items related to a saved Spark, recipe or incident) |
 | Serving | `serving_stats`, `client_name_set`, `speed_card`, `speed_card_run` |
 | Deployments | `deploy_start`, `deploy_stop`, `deploy_restart`, `deployments`, `deploy_logs`, `deploy_report_issue`, `deploy_recovery_status`, `recipes_list`, `recipe_write` |
 | Models and jobs | `models_list`, `model_download`, `model_copy`, `model_delete`, `jobs_list`, `job_get`, `job_cancel`, `hf_token_set` |
@@ -81,6 +82,7 @@ The app reads the host computer's SSH configuration (`~/.ssh/config` and its `In
 
 - **Copilot**: a floating Faustus button opens the assistant in a side panel. It is told which Spark, deployments and settings are open and any unsaved fields (the model-hub token and file contents are never sent); the view reloads in place after each turn and settings send only the fields you changed (`nodes_patch`, `nodes_remove`).
 - **Hub**: the app publishes `prometheus.alert.spark_down`, `prometheus.alert.spark_up`, `prometheus.alert.server_down` and `prometheus.alert.server_up`. Managed recovery uses a Hub lease. Set `HOARD_HUB_URL` to point to a specific Hub.
+- **Central memory**: the manifest's `x-knowledge` block tells the family's central memory what this app knows: it writes `procedure` (published incident notes), emits the `prometheus.alert.*`, `prometheus.job.done` and `prometheus.node.online`/`offline` events, and its catalog may read the `minutes` table of `history.sqlite3`. See the Hub's docs/KNOWLEDGE.md.
 - **Skills**: the manifest requests `cluster-model-serving`, `deployment-patterns`, `docker-patterns` and `performance-optimization`. When the skill shelf has entries, the bridge offers them as prompts and adds `skills_list`, `skill_read`, `skills_library` and `skills_assign`. A shelf served by the app also exposes `skills_refresh` through HTTP and MCP. `HOARD_SKILLS=0` disables the shelf and `HOARD_COPILOT=0` disables the copilot.
 
 ## Limits
