@@ -5,6 +5,8 @@ import { clock, compact, latency, num, shortTime } from "../format.js";
 import { Bar, Chip, CopyButton, Empty, ErrorBox, ICONS, Spinner, useLoad } from "../components/ui.jsx";
 import { Sparkline, niceMax } from "../components/charts.jsx";
 import { useCopilotRefresh, usePoll } from "../components/hooks.js";
+import { FamilyCopy, useFamilyArrival } from "../components/Family.jsx";
+import { historyHref, recipeHref } from "../components/DeploymentOptions.jsx";
 import Clients from "../components/Clients.jsx";
 import SpeedPanel from "../components/Speed.jsx";
 import XidPanel from "../components/Xid.jsx";
@@ -20,6 +22,10 @@ export default function Sirviendo() {
   // Every 2 s while the page is open and the tab visible (the backend samples as often only while someone looks).
   usePoll(() => load.reload(), 2000, true);
   const data = load.data;
+  const { route } = useApp();
+  const recipe = route.query.get("recipe");
+  const target = data?.endpoints?.find((e) => e.recipe === recipe);
+  const titleRef = useFamilyArrival(Boolean(recipe), target?.title || (data && recipe), recipe, route.query.get("from") === "family");
 
   if (!data) {
     if (load.error) return <ErrorBox error={load.error} onRetry={load.reload} />;
@@ -50,13 +56,17 @@ export default function Sirviendo() {
         {offerOpen && <ChatOffer />}
       </section>
 
+      {recipe && !target && <div className="panel space-y-2 break-anywhere" tabIndex={-1} ref={titleRef}>
+        <p>{t("compare_missing", { name: recipe })}</p>
+        <a className="btn-link" href={historyHref(recipe)}>{t("incident_incidents")}</a>
+      </div>}
       <XidPanel />
 
       {!eps.length ? (
         <Empty icon={ICONS.activity} title={t("sv_empty_title")} action={<a className="btn btn-primary" href="#/modelos">{t("go_models")}</a>}>{t("sv_empty_help")}</Empty>
       ) : (
         <div className="serve-grid">
-          {eps.map((e) => <EndpointCard key={e.recipe} e={e} onChanged={load.reload} />)}
+          {eps.map((e) => <EndpointCard titleRef={target === e ? titleRef : null} key={e.recipe} e={e} onChanged={load.reload} />)}
         </div>
       )}
     </div>
@@ -110,7 +120,7 @@ function ChatOffer() {
   );
 }
 
-function EndpointCard({ e, onChanged }) {
+function EndpointCard({ e, onChanged, titleRef }) {
   const { t, lang, nodeName } = useApp();
   const now = e.now || {};
   const lat = e.latency || {};
@@ -132,7 +142,7 @@ function EndpointCard({ e, onChanged }) {
       <header className="serve-head">
         <span className="dot" style={{ background: failed ? "var(--danger)" : e.ok ? "var(--ok)" : "var(--hoard-text-dim)" }} />
         <div className="min-w-0 flex-1">
-          <h2 className="trunc">{e.title}</h2>
+          <h2 className="trunc" ref={titleRef} tabIndex={-1}>{e.title}</h2>
           <div className="help mono">{(e.models || []).join(", ")}</div>
         </div>
         {e.engine && <Chip>{e.engine}</Chip>}
@@ -140,6 +150,11 @@ function EndpointCard({ e, onChanged }) {
         {e.detected && <Chip className="chip-amber">{t("detected_label")}</Chip>}
       </header>
 
+      <div className="flex flex-wrap gap-2">
+        {!e.detected && <a className="btn btn-sm" href={recipeHref(e.recipe)}>{t("sec_recipes")}</a>}
+        <a className="btn btn-sm" href={historyHref(e.recipe)}>{t("incident_incidents")}</a>
+        <FamilyCopy kind="serving" id={e.recipe} />
+      </div>
       <div className="serve-nodes">
         {(e.nodes || []).map((n) => (
           <Chip key={n} className="chip-accent">{nodeName(n)}<span className="role">{t(n === e.head ? "role_head" : "role_worker")}</span></Chip>

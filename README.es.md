@@ -6,6 +6,10 @@ Gestiona un pequeño clúster de ordenadores NVIDIA DGX Spark desde un PC con Wi
 
 ## Qué es
 
+En **Modelos → Comparar recetas**, filtra por nombre, tipo de servicio, Spark y contexto mínimo en tokens. Puedes limitar la lista a recetas en marcha o listas para cargar. Cada tarjeta indica la memoria necesaria por Spark y las peticiones en curso y en cola en los servidores afectados. Pulsa **Actualizar** para repetir la consulta o abre la receta para comprobar la carga.
+
+Desde **Sirviendo** puedes copiar la dirección de familia de un servidor y abrir su historial de incidencias. Busca por nombre, error o nota y filtra las que queden por revisar. El detalle muestra los avisos de GPU próximos a la incidencia. El borrador se conserva al navegar dentro de la aplicación y se pierde al recargar o cerrar la pestaña. Si la revisión cambia en otra sesión, comprueba la versión guardada antes de continuar con el borrador.
+
 Cada Spark aparece como una unidad en un explorador de archivos. Su GPU, CPU, memoria unificada, energía, discos y red están en un panel en vivo, los modelos de sus discos se listan y descargan, los modelos se cargan y descargan mediante recetas, y cada Spark puede bloquearse, suspenderse, apagarse, reiniciarse o despertarse desde la misma ventana.
 
 Es una app de la familia Hoard. Puedes abrirla por separado o desde el Hoard Hub. Publica los puntos de acceso de los modelos en marcha para Faustus y ofrece sus herramientas a los clientes MCP.
@@ -75,7 +79,7 @@ La app lee la configuración SSH del equipo donde se ejecuta (`~/.ssh/config` y 
 | Estado | `sparks_overview`, `spark_status`, `spark_history`, `metrics_history`, `alerts`, `xid_events`, `fabric_status`, `endpoints` |
 | Incidencias y familia | `incident_context` (métricas y caídas simultáneas), `incident_review` (guarda la nota de seguimiento y la marca de revisada), `incident_publish` (envía la nota guardada a la memoria central como procedimiento), `family_related` (elementos relacionados con una Spark, receta o incidencia guardada) |
 | Servicio | `serving_stats`, `client_name_set`, `speed_card`, `speed_card_run` |
-| Despliegues | `deploy_preview`, `deploy_start`, `deploy_stop`, `deploy_restart`, `deployments`, `deploy_logs`, `deploy_report_issue`, `deploy_recovery_status`, `recipes_list`, `recipe_write` |
+| Despliegues | `deploy_options`, `deploy_preview`, `deploy_start`, `deploy_stop`, `deploy_restart`, `deployments`, `deploy_logs`, `deploy_report_issue`, `deploy_recovery_status`, `recipes_list`, `recipe_write` |
 | Modelos y trabajos | `models_list`, `model_download`, `model_copy`, `model_delete`, `jobs_list`, `job_get`, `job_cancel`, `hf_token_set` |
 | Archivos | `files_list`, `files_search`, `file_info`, `file_read`, `file_write`, `file_rename`, `files_copy`, `files_move`, `files_transfer`, `files_delete`, `folder_create`, `trash_list`, `trash_restore`, `trash_empty` |
 | Energía y escritorio | `power`, `spark_exec`, `desktop_status`, `desktop_start`, `desktop_stop`, `desktop_install`, `desktop_clipboard_get`, `desktop_clipboard_set` |

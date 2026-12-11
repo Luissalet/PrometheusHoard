@@ -226,7 +226,7 @@ class Alerts:
                 related.append({k: other.get(k) for k in ("id", "kind", "name", "started", "ended", "expected")})
         return item, related
 
-    def review(self, incident_id: str, *, reviewed: bool, note: str) -> dict[str, Any]:
+    def review(self, incident_id: str, *, reviewed: bool, note: str, expected_updated: Optional[float] = None) -> dict[str, Any]:
         with self._lock:
             for index, incident in enumerate(self.incidents):
                 if incident["id"] == incident_id:
@@ -236,6 +236,8 @@ class Alerts:
             previous = incident.get("review") or {}
             if previous.get("reviewed") == reviewed and previous.get("note") == note:
                 return dict(incident)
+            if expected_updated is not None and previous.get("updated", 0) != expected_updated:
+                raise SparkError("conflict", "This review has changed. Check the latest note before saving.")
             updated = {**incident, "review": {"reviewed": reviewed, "note": note, "updated": self.clock()}}
             incidents = self.incidents.copy()
             incidents[index] = updated
@@ -247,10 +249,12 @@ class Alerts:
             return dict(updated)
 
     # ------------------------------------------------------------------ views
-    def snapshot(self, *, hours: float = 168.0, node: str = "", limit: int = 100) -> dict[str, Any]:
+    def snapshot(self, *, hours: float = 168.0, node: str = "", recipe: str = "", limit: int = 100) -> dict[str, Any]:
         since = self.clock() - hours * 3600
         with self._lock:
             items = [dict(i) for i in self.incidents if (not i.get("ended") or i["ended"] >= since or i["started"] >= since)]
+        if recipe:
+            items = [i for i in items if i["kind"] == "server" and i["target"] == recipe]
         if node:
             items = [i for i in items if node in self.incident_nodes(i)]
         items.sort(key=lambda i: (bool(i.get("ended")), -i["started"]))

@@ -26,6 +26,7 @@ CASES = [
     ("hoard://prometheus/job/a%20b", None, "/#/modelos?s=jobs&job=a%20b"),
     ("hoard://prometheus/node/spark2", None, "/#/spark/spark2?from=family"),
     ("hoard://prometheus/history/spark2", None, "/#/historial/spark2?from=family"),
+    ("hoard://prometheus/serving/demo", None, "/#/sirviendo?recipe=demo&from=family"),
     ("hoard://prometheus/recipe/demo-recipe", None, "/#/modelos?s=recipes&recipe=demo-recipe"),
     ("hoard://prometheus/desktop/spark2", None, "/#/escritorio/spark2?from=family"),
     ("hoard://prometheus/folder/spark2/home", None, "/#/archivos/spark2?folder=home"),
@@ -67,7 +68,7 @@ def _hub_resolve(tmp_path: Path, cases: list) -> dict:
 def test_open_patterns_are_valid_for_the_hub(tmp_path):
     declared = _manifest()["x-family"]["open"]
     answer = _hub_resolve(tmp_path, [])
-    assert answer["errors"] == [] and answer["patterns"] == len(declared) == 9
+    assert answer["errors"] == [] and answer["patterns"] == len(declared) == 10
 
 
 def test_each_uri_opens_the_exact_page(tmp_path):

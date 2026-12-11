@@ -571,7 +571,10 @@ button.xp-crumb:hover { background: var(--hover); }
 .sc-cmp-conditions dd { margin: 0; overflow-wrap: anywhere; }
 .sc-cmp-conditions dd span { color: var(--muted); }
 .sc-cmp-conditions .is-different dt { color: var(--accent); font-weight: 600; }
-@media (max-width: 767px) { .sc-comparison { scroll-margin-top: 110px; } }
+#compare-section { scroll-margin-top: 16px; }
+@media (max-width: 767px) {
+  .sc-comparison, #compare-section, #loaded-section, #recipes-section, #disk-section, #jobs-section { scroll-margin-top: 110px; }
+}
 @media (max-width: 600px) {
   .sc-cmp-pickers { grid-template-columns: minmax(0, 1fr); }
   .sc-cmp-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }

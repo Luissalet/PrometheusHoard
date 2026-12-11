@@ -4,6 +4,7 @@ import { useApp } from "../context.js";
 import { bytes, ctx, elapsed, num, pct, rel, shortTime } from "../format.js";
 import { Bar, Busy, Chip, CopyButton, Empty, ErrorBox, Field, Icon, ICONS, Modal, Section, Spinner, Tabs, useBusy, useLoad } from "../components/ui.jsx";
 import { useContextProvider, usePoll } from "../components/hooks.js";
+import DeploymentOptions, { Activity, ServerLinks } from "../components/DeploymentOptions.jsx";
 import RecipeMeasurements from "../components/RecipeMeasurements.jsx";
 import JobDetail from "../components/JobDetail.jsx";
 import { FamilyCopy, FamilyRelated, FamilyText, MissingFamilyItem, useFamilyArrival } from "../components/Family.jsx";
@@ -52,10 +53,13 @@ export default function Modelos({ query }) {
         <nav className="jump" aria-label={t("on_this_page")}>
           <a href="#/modelos?s=loaded">{t("sec_loaded")}</a>
           <a href="#/modelos?s=recipes">{t("sec_recipes")}</a>
+          <a href="#/modelos?s=compare">{t("compare")}</a>
           <a href="#/modelos?s=disk">{t("sec_disk")}</a>
           <a href="#/modelos?s=jobs">{t("sec_jobs")}</a>
         </nav>
       </header>
+
+      {query.get("s") === "compare" && <DeploymentOptions />}
 
       <Section id="loaded" title={t("sec_loaded")} count={loaded.length + detected.length || undefined}>
         {deps.error && !deps.data && <ErrorBox error={deps.error} onRetry={deps.reload} />}
@@ -210,6 +214,7 @@ function LoadedCard({ d, nodes, onLogs, reload }) {
         <div><dt>{t("engine")}</dt><dd>{d.engine || "—"}</dd></div>
         <div><dt>{d.ready_at || !d.started ? t("since_label") : t("started_label")}</dt><dd>{d.ready_at ? rel(d.ready_at, lang) : d.started ? rel(d.started, lang) : d.external ? t("external") : "—"}</dd></div>
       </dl>
+      <div className="flex flex-wrap gap-2"><ServerLinks name={d.recipe} live={d.state === "running"} /></div>
       {d.external && <p className="help">{t("external_help")}</p>}
       <div className="flex flex-wrap gap-2 pt-1">
         <Busy className="btn btn-sm" busy={busy[`restart-${d.recipe}`]} disabled={d.state === "starting" || d.state === "stopping"} onClick={() => restart(d)}><Icon d={ICONS.restart} size={14} />{t("restart_model")}</Busy>
@@ -233,6 +238,7 @@ function DetectedCard({ x, nodes }) {
         <Chip className={x.up ? DEP_TONE.running : DEP_TONE.starting}>{x.up ? t("dep_running") : t("dep_starting")}</Chip>
       </div>
       <p className="help">{x.up ? t("detected_help") : t("detected_down")}</p>
+      <div className="flex flex-wrap gap-2"><ServerLinks name={x.recipe} live={x.up} /></div>
       <NodeChips ids={[x.node]} head={x.node} nodes={nodes} />
       <div className="url-box">
         <span className="mono trunc flex-1">{x.base_url}</span>
@@ -289,6 +295,10 @@ function RecipeCard({ r, dep, nodes, reload, onLogs, detail = false }) {
       </dl>
       {(r.tags || []).length > 0 && <div className="flex flex-wrap gap-1">{r.tags.map((x) => <Chip key={x}>{x}</Chip>)}</div>}
       {r.notes && <p className="help whitespace-pre-wrap break-anywhere"><FamilyText text={r.notes} /></p>}
+      {detail && <div className="flex flex-wrap gap-2">
+        <ServerLinks name={r.name} live={state === "running"} />
+        <a className="btn btn-sm" href="#/modelos?s=compare">{t("compare")}</a>
+      </div>}
       {measured && <RecipeMeasurements measured={measured} />}
       {(state === "starting" || state === "stopping") && dep && (
         <div className="banner banner-info flex items-center gap-2"><span className="spinner" />{dep.step ? `${t("step")}: ${dep.step}. ` : ""}{deploymentMessage(dep, t, nodeName) || t("starting_wait")}</div>
@@ -338,6 +348,7 @@ function DeployPreview({ recipe }) {
         <button type="button" className="btn btn-sm" onClick={refresh}>{t("refresh")}</button>
       </div>
       <p className="help">{t("memory_per_spark")} · {data.memory_gb ? gb(data.memory_gb * 1e9) : t("sv_no_data")}</p>
+      <Activity data={data} />
       {data.preferred_conflict && <p className="banner banner-warn break-anywhere">{t("preview_preferred", { name: data.preferred_conflict })}</p>}
       {data.external_conflicts.length > 0 && <p className="banner banner-warn break-anywhere">{t("preview_external", { names: data.external_conflicts.join(", ") })}</p>}
       <ul className="divide-list">

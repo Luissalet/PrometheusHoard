@@ -341,7 +341,8 @@ class Recipes:
         health = self.owned(r, wait=False)
         return {**self._view(r, dict(self.state.get(name, {"state": "stopped"})), health), "recipe_def": r}
 
-    def busy_nodes(self, exclude: str = "", *, deps: Optional[list[dict[str, Any]]] = None) -> dict[str, list[str]]:
+    def busy_nodes(self, exclude: str = "", *, deps: Optional[list[dict[str, Any]]] = None,
+                   detected: Optional[list[dict]] = None) -> dict[str, list[str]]:
         """node id -> what holds it: recipes in any state but stopped (a failed stop or an unknown state keeps its Sparks reserved
         until a stop confirms them free) and servers running outside any recipe."""
         out: dict[str, list[str]] = {}
@@ -351,7 +352,7 @@ class Recipes:
                 continue   # a coexisting server shares its Sparks: it holds none of them
             for n in d["nodes"]:
                 out.setdefault(n, []).append(d["recipe"])
-        for x in self.detected(deps):
+        for x in (self.detected(deps) if detected is None else detected):
             for n in x["nodes"]:
                 out.setdefault(n, []).append(x["recipe"])
         return out
@@ -366,8 +367,13 @@ class Recipes:
                 out.setdefault(n, []).append(d["recipe"])
         return out
 
-    def _load_conflicts(self, r: dict, deps: list[dict]) -> tuple[dict, list[str], list[str]]:
-        busy = self.coexist_conflicts(r, deps=deps) if r["coexist"] else self.busy_nodes(exclude=r["name"], deps=deps)
+    def _load_conflicts(self, r: dict, deps: list[dict], occupied: Optional[dict] = None) -> tuple[dict, list[str], list[str]]:
+        if r["coexist"]:
+            busy = self.coexist_conflicts(r, deps=deps)
+        elif occupied is None:
+            busy = self.busy_nodes(exclude=r["name"], deps=deps)
+        else:
+            busy = {key: [k for k in names if k != r["name"]] for key, names in occupied.items()}
         conflicts = sorted({key for node in r["nodes"] for key in busy.get(node, [])})
         known = {d["recipe"] for d in deps}
         return busy, conflicts, [key for key in conflicts if key not in known]
@@ -375,26 +381,59 @@ class Recipes:
     @staticmethod
     def _memory(r: dict, node: Optional[Node]) -> tuple[Optional[int], Optional[int]]:
         available = (node.metrics or {}).get("memory", {}).get("available") if node and node.online else None
-        if available is None or not r["memory_gb"]:
-            return available, None
-        return available, max(0, round(float(r["memory_gb"]) * 1e9) - available)
+        return available, Recipes._shortfall(r, available)
 
-    def preview(self, name: str) -> dict[str, Any]:
-        """Read the launch inputs once, without registering a worker or changing deployment state."""
-        r = self.load(name)
+    @staticmethod
+    def _shortfall(r: dict, available: Optional[int]) -> Optional[int]:
+        if available is None or not r["memory_gb"]:
+            return None
+        return max(0, round(float(r["memory_gb"]) * 1e9) - available)
+
+    def previews(self, read_activity, name: Optional[str] = None) -> dict[str, Any]:
+        """Compare against one inventory and one set of readings. Never start or stop a worker."""
+        if name is not None:
+            self.load(name)
         deps = self.deployments(check=True)
-        target = next((d for d in deps if d["recipe"] == name), None)
-        if not target:
+        targets = [d for d in deps if not name or d["recipe"] == name]
+        if name is not None and not targets:
             raise SparkError("not_found", f"Recipe {name} changed during the check.")
-        running = target["health"].get("up")
-        busy, conflicts, foreign = ({}, [], []) if running else self._load_conflicts(r, deps)
+        detected = self.detected(deps) if any(not d["health"].get("up") and not d["coexist"] for d in targets) else []
+        occupied = self.busy_nodes(deps=deps, detected=detected)
+        urls = {d["recipe"]: d["base_url"] for d in deps if d["health"].get("up")}
+        urls.update({d["recipe"]: d["base_url"] for d in detected if d["up"]})
+        activity = read_activity()
         preferred = self.cluster.settings["default_endpoint"]
+        readings = {}
+        for key, node in self.cluster.nodes.items():
+            readings[key] = {"name": node.conf["name"], "online": bool(node.online),
+                             "available_bytes": (node.metrics or {}).get("memory", {}).get("available") if node.online else None}
+        checked = time.time()
+        rows = []
+        for target in targets:
+            row = self._preview(target, deps, occupied, preferred, readings)
+            row["checked"] = checked
+            row["activity"] = []
+            for server in ([target["recipe"]] if target["health"].get("up") else row["conflicts"]):
+                sample = activity.get(server, {})
+                valid = urls.get(server) and sample.get("base_url") == urls[server] and sample.get("fresh")
+                row["activity"].append({"recipe": server, "uri": f"hoard://{APP_ID}/serving/{server}",
+                                        "running": sample.get("running") if valid else None,
+                                        "waiting": sample.get("waiting") if valid else None})
+            rows.append(row)
+        return {"checked": checked, "options": rows}
+
+    def _preview(self, target: dict, deps: list, occupied: dict, preferred: str, readings: dict) -> dict:
+        name = target["recipe"]
+        r = {**target, "name": name}
+        running = target["health"].get("up")
+        busy, conflicts, foreign = ({}, [], []) if running else self._load_conflicts(r, deps, occupied)
         nodes = []
         for key in r["nodes"]:
-            node = self.cluster.nodes.get(key)
-            available, shortfall = self._memory(r, node)
-            nodes.append({"id": key, "name": node.conf["name"] if node else key, "missing": node is None,
-                          "role": "head" if key == r["head"] else "worker", "online": bool(node and node.online),
+            node = readings.get(key)
+            available = node["available_bytes"] if node else None
+            shortfall = self._shortfall(r, available)
+            nodes.append({"id": key, "name": node["name"] if node else key, "missing": node is None,
+                          "role": "head" if key == r["head"] else "worker", "online": bool(node and node["online"]),
                           "available_bytes": available, "shortfall_bytes": shortfall,
                           "conflicts": sorted(set(busy.get(key, [])))})
         if target["state"] in ("starting", "stopping"):
@@ -413,7 +452,9 @@ class Recipes:
             status = "unknown"
         else:
             status = "ready"
-        return {"recipe": name, "uri": f"hoard://{APP_ID}/recipe/{name}", "status": status, "checked": time.time(),
+        return {"recipe": name, "uri": f"hoard://{APP_ID}/recipe/{name}", "status": status,
+                "kind": r["kind"], "title": r["title"], "max_model_len": int(str(r["max_model_len"])) if str(r["max_model_len"]).isdecimal() else None,
+                "preferred": preferred == name,
                 "memory_gb": r["memory_gb"], "nodes": nodes, "conflicts": conflicts, "external_conflicts": foreign,
                 "preferred_conflict": preferred if preferred in conflicts and preferred not in foreign else None}
 

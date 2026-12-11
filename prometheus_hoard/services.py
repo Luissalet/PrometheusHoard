@@ -27,6 +27,7 @@ from .recovery import Recovery
 from .serving import Serving
 from .speedcard import SpeedCards
 from .transport import run_script
+from . import APP_ID
 from .xidwatch import XidWatch
 
 log = logging.getLogger("prometheus")
@@ -208,6 +209,8 @@ class Services:
     def serving_snapshot(self, recipe: Optional[str] = None, *, series: bool = True, clients: bool = True) -> dict[str, Any]:
         """Live figures of the servers (``Serving``) and, per server, who is using it (``Clients``)."""
         out = self.serving.snapshot(recipe, series=series)
+        for endpoint in out["endpoints"]:
+            endpoint["uri"] = f"hoard://{APP_ID}/serving/{endpoint['recipe']}"
         if clients:
             views = self.clients.snapshot(recipe)
             for e in out["endpoints"]:

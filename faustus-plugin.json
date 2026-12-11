@@ -31,6 +31,7 @@
       {"uri": "hoard://prometheus/job/{id}", "path": "/#/modelos?s=jobs&job={id}"},
       {"uri": "hoard://prometheus/node/{id}", "path": "/#/spark/{id}?from=family"},
       {"uri": "hoard://prometheus/history/{id}", "path": "/#/historial/{id}?from=family"},
+      {"uri": "hoard://prometheus/serving/{id}", "path": "/#/sirviendo?recipe={id}&from=family"},
       {"uri": "hoard://prometheus/recipe/{id}", "path": "/#/modelos?s=recipes&recipe={id}"},
       {"uri": "hoard://prometheus/desktop/{id}", "path": "/#/escritorio/{id}?from=family"},
       {"uri": "hoard://prometheus/folder/{node}/{path*}", "path": "/#/archivos/{node}?folder={path}"},

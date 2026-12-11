@@ -428,7 +428,7 @@ class Serving:
             for info in listed:
                 key = info["recipe"]
                 keys.add(key)
-                if key in self._eps:
+                if key in self._eps and self._eps[key].info["base_url"] == info["base_url"]:
                     self._eps[key].info = info
                 else:
                     self._eps[key] = _Endpoint(info)
@@ -538,10 +538,21 @@ class Serving:
         return {"endpoints": eps, "totals": {**overall, "since": self._store["since"], "endpoints": past},
                 "poll_s": self.fast_s, "now": self.clock()}
 
+    def _fresh(self, ep: _Endpoint) -> bool:
+        return bool(ep.ok and ep.samples and 0 <= self.clock() - ep.last_ok <= max(15, 2 * self.idle_s))
+
+    def activity(self) -> dict[str, dict[str, Any]]:
+        """Request gauges only, without starting a poll or including client data."""
+        with self._lock:
+            return {key: {"base_url": ep.info["base_url"], "fresh": self._fresh(ep),
+                          "running": ep.samples[-1]["running"], "waiting": ep.samples[-1]["waiting"]}
+                    for key, ep in self._eps.items() if ep.samples}
+
     def _endpoint_view(self, ep: _Endpoint, series: bool) -> dict[str, Any]:
         samples = list(ep.samples)
         info = ep.info
-        stale = ep.ok is False and self.clock() - ep.last_ok > 10      # figures of a server that stopped answering are not "now"
+        # Keep charts steady over a single missed scrape. Switch previews require a successful one.
+        stale = self.clock() - ep.last_ok > (10 if ep.ok is False else max(15, 2 * self.idle_s))
         view = {"recipe": info["recipe"], "title": info.get("title"), "base_url": info.get("base_url"), "metrics_url": metrics_url(info.get("base_url", "")),
                 "models": info.get("models") or [], "nodes": info.get("nodes") or [], "head": info.get("head"), "engine": info.get("engine"),
                 "detected": bool(info.get("detected")), "default": bool(info.get("default")), "ok": ep.ok, "error": ep.error,
@@ -558,6 +569,6 @@ class Serving:
         with self._lock:
             out = {}
             for key, ep in self._eps.items():
-                now = compute_now(list(ep.samples)[-12:])
+                now = compute_now(list(ep.samples)[-12:] if self._fresh(ep) else [])
                 out[key] = {"ok": ep.ok, "decode_tps": now["decode_tps"], "running": now["running"], "kv_pct": now["kv_pct"]}
             return out

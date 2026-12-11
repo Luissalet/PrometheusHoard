@@ -1,5 +1,18 @@
 # Architecture
 
+`deploy_options` and `deploy_preview` use the same deployment inventory, server detection and per-Spark
+readings within a request. Each running recipe or affected server has an activity entry. Gauges come
+from the serving cache only when the server is up, its URL matches, the last scrape succeeded and
+the sample is at most two idle intervals old (minimum 15 seconds). Unknown gauges are null.
+Changing the URL clears the endpoint's sample window. The URI `hoard://prometheus/serving/{id}`
+targets a card in Serving. A missing server keeps its incident history accessible.
+
+`alerts(recipe=...)` filters server incidents before limiting results. GPU events in `incident_context`
+use exact timestamps within 15 minutes either side of the incident, up to the current time. Events
+without a kernel timestamp carry `observed_only`. Only event metadata is returned. The browser keeps
+one in-memory draft per incident. `expected_updated` protects a review against concurrent edits under
+the incident lock, with zero denoting a previously absent review.
+
 `deploy_preview` shares conflict detection and memory arithmetic with `deploy_start`. It reads deployment
 health and the latest Spark measurements without reserving nodes or scheduling a deployment. Required GB
 are decimal per Spark. Available bytes and the current shortfall exclude any hypothetical memory release.

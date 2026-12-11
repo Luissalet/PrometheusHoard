@@ -3,21 +3,43 @@ import { api } from "../api.js";
 import { useApp } from "../context.js";
 import { clock, num, shortTime } from "../format.js";
 import { FamilyCopy, FamilyRelated, useFamilyArrival } from "./Family.jsx";
+import { historyHref, servingHref } from "./DeploymentOptions.jsx";
 import { Busy, Chip, ErrorBox, Section, useLoad } from "./ui.jsx";
 
 export const incidentHref = (id) => '#/?incident=' + encodeURIComponent(id);
 
+// Keep edits through in-app navigation only. No persistent storage or publication.
+const drafts = new Map();
+
 export default function Incidents() {
+  const { route } = useApp();
+  const server = route.query.get("server") || "";
+  return <IncidentList key={server} server={server} />;
+}
+
+function IncidentList({ server }) {
   const { t, lang, route, ov, version } = useApp();
   const id = route.query.get("incident");
-  const [past, setPast] = useState(false);
+  const [past, setPast] = useState(null);
+  const [pending, setPending] = useState(false);
+  const [search, setSearch] = useState("");
+  const filterRef = useRef(null);
   const [limit, setLimit] = useState(12);
   const activeIds = (ov?.alerts?.active || []).map((item) => item.id).join(",");
-  const load = useLoad(() => api.call("alerts", { hours: 24 * 730, limit: 500 }), [activeIds, version]);
+  const load = useLoad(() => api.call("alerts", { hours: 24 * 730, limit: 500, recipe: server }), [activeIds, version, server]);
   const items = load.data?.incidents || [];
   const selected = id && items.find((item) => item.id === id);
-  const showPast = selected ? Boolean(selected.ended) : past;
-  const visible = items.filter((item) => Boolean(item.ended) === showPast);
+  const showPast = selected ? Boolean(selected.ended) : past ?? Boolean(server && !load.data?.active.length);
+  const visible = items.filter((item) => Boolean(item.ended) === showPast &&
+    (!pending || !item.review?.reviewed) &&
+    [item.name, item.target, item.error, item.review?.note].some((text) => text?.toLowerCase().includes(search.trim().toLowerCase())));
+
+  useEffect(() => {
+    if (server && !id && filterRef.current) {
+      filterRef.current.focus({ preventScroll: true });
+      filterRef.current.scrollIntoView({ block: "center" });
+    }
+  }, [server, id]);
   const fromFamily = route.query.get("from") === "family";
   const titleRef = useFamilyArrival(fromFamily, selected?.name, selected?.id);
 
@@ -30,7 +52,7 @@ export default function Incidents() {
   function selectFilter(value) {
     setPast(value);
     setLimit(12);
-    if (id) window.location.hash = "#/";
+    if (id) window.location.hash = server ? historyHref(server) : "#/";
   }
 
   return (
@@ -41,18 +63,32 @@ export default function Incidents() {
           <button type="button" className="btn btn-sm min-h-11" aria-pressed={showPast} onClick={() => selectFilter(true)}>{t("incident_past")}</button>
         </>
       }>
+      {server && <div className="flex items-center flex-wrap gap-3 break-anywhere" ref={filterRef} tabIndex={-1}>
+        <strong>{server}</strong>
+        <a className="btn-link" href={servingHref(server)}>{t("nav_serving")}</a>
+        <a className="btn-link" href="#/">{t("see_all")}</a>
+      </div>}
       {load.loading && <p role="status" className="help">{t("loading")}</p>}
       <ErrorBox error={load.error} onRetry={load.reload} />
       {load.data?.enabled === false && <p className="help">{t("incident_monitoring_off")}</p>}
       {load.data && !load.error && id && !selected && <p role="status" className="help">{t("incident_missing")}</p>}
       {selected && <IncidentDetail key={selected.id} item={selected} titleRef={titleRef} onSaved={load.reload} />}
+      {items.length > 0 && <div className="flex flex-wrap gap-3 items-center">
+        <label>{t("incident_find")}<input type="search" className="field mt-1" value={search}
+          onChange={(e) => { setSearch(e.target.value); setLimit(12); }} /></label>
+        <label className="flex items-center min-h-11 gap-2">
+          <input type="checkbox" checked={pending} onChange={(e) => { setPending(e.target.checked); setLimit(12); }} />
+          {t("incident_pending")}
+        </label>
+      </div>}
       {load.data && (visible.length ? (<>
         <ul className="panel p-0 divide-list">
           {visible.slice(0, limit).map((item) => (
             <li key={item.id}>
-              <a className="row-item flex-wrap min-h-11" href={incidentHref(item.id)} aria-current={id === item.id ? "location" : undefined}>
+              <a className="row-item flex-wrap min-h-11" href={incidentHref(item.id) + (server ? "&server=" + encodeURIComponent(server) : "")} aria-current={id === item.id ? "location" : undefined}>
                 <span className="min-w-0 flex-1 break-anywhere">{item.name}</span>
                 <span className="help num">{clock(item.started, lang)}</span>
+                {id !== item.id && drafts.has(item.id) && <Chip>{t("incident_draft")}</Chip>}
                 <Chip>{t(item.expected ? "incident_expected" : item.review?.reviewed ? "incident_checked" : "incident_unchecked")}</Chip>
               </a>
             </li>
@@ -61,7 +97,7 @@ export default function Incidents() {
         {visible.length > limit && (
           <button type="button" className="btn btn-sm min-h-11" onClick={() => setLimit(limit + 12)}>{t("incident_more")}</button>
         )}
-      </>) : <p className="help">{t(showPast ? "incident_none_past" : "incident_none_open")}</p>)}
+      </>) : <p className="help">{t(search || pending ? "incident_no_match" : showPast ? "incident_none_past" : "incident_none_open")}</p>)}
     </Section>
   );
 }
@@ -86,6 +122,18 @@ function IncidentContext({ item }) {
         <span className="help">{shortTime(data.as_of, lang)}</span>
         <button type="button" className="btn btn-sm" onClick={refresh}>{t("refresh")}</button>
       </div>
+      {data.gpu_events?.length > 0 && (
+        <div className="space-y-1">
+          <p className="help">{t("incident_events")}</p>
+          {data.gpu_events.map((e) => (
+            <p key={e.id} className="break-anywhere">
+              <Chip>{t("incident_" + e.phase)}</Chip>{" "}
+              {nodeName(e.node)} · {t("xid_kind_" + e.kind, { code: e.xid })} · {clock(e.t, lang)}
+              {e.observed_only && " · " + t("incident_observed")}
+            </p>
+          ))}
+        </div>
+      )}
       {data.overlaps.length > 0 && (
         <div className="space-y-1">
           <p className="help">{t("incident_overlaps")}</p>
@@ -128,8 +176,19 @@ function IncidentContext({ item }) {
 
 function IncidentDetail({ item, titleRef, onSaved }) {
   const { t, lang } = useApp();
-  const [reviewed, setReviewed] = useState(item.review?.reviewed ?? false);
-  const [note, setNote] = useState(item.review?.note ?? "");
+  const [draft, setDraft] = useState(() => drafts.get(item.id));
+  const baseline = { reviewed: item.review?.reviewed ?? false, note: item.review?.note ?? "", expected_updated: item.review?.updated ?? 0 };
+  const { reviewed, note, expected_updated } = draft || baseline;
+  const changed = expected_updated !== baseline.expected_updated;
+  function change(patch) {
+    const next = patch && { ...(draft || baseline), ...patch };
+    if (next) drafts.set(item.id, next);
+    else drafts.delete(item.id);
+    setDraft(next);
+    setSaved(false);
+    setPublication(null);
+    setError(null);
+  }
   const [busy, setBusy] = useState(null);
   const [publication, setPublication] = useState(null);
   const [error, setError] = useState(null);
@@ -143,12 +202,15 @@ function IncidentDetail({ item, titleRef, onSaved }) {
     setSaved(false);
     setPublication(null);
     try {
-      await api.call("incident_review", { incident_id: item.id, reviewed, note });
+      await api.call("incident_review", { incident_id: item.id, reviewed, note, expected_updated });
+      if (drafts.get(item.id) === draft) drafts.delete(item.id);
+      setDraft(null);
       setSaved(true);
       await onSaved();
       if (action === "publish") setPublication(await api.call("incident_publish", { incident_id: item.id }));
     } catch (issue) {
       setError(issue);
+      if (issue.code === "conflict") await onSaved();
     } finally {
       setBusy(null);
     }
@@ -176,21 +238,36 @@ function IncidentDetail({ item, titleRef, onSaved }) {
           <a className="btn btn-sm min-h-11" href={'#/historial/' + node}>{t("incident_history")}</a>
         </div>
       )}
+      {item.kind === "server" && <div className="flex flex-wrap gap-2">
+        <a className="btn btn-sm" href={servingHref(item.target)}>{t("nav_serving")}</a>
+        <a className="btn btn-sm" href={historyHref(item.target)}>{t("incident_server_history")}</a>
+      </div>}
       <IncidentContext item={item} />
       <form className="space-y-2" onSubmit={(event) => { event.preventDefault(); save("save"); }} aria-label={t("incident_follow_up")}>
         <label className="block">
           {t("incident_note")}
           <textarea className="field block mt-1" rows={3} value={note} disabled={Boolean(busy)}
-            onChange={(event) => { setNote(event.target.value); setSaved(false); setPublication(null); }} />
+            onChange={(event) => change({ note: event.target.value })} />
         </label>
         <label className="flex w-fit min-h-11 items-center gap-2">
           <input type="checkbox" checked={reviewed} disabled={Boolean(busy)}
-            onChange={(event) => { setReviewed(event.target.checked); setSaved(false); setPublication(null); }} />
+            onChange={(event) => change({ reviewed: event.target.checked })} />
           {t("incident_check")}
         </label>
+        {draft && <div className="flex items-center flex-wrap gap-2">
+          <span className="help">{t("incident_draft")}</span>
+          <button type="button" className="btn btn-sm" disabled={Boolean(busy)} onClick={() => change(null)}>{t("incident_discard")}</button>
+        </div>}
+        {changed && <div className="banner banner-warn break-anywhere" role="alert">
+          <p>{t("incident_conflict")}</p>
+          <p>{t(baseline.reviewed ? "incident_checked" : "incident_unchecked")} · {baseline.note}</p>
+          <button type="button" className="btn btn-sm" onClick={() => change({ expected_updated: baseline.expected_updated })}>
+            {t("incident_keep")}
+          </button>
+        </div>}
         <div className="flex flex-wrap gap-2">
-          <Busy busy={busy === "save"} disabled={Boolean(busy)} className="btn btn-primary min-h-11" type="submit">{t("incident_save")}</Busy>
-          <Busy busy={busy === "publish"} disabled={Boolean(busy) || !note.trim()} className="btn min-h-11" onClick={() => save("publish")}>
+          <Busy busy={busy === "save"} disabled={Boolean(busy) || changed} className="btn btn-primary min-h-11" type="submit">{t("incident_save")}</Busy>
+          <Busy busy={busy === "publish"} disabled={Boolean(busy) || changed || !note.trim()} className="btn min-h-11" onClick={() => save("publish")}>
             {t("incident_publish")}
           </Busy>
         </div>

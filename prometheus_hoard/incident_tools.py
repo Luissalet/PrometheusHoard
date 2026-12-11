@@ -18,6 +18,7 @@ class IncidentArgs(BaseModel):
 class ReviewIncidentArgs(IncidentArgs):
     reviewed: bool
     note: str = ""
+    expected_updated: float | None = Field(None, description="Saved review timestamp, or 0 if no review yet. Reject concurrent changes.")
 
 
 def incident_context(services, args: IncidentArgs) -> dict:
@@ -41,7 +42,8 @@ def incident_context(services, args: IncidentArgs) -> dict:
     for other in overlaps:
         other["uri"] = f"hoard://{APP_ID}/incident/{other['id']}"
     return {"uri": f"hoard://{APP_ID}/incident/{item['id']}", "status": status, "as_of": now,
-            "incident": item, "nodes": nodes, "periods": periods, "overlaps": overlaps}
+            "incident": item, "nodes": nodes, "periods": periods, "overlaps": overlaps,
+            "gpu_events": services.xid.around(nodes, item["started"], ended, now)}
 
 
 def publish_incident(services, args: IncidentArgs) -> dict:
@@ -62,12 +64,13 @@ def publish_incident(services, args: IncidentArgs) -> dict:
 
 
 INCIDENT_TOOLS = [
-    Tool("incident_context", "Compare Spark metrics around an outage and find overlapping incidents. Diagnóstico de incidencias.\n"
+    Tool("incident_context", "Compare Spark metrics, GPU events and overlapping outages. Diagnóstico de incidencias.\n"
          "Minute buckets: up to 15 minutes before and after, plus all affected minutes. Missing readings are unknown.\n"
          "Sinónimos: caídas, métricas, averías simultáneas, recuperación", IncidentArgs, ann(read_only=True), incident_context),
     Tool("incident_review", "Save a note and review status for an incident. Seguimiento de incidencias.",
          ReviewIncidentArgs, ann(idempotent=True),
-         lambda services, args: services.alerts.review(args.incident_id, reviewed=args.reviewed, note=args.note)),
+         lambda services, args: services.alerts.review(args.incident_id, reviewed=args.reviewed, note=args.note,
+                                                      expected_updated=args.expected_updated)),
     Tool("incident_publish", "Publish a saved incident note as a procedure in central memory. Publicar nota.",
          IncidentArgs, ann(idempotent=True, open_world=True), publish_incident, 15),
 ]

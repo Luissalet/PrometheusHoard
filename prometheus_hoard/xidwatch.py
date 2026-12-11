@@ -242,6 +242,16 @@ class XidWatch:
         write_json_atomic(self.path, {"events": self.events[-KEEP:], "cursors": self.cursors})
 
     # ------------------------------------------------------------------ read
+    def around(self, nodes: list[str], start: float, end: Optional[float], now: float) -> list[dict]:
+        """Restrict the incident view to local evidence, without raw kernel lines."""
+        until = min(now, end + 900) if end else now
+        with self._lock:
+            rows = [{**{k: event.get(k) for k in ("id", "node", "t", "kind", "xid")},
+                     "observed_only": not bool(event.get("stamp")),
+                     "phase": "before" if event["t"] < start else "after" if end and event["t"] >= end else "during"}
+                    for event in self.events if event.get("node") in nodes and start - 900 <= event["t"] <= until]
+        return sorted(rows, key=lambda e: e["t"])
+
     def snapshot(self, *, hours: float = 24.0, node: str = "", limit: int = 100) -> dict[str, Any]:
         opts = self.options()
         since = self.clock() - hours * 3600.0

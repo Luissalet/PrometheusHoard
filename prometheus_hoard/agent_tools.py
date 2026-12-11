@@ -19,7 +19,7 @@ from .power import ACTIONS
 from .services import Services
 
 AGENT_INSTRUCTIONS = """Prometheus's Hoard runs a small cluster of DGX Spark computers from this PC. Each Spark is a drive (files over SSH), has live GPU/CPU/memory/network figures, models on its disks and inference servers it runs.
-Start with sparks_overview: which Sparks are on, how busy they are, which models are loaded (deployments) and the OpenAI-compatible endpoints. Check per-Spark memory and conflicts with deploy_preview before loading. To load a model use deploy_start with a recipe (recipes_list); deploy_stop unloads it. A recipe that needs Sparks another model is using is refused with the conflict: unload that one first or pass stop_conflicts=true when the user agrees. endpoints lists the base URLs and chat.preferred, its status and chat.first (first chat recipe offered, null if none). A client may have its own preference. serving_stats gives the live figures of those servers (tokens per second, requests running and waiting, KV cache, tokens per step of speculative decoding, latency, tokens served so far) and who uses each one (clients: requests per client address and API in the last 24 h, from the server's access log; one address is one device; this_pc lists the programs of this PC connected now). client_name_set names an address.
+Start with sparks_overview: which Sparks are on, how busy they are, which models are loaded (deployments) and the OpenAI-compatible endpoints. Compare recipes with deploy_options. Check per-Spark memory and conflicts with deploy_preview before loading. To load a model use deploy_start with a recipe (recipes_list); deploy_stop unloads it. A recipe that needs Sparks another model is using is refused with the conflict: unload that one first or pass stop_conflicts=true when the user agrees. endpoints lists the base URLs and chat.preferred, its status and chat.first (first chat recipe offered, null if none). A client may have its own preference. serving_stats gives the live figures of those servers (tokens per second, requests running and waiting, KV cache, tokens per step of speculative decoding, latency, tokens served so far) and who uses each one (clients: requests per client address and API in the last 24 h, from the server's access log; one address is one device; this_pc lists the programs of this PC connected now). client_name_set names an address.
 Files: files_list / file_read / file_write / files_move / files_copy / files_delete (to the trash; permanent needs confirm) / trash_* / files_search. Writes only inside the Spark user's home. Models on disk: models_list, model_download (Hugging Face repo id), model_copy (between Sparks over the CX7 cables), model_delete (confirm). Long work runs as jobs (jobs_list, job_get, job_cancel).
 metrics_history gives days of per-minute GPU / memory / temperature / power per Spark (and energy); alerts lists the outages of Sparks and model servers (open ones first). Use incident_context to compare Spark metrics before, during and after a failure and find related outages. Save operator follow-up with incident_review; incident_publish explicitly sends the saved note to central memory as a procedure.
 speed_card shows the measured speed (tokens/s at 1, 8, 16, 64 streams, time to first token) and the capacity (context, KV pool) of each server; speed_card_run measures it (minutes, loads the shared server: confirm=true, hold the principal-model lock). xid_events lists NVIDIA Xid / GSP / full-chip-reset lines found in the Sparks' kernel logs.
@@ -189,6 +189,7 @@ class MetricsHistoryArgs(BaseModel):
 
 
 class AlertsArgs(BaseModel):
+    recipe: str = Field("", description="Exact server recipe or detected server key. Empty for all incidents.")
     hours: float = Field(168.0, gt=0, le=24 * 730, description="Incidents that started or were still open in this span.")
     node: str = Field("", max_length=60, description="Only this Spark (its own outages and the servers it heads); empty = all.")
     limit: int = Field(100, ge=1, le=500)
@@ -203,6 +204,24 @@ class XidArgs(BaseModel):
 class ClientNameArgs(BaseModel):
     ip: str = Field(..., min_length=2, max_length=64, description="Client address as the server logs show it (IPv4 or IPv6).")
     name: str = Field("", max_length=60, description="Name to show for that address; empty removes it.")
+
+
+class DeployOptionsArgs(BaseModel):
+    kind: str = Field("", description="Exact service kind, e.g. chat. Empty for all.")
+    node: str = Field("", description="Require this Spark among the recipe nodes.")
+    min_context: int = Field(0, ge=0, description="Minimum declared context in tokens. Zero includes unknown lengths.")
+    available_only: bool = Field(False, description="Only running or ready recipes.")
+
+
+def deploy_options(s, args: DeployOptionsArgs) -> dict:
+    result = s.recipes.previews(s.serving.activity)
+    rows = [r for r in result["options"]
+            if (not args.kind or r["kind"] == args.kind)
+            and (not args.node or any(n["id"] == args.node for n in r["nodes"]))
+            and (r["max_model_len"] or 0) >= args.min_context
+            and (not args.available_only or r["status"] in ("running", "ready"))]
+    result["options"] = sorted(rows, key=lambda r: (r["status"] != "running", r["status"] != "ready", r["recipe"]))
+    return result
 
 
 class RecipeArg(BaseModel):
@@ -402,7 +421,7 @@ TOOLS: list[Tool] = [
                       "An incident opens after alert_after_s seconds of failures, is published on the family bus and notified (alert_notify); "
                       "expected ones (this app powered the Spark off) are marked and not notified.",
                       synonyms="caídas, spark caída, no responde, servidor de modelos caído, incidencias, avisos, alertas, disponibilidad"),
-         AlertsArgs, R, lambda s, a: s.alerts.snapshot(hours=a.hours, node=a.node, limit=a.limit)),
+         AlertsArgs, R, lambda s, a: s.alerts.snapshot(hours=a.hours, node=a.node, recipe=a.recipe, limit=a.limit)),
     Tool("fabric_status", _d("CX7 links between the Sparks: which pairs share a cable, speeds and addresses. Red entre Sparks.",
                              synonyms="cx7, rdma, roce, red de alta velocidad, enlaces"), Empty, R, _fabric),
     Tool("files_list", _d("List a folder of a Spark like a file explorer. Explorar carpeta de una Spark.",
@@ -461,10 +480,13 @@ TOOLS: list[Tool] = [
          RecipeWriteArgs, W, lambda s, a: s.recipes.write_recipe(a.recipe, a.definition, a.scripts, overwrite=a.overwrite)),
     Tool("deployments", _d("Which recipes are loaded, starting or failed, with their endpoints. Modelos cargados.",
                            synonyms="qué está cargado, servidores, vllm"), Empty, R, lambda s, a: {"deployments": s.recipes.deployments()}),
+    Tool("deploy_options", _d("Compare recipes by context, memory, conflicts and active requests. Comparar cargas.",
+         "One read-only snapshot. Null request gauges are unknown. Recheck with deploy_preview before switching.",
+         synonyms="alternativas, comparar recetas, contexto, capacidad, cola"), DeployOptionsArgs, R, deploy_options),
     Tool("deploy_preview", _d("Check memory and conflicts per Spark without loading a recipe. Comprobar carga.",
          "Uses recent Spark measurements and deployment checks. Memory in decimal GB per Spark, free and shortfall in bytes. "
          "A null shortfall means unknown. No reservations. External servers cannot be stopped by this app.",
-         synonyms="comprobar receta, memoria libre, conflictos, impacto, simulación"), RecipeArg, R, lambda s, a: s.recipes.preview(a.recipe)),
+         synonyms="comprobar receta, memoria libre, conflictos, impacto, simulación"), RecipeArg, R, lambda s, a: s.recipes.previews(s.serving.activity, a.recipe)["options"][0]),
     Tool("deploy_start", _d("Load a model: run a recipe on its Sparks and wait for the server. Cargar modelo.",
                             synonyms="arrancar, levantar servidor, desplegar"), DeployStartArgs, W,
          lambda s, a: s.recipes.start(a.recipe, stop_conflicts=a.stop_conflicts, wait=a.wait, expected_conflicts=a.expected_conflicts), 3600.0),

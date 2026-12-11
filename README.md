@@ -6,6 +6,10 @@ Runs a small cluster of NVIDIA DGX Spark computers from a Windows PC: live statu
 
 ## What it is
 
+In **Models → Compare recipes**, filter by name, service type, Spark and minimum context in tokens. You can limit the results to running or ready recipes. Each card shows required memory per Spark and requests running and queued on affected servers. Refresh to repeat the check or open a recipe to inspect its load estimate.
+
+From **Serving**, copy a server's family address or open its incident history. Search names, errors and notes, or filter for unreviewed incidents. Incident details show nearby GPU events. Drafts survive in-app navigation until you reload or close the tab. If another session changes the review, check the saved version before continuing with your draft.
+
 Each Spark appears as a drive in a file explorer. Its GPU, CPU, unified memory, power, disks and network are on a live panel, the models on its disks are listed and downloaded, models are loaded and unloaded through recipes, and every Spark can be locked, put to sleep, shut down, restarted or woken from the same window.
 
 It is one app of the Hoard family. Run it on its own or from the Hoard Hub. It publishes the running model endpoints for Faustus and exposes its tools to MCP clients.
@@ -75,7 +79,7 @@ The app reads the host computer's SSH configuration (`~/.ssh/config` and its `In
 | Status | `sparks_overview`, `spark_status`, `spark_history`, `metrics_history`, `alerts`, `xid_events`, `fabric_status`, `endpoints` |
 | Incidents and family | `incident_context` (metrics and overlapping outages), `incident_review` (save the follow-up note and the reviewed mark), `incident_publish` (send the saved note to central memory as a procedure), `family_related` (items related to a saved Spark, recipe or incident) |
 | Serving | `serving_stats`, `client_name_set`, `speed_card`, `speed_card_run` |
-| Deployments | `deploy_preview`, `deploy_start`, `deploy_stop`, `deploy_restart`, `deployments`, `deploy_logs`, `deploy_report_issue`, `deploy_recovery_status`, `recipes_list`, `recipe_write` |
+| Deployments | `deploy_options`, `deploy_preview`, `deploy_start`, `deploy_stop`, `deploy_restart`, `deployments`, `deploy_logs`, `deploy_report_issue`, `deploy_recovery_status`, `recipes_list`, `recipe_write` |
 | Models and jobs | `models_list`, `model_download`, `model_copy`, `model_delete`, `jobs_list`, `job_get`, `job_cancel`, `hf_token_set` |
 | Files | `files_list`, `files_search`, `file_info`, `file_read`, `file_write`, `file_rename`, `files_copy`, `files_move`, `files_transfer`, `files_delete`, `folder_create`, `trash_list`, `trash_restore`, `trash_empty` |
 | Power and desktop | `power`, `spark_exec`, `desktop_status`, `desktop_start`, `desktop_stop`, `desktop_install`, `desktop_clipboard_get`, `desktop_clipboard_set` |

@@ -89,7 +89,22 @@ def test_round_and_level_summaries():
 
 
 # ------------------------------------------------------------------ the benchmark
-def test_benchmark_levels_prompts_warmup_and_tokens_from_usage():
+def test_benchmark_levels_prompts_warmup_and_tokens_from_usage(monkeypatch):
+    # Observe overlapping responses directly. Host scheduling can make four streams slower than one.
+    active = peak = 0
+    original = Server.__call__
+
+    async def track(self, request):
+        nonlocal active, peak
+        active += 1
+        peak = max(active, peak)
+        try:
+            await asyncio.sleep(0)  # let all concurrent requests enter before returning headers
+            return await original(self, request)
+        finally:
+            active -= 1
+
+    monkeypatch.setattr(Server, "__call__", track)
     server = Server(tokens=8, reasoning=3)
     out = run(server, levels=(1, 4), rounds=3, warmup=1)
     assert [lv["n"] for lv in out["levels"]] == [1, 4]
@@ -102,7 +117,7 @@ def test_benchmark_levels_prompts_warmup_and_tokens_from_usage():
         assert lv["tokens"] == lv["requests"] * 10                 # usage said n + 2: reasoning and content both counted
         assert lv["agg_tps"] > 0 and lv["stream_tps"] > 0 and 0 <= lv["ttft_p50"] <= lv["ttft_p95"]   # a local fake can answer in under 0.1 ms
         assert len(lv["rounds"]) == 3
-    assert out["levels"][1]["agg_tps"] > out["levels"][0]["agg_tps"]   # four streams at once produce more than one
+    assert peak == 4
 
 
 def test_benchmark_counts_deltas_when_the_server_sends_no_usage():
