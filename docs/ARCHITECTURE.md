@@ -1,5 +1,13 @@
 # Architecture
 
+`Recipes.endpoint_catalog()` serves `GET /api/endpoints` and the `endpoints` tool. The `chat` object gives
+`preferred` (configured recipe or empty), `status` (automatic, missing, non_chat, verifying, unavailable,
+available) and `first` (first advertised chat recipe or null). Clients can override the order. The check uses
+each probe's own result, including the existing cached ownership verdict. A pending initial verification
+keeps the deployment state but excludes its ports from discovery and publication. Auxiliary recipes stay
+in the list after chat servers. Serving reads this snapshot on expansion, refresh and assistant updates.
+`#/ajustes/chat` focuses the preference. Saving uses the normal settings patch and does not start a model.
+
 Incident follow-up is stored with each incident in alerts.json. The alert watcher owns technical start and end times. The operator owns the review state and note. The Cluster page and MCP use the same incident_review handler. The existing alerts tool returns the review alongside the incident.
 
 CopyModelModal exposes the existing model_copy(dest) as an optional literal parent

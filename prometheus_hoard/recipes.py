@@ -301,12 +301,12 @@ class Recipes:
 
     def deployments(self, *, check: bool = True) -> list[dict[str, Any]]:
         recipes = [r for r in self.list() if "invalid" not in r]
-        if check:
-            list(self._pool.map(lambda r: self.owned(r, 1.5, wait=False), recipes))
+        # A concurrent probe can update the shared cache before its ownership check finishes.
+        readings = (self._pool.map(lambda r: self.owned(r, 1.5, wait=False), recipes) if check
+                    else (self._health.get(r["name"], {}) for r in recipes))
         out = []
-        for r in recipes:
+        for r, health in zip(recipes, readings):
             st = dict(self.state.get(r["name"], {"state": "stopped"}))
-            health = self._health.get(r["name"], {})
             state = st.get("state", "stopped")
             if health.get("verifying"):
                 pass   # its health script has not answered yet: keep the stored state until it does
@@ -718,17 +718,19 @@ class Recipes:
                 add(engines[0].get("name"))
         return out
 
-    def detected(self, deployments: Optional[list[dict[str, Any]]] = None) -> list[dict[str, Any]]:
+    def detected(self, deployments: Optional[list[dict[str, Any]]] = None, *, publishing: bool = False) -> list[dict[str, Any]]:
         """Inference servers running on a Spark that no recipe accounts for (started by hand or by another tool): each one that
         answers on its port is offered as an endpoint too, named after the Spark and the port."""
         deployments = deployments if deployments is not None else self.deployments(check=False)
         taken = set()
         for d in deployments:
-            if d["state"] in ("running", "starting", "stopping"):
+            # A matching server awaiting health.sh must not reappear as an unmanaged chat server.
+            verifying = publishing and d["health"].get("verifying")
+            if verifying or d["state"] in ("running", "starting", "stopping"):
                 taken.add((d["head"], d["port"]))
                 for n in d["nodes"]:
                     taken.add((n, d["port"]))
-            if d["state"] != "stopped":   # the recipe's own side servers (an engine behind its proxy) are not foreign
+            if verifying or d["state"] != "stopped":   # the recipe's own side servers (an engine behind its proxy) are not foreign
                 for p in d.get("extra_ports") or []:
                     for n in d["nodes"]:
                         taken.add((n, p))
@@ -784,22 +786,41 @@ class Recipes:
                 owners[0]["nodes"].append(node.id)
 
     def endpoints(self) -> list[dict[str, Any]]:
+        return self.endpoint_catalog()["endpoints"]
+
+    def endpoint_catalog(self) -> dict[str, Any]:
+        """One reading for the advertised servers and chat preference. Clients may override the order."""
+        preferred = self.cluster.settings["default_endpoint"]
         out = []
         deps = self.deployments(check=True)
-        for x in self.detected(deps):
+        for x in self.detected(deps, publishing=True):
             if x["up"]:
                 out.append({"recipe": x["recipe"], "title": x["title"], "base_url": x["base_url"], "models": x["models"],
                             "max_model_len": x["max_model_len"], "nodes": x["nodes"], "head": x["node"], "engine": x["engine"],
                             "default": False, "detected": True, "kind": "chat"})
         for d in deps:
-            if d["state"] != "running":
+            if d["state"] != "running" or not d["health"].get("up") or not d["base_url"]:
                 continue
             out.append({"recipe": d["recipe"], "title": d["title"], "base_url": d["base_url"], "models": d["served"] or [d["served_model_name"]],
                         "max_model_len": d["max_model_len"], "nodes": d["nodes"], "head": d["head"], "engine": d["engine"],
-                        "default": d["recipe"] == self.cluster.settings["default_endpoint"] and d.get("kind", "chat") == "chat",
+                        "default": d["recipe"] == preferred and d.get("kind", "chat") == "chat",
                         "detected": False, "kind": d.get("kind") or "chat", "coexist": bool(d.get("coexist"))})
-        out.sort(key=lambda e: (not e["default"], e["detected"], e["recipe"]))
-        return out
+        out.sort(key=lambda e: (not e["default"], e["kind"] != "chat", e["detected"], e["recipe"]))
+        target = next((d for d in deps if d["recipe"] == preferred), None)
+        first = next((e["recipe"] for e in out if e["kind"] == "chat"), None)
+        if not preferred:
+            status = "automatic"
+        elif not target:
+            status = "missing"
+        elif target["kind"] != "chat":
+            status = "non_chat"
+        elif target["health"].get("verifying"):
+            status = "verifying"
+        elif any(e["default"] for e in out):
+            status = "available"
+        else:
+            status = "unavailable"
+        return {"endpoints": out, "chat": {"preferred": preferred, "status": status, "first": first}}
 
     def write_recipe(self, name: str, recipe: dict[str, Any], scripts: dict[str, str], *, overwrite: bool = False) -> dict[str, Any]:
         """Create a recipe folder from the UI or an assistant (recipe.json + scripts)."""

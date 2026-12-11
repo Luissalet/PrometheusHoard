@@ -2,6 +2,7 @@
 
 Prometheus muestra el estado de las Sparks y sus servidores de modelos. Las herramientas de Faustus consultan las mismas incidencias que aparecen en Equipo e Historial.
 
+- `endpoints` devuelve los servidores publicados y la preferencia de chat. `chat.preferred` es la receta configurada, `chat.status` indica si está disponible y `chat.first` identifica la primera receta de chat que se ofrece o vale `null` si no hay ninguna. Cada cliente puede elegir otra. En Sirviendo se pueden copiar la URL y el identificador de modelo y abrir el selector de Ajustes.
 - `alerts` devuelve las incidencias abiertas e históricas, con indicación de caídas previstas y el seguimiento existente.
 - `incident_review` guarda una nota y el estado de revisión con el identificador de `alerts`. La revisión se conserva al recuperarse el equipo o el servidor.
 

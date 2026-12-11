@@ -21,6 +21,7 @@ It is one app of the Hoard family. Run it on its own or from the Hoard Hub. It p
 
 **Serving**
 - **Serving**: live figures for running inference servers that publish vLLM metrics: generation and prompt-reading tokens per second with a ten-minute chart, requests running and waiting, KV cache use, tokens per step and acceptance of speculative decoding, median and 95th percentile of time to first token and between tokens, preemption warnings, tokens served so far and the base URL ready to copy.
+- **Chat for Faustus and the Hoards** in Serving shows the default recipe, its availability and the first chat server on offer. Copy the URL and model name, refresh the reading or choose another chat recipe in Settings. Each app may have its own preference. The API and the `endpoints` tool return this information in `chat`.
 - **Clients** of each server, taken from the container's access log and, on this PC, from the operating system's connection table, with names you can edit.
 - **Speed**: a measurement you start explicitly (it asks first) that runs at 1, 8, 16 and 64 concurrent streams with unique prompts and reports aggregate and per-stream tokens per second, first-token p50 and p95 and failed requests. The last 20 results per server are kept, and **Compare measurements** compares two saved cards level by level.
 - **Capacity**: the context the server accepts, the KV pool in tokens and what the recipe recorded as verified.

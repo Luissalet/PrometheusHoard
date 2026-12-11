@@ -1,10 +1,10 @@
-import React from "react";
+import React, { useState } from "react";
 import { api } from "../api.js";
 import { useApp } from "../context.js";
-import { clock, compact, latency, num } from "../format.js";
+import { clock, compact, latency, num, shortTime } from "../format.js";
 import { Bar, Chip, CopyButton, Empty, ErrorBox, ICONS, Spinner, useLoad } from "../components/ui.jsx";
 import { Sparkline, niceMax } from "../components/charts.jsx";
-import { usePoll } from "../components/hooks.js";
+import { useCopilotRefresh, usePoll } from "../components/hooks.js";
 import Clients from "../components/Clients.jsx";
 import SpeedPanel from "../components/Speed.jsx";
 import XidPanel from "../components/Xid.jsx";
@@ -16,6 +16,7 @@ const has = (v) => v !== null && v !== undefined;
 export default function Sirviendo() {
   const { t, lang } = useApp();
   const load = useLoad(() => api.serving(), []);
+  const [offerOpen, setOfferOpen] = useState(false);
   // Every 2 s while the page is open and the tab visible (the backend samples as often only while someone looks).
   usePoll(() => load.reload(), 2000, true);
   const data = load.data;
@@ -42,6 +43,13 @@ export default function Sirviendo() {
 
       {load.error && <ErrorBox error={load.error} onRetry={load.reload} />}
 
+      <section className="panel space-y-3">
+        <button type="button" className="btn btn-sm" aria-expanded={offerOpen} onClick={() => setOfferOpen(!offerOpen)}>
+          <span aria-hidden="true">{offerOpen ? "▾" : "▸"}</span>{t("chat_offer")}
+        </button>
+        {offerOpen && <ChatOffer />}
+      </section>
+
       <XidPanel />
 
       {!eps.length ? (
@@ -52,6 +60,53 @@ export default function Sirviendo() {
         </div>
       )}
     </div>
+  );
+}
+
+function ChatOffer() {
+  const { t, lang } = useApp();
+  const [revision, setRevision] = useState(0);
+  const refresh = () => setRevision((value) => value + 1);
+  useCopilotRefresh(refresh);
+  const { data, loading, error } = useLoad(async () => {
+    const { chat, endpoints } = await api.endpoints();
+    const first = endpoints.find((e) => e.kind === "chat" && e.recipe === chat.first);
+    return { chat, first, time: Date.now() / 1000 };
+  }, [revision]);
+
+  if (loading) return <div className="help" role="status"><Spinner /> {t("loading")}</div>;
+  if (error) return <ErrorBox error={error} onRetry={refresh} />;
+  const { chat, first, time } = data;
+  return (
+    <>
+      <div className="flex flex-wrap items-center gap-2">
+        {chat.preferred && <strong className="break-all">{chat.preferred}</strong>}
+        <span role="status">{t(`chat_${chat.status}`)}</span>
+        <a className="btn-link" href="#/ajustes/chat">{t("chat_choose")}</a>
+      </div>
+      {first ? (
+        <div className="space-y-1">
+          <div className="help">{t("chat_first")}</div>
+          <h2 style={{ overflowWrap: "anywhere" }}>{first.title}</h2>
+          {chat.preferred !== first.recipe && <div className="help mono break-all">{first.recipe}</div>}
+          <div className="flex items-center gap-2">
+            <code className="break-all">{first.base_url}</code>
+            <CopyButton text={first.base_url} label={t("copy_url")} />
+          </div>
+          {first.models.filter(Boolean).map((model, index) => (
+            <div className="flex items-center gap-2" key={index}>
+              <code className="break-all">{model}</code>
+              <CopyButton text={model} label={t("chat_copy_model", { model })} />
+            </div>
+          ))}
+        </div>
+      ) : <p>{t("chat_empty")}</p>}
+      <div className="flex flex-wrap items-center gap-3">
+        <button type="button" className="btn btn-sm" onClick={refresh}>{t("refresh")}</button>
+        <a className="btn-link" href="#/modelos">{t("go_models")}</a>
+        <span className="help">{t("chat_reading", { time: shortTime(time, lang) })}</span>
+      </div>
+    </>
   );
 }
 

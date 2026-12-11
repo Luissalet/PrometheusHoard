@@ -8,7 +8,7 @@ import { Busy, Chip, ErrorBox, Field, Icon, ICONS, Section, Spinner, Switch, use
 const NUMS = ["poll_s", "idle_poll_s", "history_min", "ssh_timeout_s", "xid_interval_s", "desktop_idle_min", "history_days", "alert_after_s", "energy_price_kwh"];
 
 export default function Ajustes() {
-  const { t, lang, setLang, notify, changed, confirm } = useApp();
+  const { t, lang, setLang, notify, changed, confirm, route } = useApp();
   const settings = useLoad(() => api.call("settings_get"), []);
   const recipes = useLoad(() => api.call("recipes_list"), []);
   const [form, setForm] = useState(null);
@@ -38,6 +38,15 @@ export default function Ajustes() {
     const fields = settingsPatch(baseRef.current, form);   // only what differs from the loaded settings; never the Hugging Face token
     return { kind: "settings-form", object_id: "settings", dirty: Object.keys(fields).length > 0, fields };
   });
+
+  const endpointRef = useRef(null);
+  const ready = !!form;
+  useEffect(() => {
+    if (ready && route.param === "chat") {
+      endpointRef.current?.scrollIntoView({ block: "center" });
+      endpointRef.current?.focus({ preventScroll: true });
+    }
+  }, [ready, route.param]);
 
   if (!form) {
     return (
@@ -82,7 +91,7 @@ export default function Ajustes() {
     settings.reload();
   });
 
-  const validRecipes = (recipes.data?.recipes || []).filter((r) => !r.invalid);
+  const validRecipes = (recipes.data?.recipes || []).filter((r) => !r.invalid && (r.kind || "chat") === "chat");
   return (
     <form className="space-y-8 settings" onSubmit={(e) => { e.preventDefault(); if (!invalid) save(); }}>
       <header className="page-head">
@@ -201,10 +210,10 @@ export default function Ajustes() {
       <Section title={t("integration")}>
         <div className="panel grid gap-4 md:grid-cols-2">
           <Field label={t("default_endpoint")} hint={t("default_endpoint_help")}>
-            <select className="field" value={form.default_endpoint} onChange={(e) => set("default_endpoint", e.target.value)}>
+            <select ref={endpointRef} aria-label={t("default_endpoint")} className="field" value={form.default_endpoint} onChange={(e) => set("default_endpoint", e.target.value)}>
               <option value="">{t("default_endpoint_none")}</option>
               {validRecipes.map((r) => <option key={r.name} value={r.name}>{r.title || r.name}</option>)}
-              {form.default_endpoint && !validRecipes.some((r) => r.name === form.default_endpoint) && <option value={form.default_endpoint}>{form.default_endpoint}</option>}
+              {form.default_endpoint && !validRecipes.some((r) => r.name === form.default_endpoint) && <option disabled value={form.default_endpoint}>{form.default_endpoint} · {t("chat_invalid")}</option>}
             </select>
           </Field>
           <div className="space-y-2">
