@@ -377,6 +377,11 @@ main { overflow-x: clip; }
 .color-pick::-webkit-color-swatch-wrapper { padding: 2px; }
 .color-pick::-webkit-color-swatch { border: 0; border-radius: 4px; }
 .err-text { color: #ff9a8e; font-weight: 600; }
+.incident-stats { width: 100%; font-size: 0.8rem; font-variant-numeric: tabular-nums; table-layout: fixed; }
+.incident-stats th, .incident-stats td { padding: 5px 2px; text-align: right; overflow-wrap: anywhere; border-bottom: 1px solid var(--line); }
+.incident-stats th { font-weight: normal; color: var(--hoard-text-dim); }
+.incident-stats th:first-child { width: 32%; text-align: left; }
+.incident-stats tr > :nth-child(3) { background: color-mix(in srgb, var(--hoard-accent) 8%, transparent); }
 .sticky-save { position: sticky; bottom: 0; padding: 10px 64px 10px 0; flex-wrap: wrap; background: linear-gradient(transparent, var(--bg) 35%); }
 
 /* ---------------------------------------------------------------- explorer */

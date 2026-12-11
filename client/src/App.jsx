@@ -227,7 +227,7 @@ export default function App() {
             <div className="banner banner-danger mb-4" role="alert">
               {alarms.map((a) => (
                 <div key={a.id}>
-                  {route.page === "" ? <a className="btn-link text-left" href={incidentHref(a.id)}>{alertLine(a, t, lang)}</a> : alertLine(a, t, lang)}
+                  <a className="btn-link text-left" href={incidentHref(a.id)}>{alertLine(a, t, lang)}</a>
                 </div>
               ))}
               <a className="btn-link" href="#/historial">{t("alert_see")}</a>

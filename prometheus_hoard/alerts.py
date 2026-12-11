@@ -48,7 +48,6 @@ class Alerts:
         self._bad_since: dict[str, float] = {}
         self._seen_up: dict[str, float] = {}
         self._checked_health = 0.0
-        self._last_servers: dict[str, dict[str, Any]] = {}
         self.last_check = 0.0
 
     # ------------------------------------------------------------------ the check
@@ -68,7 +67,12 @@ class Alerts:
                                node=node.id)
             elif node.online and self._active(key):
                 self._close(key)
-        for key, srv in self._servers(now).items():
+        servers = self._servers(now)
+        if servers is None:
+            return  # Failed discovery is neither a recovery nor a disappearance.
+        for key in set(self._bad_since) - servers.keys():
+            self._bad_since.pop(key, None)
+        for key, srv in servers.items():
             if srv["up"]:
                 self._seen_up[key] = now
                 self._bad_since.pop(key, None)
@@ -78,15 +82,14 @@ class Alerts:
                 since = self._bad_since.setdefault(key, now)
                 if now - since >= after and not self._active(key):
                     self._open(key, "server", srv["recipe"], srv["title"], started=since, error=srv["error"], expected=False,
-                               node=srv.get("head", ""), base_url=srv.get("base_url", ""))
+                               node=srv.get("head", ""), nodes=srv.get("nodes"), base_url=srv.get("base_url", ""))
         # a server that is no longer listed (unloaded, or its process ended) cannot be down any more
-        listed = set(self._last_servers)
         for inc in self.active():
-            if inc["kind"] == "server" and inc["key"] not in listed:
+            if inc["kind"] == "server" and inc["key"] not in servers:
                 self._close(inc["key"], note="gone")
 
 
-    def _servers(self, now: float) -> dict[str, dict[str, Any]]:
+    def _servers(self, now: float) -> Optional[dict[str, dict[str, Any]]]:
         """Every server this app expects to answer: recipes it holds as running, and servers started by hand that it has seen answer."""
         out: dict[str, dict[str, Any]] = {}
         check = now - self._checked_health >= 30
@@ -97,26 +100,29 @@ class Alerts:
             detected = self.recipes.detected(deps)
         except Exception:  # noqa: BLE001 - a broken recipe folder must not stop the watch
             log.exception("alerts: servers")
-            return {key: srv for key, srv in self._last_servers.items()}
+            return None
         for d in deps:
             key = f"server:{d['recipe']}"
             st = self.recipes.state.get(d["recipe"]) or {}
             stored = st.get("state")
             health = d.get("health") or {}
             if not health or health.get("verifying"):
+                out[key] = {"up": None}  # Still listed, without a verdict yet.
                 continue
             # held as running by this app, or found serving (started elsewhere) and not unloaded from here since it was last seen up
             unloaded_here = stored in ("stopping", "stopped") and st.get("operation") == "stop" and float(st.get("updated") or 0) >= self._seen_up.get(key, 0) - 30
-            watch = stored == "running" or (key in self._seen_up and not unloaded_here and stored not in ("starting",))
+            known = key in self._seen_up or self._active(key) is not None
+            watch = stored == "running" or (known and not unloaded_here and stored != "starting")
             if not watch and not health.get("up"):
+                if stored == "starting":
+                    out[key] = {"up": None}
                 continue
             out[key] = {"recipe": d["recipe"], "title": d["title"], "up": bool(health.get("up")), "watch": watch or bool(health.get("up")),
-                                            "error": str(health.get("error") or "")[:300], "head": d.get("head", ""), "base_url": d.get("base_url", "")}
+                                            "error": str(health.get("error") or "")[:300], "head": d.get("head", ""), "nodes": d.get("nodes"), "base_url": d.get("base_url", "")}
         for x in detected:
             key = f"server:{x['recipe']}"
             out[key] = {"recipe": x["recipe"], "title": x["title"], "up": bool(x["up"]), "watch": key in self._seen_up or x["up"],
-                        "error": "" if x["up"] else "no answer on /v1/models", "head": x.get("node", ""), "base_url": x.get("base_url", "")}
-        self._last_servers = out
+                        "error": "" if x["up"] else "no answer on /v1/models", "head": x.get("node", ""), "nodes": x.get("nodes"), "base_url": x.get("base_url", "")}
         return out
 
     # ------------------------------------------------------------------ incidents
@@ -199,6 +205,27 @@ class Alerts:
                     return dict(incident)
         raise SparkError("not_found", "Incident not found.")
 
+    @staticmethod
+    def incident_nodes(item: dict[str, Any]) -> list[str]:
+        head = item.get("node") or (item["target"] if item["kind"] == "spark" else None)
+        return list(dict.fromkeys(n for n in [head, *(item.get("nodes") or [])] if n))
+
+    def related_outages(self, incident_id: str) -> tuple[dict, list[dict]]:
+        """Only simultaneous incidents on the same recorded nodes, without review text."""
+        with self._lock:
+            item = self.get(incident_id)
+            nodes = set(self.incident_nodes(item))
+            related = []
+            for other in reversed(self.incidents):
+                if other["id"] == incident_id or nodes.isdisjoint(self.incident_nodes(other)):
+                    continue
+                if item.get("ended") and other["started"] >= item["ended"]:
+                    continue
+                if other.get("ended") and other["ended"] <= item["started"]:
+                    continue
+                related.append({k: other.get(k) for k in ("id", "kind", "name", "started", "ended", "expected")})
+        return item, related
+
     def review(self, incident_id: str, *, reviewed: bool, note: str) -> dict[str, Any]:
         with self._lock:
             for index, incident in enumerate(self.incidents):
@@ -225,7 +252,7 @@ class Alerts:
         with self._lock:
             items = [dict(i) for i in self.incidents if (not i.get("ended") or i["ended"] >= since or i["started"] >= since)]
         if node:
-            items = [i for i in items if i.get("node") == node or i.get("target") == node]
+            items = [i for i in items if node in self.incident_nodes(i)]
         items.sort(key=lambda i: (bool(i.get("ended")), -i["started"]))
         now = self.clock()
         for i in items:

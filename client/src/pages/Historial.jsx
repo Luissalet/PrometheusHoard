@@ -3,6 +3,7 @@ import { api } from "../api.js";
 import { useApp } from "../context.js";
 import { clock, elapsed, num, rel } from "../format.js";
 import { Chip, Empty, ErrorBox, Icon, ICONS, Section, Spinner, useLoad } from "../components/ui.jsx";
+import { incidentHref } from "../components/Incidents.jsx";
 import { usePoll } from "../components/hooks.js";
 import HistoryChart, { SPARK_COLORS } from "../components/HistoryChart.jsx";
 import { FamilyCopy, MissingFamilyItem, useFamilyArrival } from "../components/Family.jsx";
@@ -84,7 +85,7 @@ export default function Historial({ param, query }) {
 
       {active.length > 0 && (
         <div className="banner banner-danger" role="alert">
-          {active.map((a) => <div key={a.id}>{alertLine(a, t, lang)}</div>)}
+          {active.map((a) => <div key={a.id}><a className="btn-link text-left" href={incidentHref(a.id)}>{alertLine(a, t, lang)}</a></div>)}
         </div>
       )}
 
@@ -156,10 +157,10 @@ export default function Historial({ param, query }) {
                     {d.incidents.map((i) => (
                       <tr key={i.id}>
                         <td>
-                          {!i.ended ? <Chip className="chip-danger">{t("hist_inc_open")}</Chip> : <Chip className="chip-ok">{t("hist_inc_closed")}</Chip>}
+                          {!i.ended ? <Chip className="chip-danger">{t("hist_inc_open")}</Chip> : i.note === "gone" ? <Chip>{t("incident_gone")}</Chip> : <Chip className="chip-ok">{t("hist_inc_closed")}</Chip>}
                           {i.expected && <Chip className="ml-1">{t("hist_inc_expected")}</Chip>}
                         </td>
-                        <td><Icon d={i.kind === "spark" ? ICONS.computer : ICONS.models} size={14} /> {i.kind === "spark" ? i.name : t("hist_inc_server", { name: i.name })}</td>
+                        <td><Icon d={i.kind === "spark" ? ICONS.computer : ICONS.models} size={14} /> <a className="btn-link" href={incidentHref(i.id)}>{i.kind === "spark" ? i.name : t("hist_inc_server", { name: i.name })}</a></td>
                         <td className="num">{clock(i.started, lang)}</td>
                         <td className="r num">{elapsed(i.down_s)}</td>
                         <td className="mono help">{i.note === "gone" ? t("hist_inc_gone") : (i.error || "—")}</td>

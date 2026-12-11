@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { api } from "../api.js";
 import { useApp } from "../context.js";
-import { clock } from "../format.js";
+import { clock, num, shortTime } from "../format.js";
 import { FamilyCopy, FamilyRelated, useFamilyArrival } from "./Family.jsx";
 import { Busy, Chip, ErrorBox, Section, useLoad } from "./ui.jsx";
 
@@ -66,6 +66,66 @@ export default function Incidents() {
   );
 }
 
+const measures = [
+  ["gpu_max", "incident_gpu", "%"], ["mem_avg", "incident_memory", "%"],
+  ["temp_max", "incident_temp", "°C"], ["power_max", "incident_power", "W"],
+];
+
+function IncidentContext({ item }) {
+  const { t, lang, nodeName } = useApp();
+  const [revision, setRevision] = useState(0);
+  const { data, loading, error } = useLoad(() => api.call("incident_context", { incident_id: item.id }),
+    [item.id, item.ended, revision]);
+  const refresh = () => setRevision((value) => value + 1);
+  if (loading) return <p className="help" role="status">{t("loading")}</p>;
+  if (error) return <ErrorBox error={error} onRetry={refresh} />;
+  return (
+    <section className="space-y-2" aria-label={t("incident_context")}>
+      <div className="flex items-center flex-wrap gap-2">
+        <h3>{t("incident_context")}</h3>
+        <span className="help">{shortTime(data.as_of, lang)}</span>
+        <button type="button" className="btn btn-sm" onClick={refresh}>{t("refresh")}</button>
+      </div>
+      {data.overlaps.length > 0 && (
+        <div className="space-y-1">
+          <p className="help">{t("incident_overlaps")}</p>
+          {data.overlaps.map((other) => (
+            <a key={other.id} className="block btn-link break-anywhere" href={incidentHref(other.id)}>
+              {other.name} · {clock(other.started, lang)}{other.expected && ` · ${t("incident_expected")}`}
+            </a>
+          ))}
+        </div>
+      )}
+      <p className="help">{t(data.nodes.length ? "incident_window" : "incident_no_nodes")}</p>
+      <div className="grid gap-3 lg:grid-cols-2">
+        {data.nodes.map((id) => (
+          <table key={id} className="incident-stats">
+            <caption className="text-left font-semibold break-anywhere">{nodeName(id)}</caption>
+            <thead><tr>
+              <th scope="col">{t("incident_metric")}</th>
+              {data.periods.map((p) => <th scope="col" key={p.phase}>{t(`incident_${p.phase}`)}</th>)}
+            </tr></thead>
+            <tbody>
+              <tr><th scope="row">{t("incident_minutes")}</th>
+                {data.periods.map(({ phase, stats }) => <td key={phase}>{stats[id].minutes}/{stats[id].minutes_total}</td>)}
+              </tr>
+              {measures.map(([field, label, unit]) => (
+                <tr key={field}>
+                  <th scope="row">{t(label)}</th>
+                  {data.periods.map(({ phase, stats }) => {
+                    const value = stats[id][field];
+                    return <td key={phase}>{value == null ? "—" : `${num(value, 1, lang)} ${unit}`}</td>;
+                  })}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        ))}
+      </div>
+    </section>
+  );
+}
+
 function IncidentDetail({ item, titleRef, onSaved }) {
   const { t, lang } = useApp();
   const [reviewed, setReviewed] = useState(item.review?.reviewed ?? false);
@@ -98,7 +158,7 @@ function IncidentDetail({ item, titleRef, onSaved }) {
     <article className="panel space-y-3">
       <header className="flex flex-wrap items-center gap-2">
         <h3 ref={titleRef} tabIndex={-1} className="min-w-0 break-anywhere">{item.name}</h3>
-        <Chip>{t(item.ended ? "incident_closed_state" : "incident_open_state")}</Chip>
+        <Chip>{t(!item.ended ? "incident_open_state" : item.note === "gone" ? "incident_gone" : "hist_inc_closed")}</Chip>
         {item.expected && <Chip>{t("incident_expected")}</Chip>}
         <FamilyCopy kind="incident" id={item.id} />
         <span ref={relatedTrigger} />
@@ -107,6 +167,8 @@ function IncidentDetail({ item, titleRef, onSaved }) {
         <div><dt className="inline">{t("incident_starts")} </dt><dd className="inline num">{clock(item.started, lang)}</dd></div>
         {item.ended && <div><dt className="inline">{t("incident_ends")} </dt><dd className="inline num">{clock(item.ended, lang)}</dd></div>}
       </dl>
+      {item.base_url && <div className="mono help break-anywhere">{item.base_url}</div>}
+      {item.note === "gone" && <p className="help">{t("hist_inc_gone")}</p>}
       {item.error && <p className="help break-anywhere">{item.error}</p>}
       {node && (
         <div className="flex flex-wrap gap-2">
@@ -114,6 +176,7 @@ function IncidentDetail({ item, titleRef, onSaved }) {
           <a className="btn btn-sm min-h-11" href={'#/historial/' + node}>{t("incident_history")}</a>
         </div>
       )}
+      <IncidentContext item={item} />
       <form className="space-y-2" onSubmit={(event) => { event.preventDefault(); save("save"); }} aria-label={t("incident_follow_up")}>
         <label className="block">
           {t("incident_note")}

@@ -8,6 +8,15 @@ keeps the deployment state but excludes its ports from discovery and publication
 in the list after chat servers. Serving reads this snapshot on expansion, refresh and assistant updates.
 `#/ajustes/chat` focuses the preference. Saving uses the normal settings patch and does not start a model.
 
+The watcher records participating node IDs when a server incident opens. Older entries use just the
+recorded head. Failed discovery, pending identity checks and startup without a verdict keep incidents
+open. A server leaving the list closes its incident with `note=gone` and no recovery announcement.
+`incident_context` reads local records, finds overlapping intervals sharing a node and returns family URIs.
+Each metric window uses minute buckets in [start, until). The affected minutes include the start and
+extend up to the first minute boundary at or after the end. Adjacent windows cover up to 15 minutes
+each. A current minute may be partial. Null measurements indicate missing data. Time overlap alone
+does not establish causality.
+
 Incident follow-up is stored with each incident in alerts.json. The alert watcher owns technical start and end times. The operator owns the review state and note. The Cluster page and MCP use the same incident_review handler. The existing alerts tool returns the review alongside the incident.
 
 CopyModelModal exposes the existing model_copy(dest) as an optional literal parent
