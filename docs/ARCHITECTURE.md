@@ -11,7 +11,8 @@ targets a card in Serving. A missing server keeps its incident history accessibl
 use exact timestamps within 15 minutes either side of the incident, up to the current time. Events
 without a kernel timestamp carry `observed_only`. Only event metadata is returned. The browser keeps
 one in-memory draft per incident. `expected_updated` protects a review against concurrent edits under
-the incident lock, with zero denoting a previously absent review.
+the incident lock, with zero denoting a previously absent review. The publish action checks the returned timestamp
+against the saved note snapshot before dispatching it to central memory. Stale versions return 409.
 
 `deploy_preview` shares conflict detection and memory arithmetic with `deploy_start`. It reads deployment
 health and the latest Spark measurements without reserving nodes or scheduling a deployment. Required GB

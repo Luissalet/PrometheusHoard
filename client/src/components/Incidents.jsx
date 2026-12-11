@@ -202,12 +202,23 @@ function IncidentDetail({ item, titleRef, onSaved }) {
     setSaved(false);
     setPublication(null);
     try {
-      await api.call("incident_review", { incident_id: item.id, reviewed, note, expected_updated });
+      const savedItem = await api.call("incident_review", { incident_id: item.id, reviewed, note, expected_updated });
       if (drafts.get(item.id) === draft) drafts.delete(item.id);
       setDraft(null);
       setSaved(true);
       await onSaved();
-      if (action === "publish") setPublication(await api.call("incident_publish", { incident_id: item.id }));
+      if (action === "publish") {
+        const stamp = savedItem.review.updated;
+        try {
+          setPublication(await api.call("incident_publish", { incident_id: item.id, expected_updated: stamp }));
+        } catch (issue) {
+          if (issue.code === "conflict" && !drafts.has(item.id)) {
+            change({ reviewed, note, expected_updated: stamp });
+            issue.message = t("incident_publish_changed");
+          }
+          throw issue;
+        }
+      }
     } catch (issue) {
       setError(issue);
       if (issue.code === "conflict") await onSaved();

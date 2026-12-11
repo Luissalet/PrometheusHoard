@@ -142,6 +142,7 @@ const D = {
   incident_publish: ["Guardar y publicar nota", "Save and publish note"],
   incident_published: ["Nota publicada en la memoria central.", "Note published to central memory."],
   incident_queued: ["Publicación pendiente. Puedes reintentar cuando vuelva la memoria central.", "Publication is pending. Retry when central memory is available."],
+  incident_publish_changed: ["La nota cambió antes de publicarse. No se envió nada.", "The note changed before publication. Nothing was sent."],
   incident_publish_failed: ["La memoria central no ha podido guardar la nota.", "Central memory could not save the note."],
   incident_more: ["Mostrar más incidencias", "Show more incidents"],
   family_copy: ["Copiar dirección", "Copy address"],

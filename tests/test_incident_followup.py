@@ -41,8 +41,11 @@ def test_publish_incident_sends_only_saved_procedure_and_reuses_version(call, se
 
     monkeypatch.setattr(fam_know, "remember", remember)
     review = {**args, "reviewed": True, "note": "Check the power supply before retrying."}
-    call("incident_review", review)
-    published = call("incident_publish", args)
+    stamp = alerts.clock()
+    monkeypatch.setattr(alerts, "clock", lambda: stamp)
+    saved = call("incident_review", review)
+    version = {**args, "expected_updated": saved["review"]["updated"]}
+    published = call("incident_publish", version)
     call("incident_review", review)
     assert call("incident_publish", args) == published
     assert wire[0] == wire[1]
@@ -51,5 +54,7 @@ def test_publish_incident_sends_only_saved_procedure_and_reuses_version(call, se
         "by_app": "prometheus", "meta": {"incident_uri": "hoard://prometheus/incident/" + item["id"]},
     }
     call("incident_review", {**review, "note": "Compare the last two readings."})
+    call("incident_publish", version, status=409)
+    assert len(wire) == 2  # no dispatch or queuing of an unexpected version
     assert call("incident_publish", args)["uri"] == published["uri"]
     assert wire[2][1] != wire[1][1]

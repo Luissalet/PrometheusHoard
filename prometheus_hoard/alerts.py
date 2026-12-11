@@ -16,6 +16,7 @@ sent to the hub's notifications. The last 500 incidents are kept in ``<data>/ale
 from __future__ import annotations
 
 import logging
+import math
 import threading
 import time
 import uuid
@@ -238,7 +239,9 @@ class Alerts:
                 return dict(incident)
             if expected_updated is not None and previous.get("updated", 0) != expected_updated:
                 raise SparkError("conflict", "This review has changed. Check the latest note before saving.")
-            updated = {**incident, "review": {"reviewed": reviewed, "note": note, "updated": self.clock()}}
+            # A second edit can arrive in the same clock tick or after a clock adjustment.
+            stamp = max(self.clock(), math.nextafter(previous.get("updated", 0), math.inf))
+            updated = {**incident, "review": {"reviewed": reviewed, "note": note, "updated": stamp}}
             incidents = self.incidents.copy()
             incidents[index] = updated
             try:

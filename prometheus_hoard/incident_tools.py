@@ -15,10 +15,13 @@ class IncidentArgs(BaseModel):
     incident_id: str = Field(description="Incident ID returned by alerts.")
 
 
-class ReviewIncidentArgs(IncidentArgs):
+class VersionedIncidentArgs(IncidentArgs):
+    expected_updated: float | None = Field(None, description="Saved review timestamp, or 0 if no review yet. Reject concurrent changes.")
+
+
+class ReviewIncidentArgs(VersionedIncidentArgs):
     reviewed: bool
     note: str = ""
-    expected_updated: float | None = Field(None, description="Saved review timestamp, or 0 if no review yet. Reject concurrent changes.")
 
 
 def incident_context(services, args: IncidentArgs) -> dict:
@@ -46,9 +49,11 @@ def incident_context(services, args: IncidentArgs) -> dict:
             "gpu_events": services.xid.around(nodes, item["started"], ended, now)}
 
 
-def publish_incident(services, args: IncidentArgs) -> dict:
+def publish_incident(services, args: VersionedIncidentArgs) -> dict:
     item = services.alerts.get(args.incident_id)
     review = item.get("review") or {}
+    if args.expected_updated is not None and review.get("updated", 0) != args.expected_updated:
+        raise SparkError("conflict", "This review changed before publication. No note was sent.")
     text = str(review.get("note") or "").strip()
     if not text:
         raise SparkError("invalid", "Save an incident note before publishing.")
@@ -72,5 +77,5 @@ INCIDENT_TOOLS = [
          lambda services, args: services.alerts.review(args.incident_id, reviewed=args.reviewed, note=args.note,
                                                       expected_updated=args.expected_updated)),
     Tool("incident_publish", "Publish a saved incident note as a procedure in central memory. Publicar nota.",
-         IncidentArgs, ann(idempotent=True, open_world=True), publish_incident, 15),
+         VersionedIncidentArgs, ann(idempotent=True, open_world=True), publish_incident, 15),
 ]
