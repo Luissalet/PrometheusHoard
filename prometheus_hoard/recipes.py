@@ -40,6 +40,7 @@ from pathlib import Path
 from typing import Any, Callable, Optional
 from urllib.parse import urlsplit
 
+from . import APP_ID
 from .cluster import Cluster, Node
 from .errors import SparkError
 from .hoard_link.atomic import read_json, write_json_atomic
@@ -340,11 +341,11 @@ class Recipes:
         health = self.owned(r, wait=False)
         return {**self._view(r, dict(self.state.get(name, {"state": "stopped"})), health), "recipe_def": r}
 
-    def busy_nodes(self, exclude: str = "") -> dict[str, list[str]]:
+    def busy_nodes(self, exclude: str = "", *, deps: Optional[list[dict[str, Any]]] = None) -> dict[str, list[str]]:
         """node id -> what holds it: recipes in any state but stopped (a failed stop or an unknown state keeps its Sparks reserved
         until a stop confirms them free) and servers running outside any recipe."""
         out: dict[str, list[str]] = {}
-        deps = self.deployments(check=True)
+        deps = self.deployments(check=True) if deps is None else deps
         for d in deps:
             if d["recipe"] == exclude or d["state"] == "stopped" or d.get("coexist"):
                 continue   # a coexisting server shares its Sparks: it holds none of them
@@ -355,24 +356,76 @@ class Recipes:
                 out.setdefault(n, []).append(x["recipe"])
         return out
 
-    def coexist_conflicts(self, r: dict[str, Any]) -> dict[str, list[str]]:
+    def coexist_conflicts(self, r: dict[str, Any], *, deps: Optional[list[dict[str, Any]]] = None) -> dict[str, list[str]]:
         """A coexisting recipe only clashes with another coexisting one that uses the same port on one of its Sparks."""
         out: dict[str, list[str]] = {}
-        for d in self.deployments(check=True):
+        for d in (self.deployments(check=True) if deps is None else deps):
             if d["recipe"] == r["name"] or d["state"] == "stopped" or not d.get("coexist") or d["port"] != r["port"]:
                 continue
             for n in set(d["nodes"]) & set(r["nodes"]):
                 out.setdefault(n, []).append(d["recipe"])
         return out
 
+    def _load_conflicts(self, r: dict, deps: list[dict]) -> tuple[dict, list[str], list[str]]:
+        busy = self.coexist_conflicts(r, deps=deps) if r["coexist"] else self.busy_nodes(exclude=r["name"], deps=deps)
+        conflicts = sorted({key for node in r["nodes"] for key in busy.get(node, [])})
+        known = {d["recipe"] for d in deps}
+        return busy, conflicts, [key for key in conflicts if key not in known]
+
+    @staticmethod
+    def _memory(r: dict, node: Optional[Node]) -> tuple[Optional[int], Optional[int]]:
+        available = (node.metrics or {}).get("memory", {}).get("available") if node and node.online else None
+        if available is None or not r["memory_gb"]:
+            return available, None
+        return available, max(0, round(float(r["memory_gb"]) * 1e9) - available)
+
+    def preview(self, name: str) -> dict[str, Any]:
+        """Read the launch inputs once, without registering a worker or changing deployment state."""
+        r = self.load(name)
+        deps = self.deployments(check=True)
+        target = next((d for d in deps if d["recipe"] == name), None)
+        if not target:
+            raise SparkError("not_found", f"Recipe {name} changed during the check.")
+        running = target["health"].get("up")
+        busy, conflicts, foreign = ({}, [], []) if running else self._load_conflicts(r, deps)
+        preferred = self.cluster.settings["default_endpoint"]
+        nodes = []
+        for key in r["nodes"]:
+            node = self.cluster.nodes.get(key)
+            available, shortfall = self._memory(r, node)
+            nodes.append({"id": key, "name": node.conf["name"] if node else key, "missing": node is None,
+                          "role": "head" if key == r["head"] else "worker", "online": bool(node and node.online),
+                          "available_bytes": available, "shortfall_bytes": shortfall,
+                          "conflicts": sorted(set(busy.get(key, [])))})
+        if target["state"] in ("starting", "stopping"):
+            status = "busy"
+        elif not all(row["online"] for row in nodes):
+            status = "offline"
+        elif target["health"].get("verifying"):
+            status = "verifying"
+        elif running:
+            status = "running"
+        elif conflicts:
+            status = "conflict"
+        elif any(row["shortfall_bytes"] for row in nodes):
+            status = "short"
+        elif any(row["shortfall_bytes"] is None for row in nodes):
+            status = "unknown"
+        else:
+            status = "ready"
+        return {"recipe": name, "uri": f"hoard://{APP_ID}/recipe/{name}", "status": status, "checked": time.time(),
+                "memory_gb": r["memory_gb"], "nodes": nodes, "conflicts": conflicts, "external_conflicts": foreign,
+                "preferred_conflict": preferred if preferred in conflicts and preferred not in foreign else None}
+
     # ------------------------------------------------------------------ start / stop
-    def start(self, name: str, *, stop_conflicts: bool = False, wait: bool = False) -> dict[str, Any]:
+    def start(self, name: str, *, stop_conflicts: bool = False, wait: bool = False,
+              expected_conflicts: Optional[list[str]] = None) -> dict[str, Any]:
         r = self.load(name)
         with self._ops:
-            return self._start_locked(r, stop_conflicts=stop_conflicts, wait=wait)
+            return self._start_locked(r, stop_conflicts=stop_conflicts, wait=wait, expected_conflicts=expected_conflicts)
 
     def _start_locked(self, r: dict[str, Any], *, stop_conflicts: bool, wait: bool,
-                      expected_stop_epoch: Optional[int] = None,
+                      expected_conflicts: Optional[list[str]] = None, expected_stop_epoch: Optional[int] = None,
                       before_start: Optional[Callable[[], None]] = None) -> dict[str, Any]:
         name = r["name"]
         with self._lock:
@@ -391,23 +444,24 @@ class Recipes:
         if health.get("up"):
             self._set(name, state="running", nodes=r["nodes"], external=True, message="Ya estaba en marcha.")
             return self.get(name)
-        busy = self.coexist_conflicts(r) if r.get("coexist") else self.busy_nodes(exclude=name)
-        conflicts = sorted({d for n in r["nodes"] for d in busy.get(n, [])})
-        known = {x["name"] for x in self.list()}
-        foreign = [c for c in conflicts if c not in known]
+        _, conflicts, foreign = self._load_conflicts(r, self.deployments(check=True))
         if foreign:
             raise SparkError("conflict", f"{', '.join(foreign)} runs on those Sparks outside any recipe: it cannot be unloaded from here.",
-                             hint="Stop it where it was started (its container or command), then load again.", conflicts=conflicts)
+                             hint="Stop it where it was started (its container or command), then load again.",
+                             conflicts=conflicts, external_conflicts=foreign)
+        if stop_conflicts and expected_conflicts is not None and set(conflicts) != set(expected_conflicts):
+            raise SparkError("conflict", "The conflicting recipes changed. Check again before loading.",
+                             conflicts=conflicts, conflicts_changed=True)
         if conflicts and not stop_conflicts:
+            preferred = self.cluster.settings["default_endpoint"]
             raise SparkError("conflict", f"{r['title']} needs {', '.join(r['nodes'])}, where {', '.join(conflicts)} is running.",
-                             hint="Unload it first, or repeat with stop_conflicts=true to unload it and continue.", conflicts=conflicts)
+                             hint="Unload it first, or repeat with stop_conflicts=true to unload it and continue.",
+                             conflicts=conflicts, preferred_conflict=preferred if preferred in conflicts else None)
         if r["memory_gb"]:
             short = []
             for n in nodes:
-                avail = (n.metrics or {}).get("memory", {}).get("available") or 0
-                if conflicts:
-                    continue  # memory will be freed by the conflicts that are stopped first
-                if avail and avail < float(r["memory_gb"]) * 1e9:
+                avail, shortfall = self._memory(r, n)
+                if shortfall and not conflicts:
                     short.append(f"{n.conf['name']} ({avail / 1e9:.0f} GB libres)")
             if short and not stop_conflicts:
                 raise SparkError("conflict", f"{r['title']} needs about {r['memory_gb']} GB per Spark; not enough free memory on {', '.join(short)}.",

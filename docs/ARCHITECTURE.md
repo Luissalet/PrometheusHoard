@@ -1,5 +1,13 @@
 # Architecture
 
+`deploy_preview` shares conflict detection and memory arithmetic with `deploy_start`. It reads deployment
+health and the latest Spark measurements without reserving nodes or scheduling a deployment. Required GB
+are decimal per Spark. Available bytes and the current shortfall exclude any hypothetical memory release.
+A null shortfall indicates incomplete data. The recipe card includes the reading in assistant context
+while expanded. The UI sends the confirmed list of recipe IDs in `expected_conflicts` when retrying
+with `stop_conflicts`, including an empty list for a memory-only override. The launch rechecks the list
+before registering the worker. Clients omitting the optional list retain the existing launch behavior.
+
 `Recipes.endpoint_catalog()` serves `GET /api/endpoints` and the `endpoints` tool. The `chat` object gives
 `preferred` (configured recipe or empty), `status` (automatic, missing, non_chat, verifying, unavailable,
 available) and `first` (first advertised chat recipe or null). Clients can override the order. The check uses

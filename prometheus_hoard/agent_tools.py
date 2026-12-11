@@ -19,7 +19,7 @@ from .power import ACTIONS
 from .services import Services
 
 AGENT_INSTRUCTIONS = """Prometheus's Hoard runs a small cluster of DGX Spark computers from this PC. Each Spark is a drive (files over SSH), has live GPU/CPU/memory/network figures, models on its disks and inference servers it runs.
-Start with sparks_overview: which Sparks are on, how busy they are, which models are loaded (deployments) and the OpenAI-compatible endpoints. To load a model use deploy_start with a recipe (recipes_list); deploy_stop unloads it. A recipe that needs Sparks another model is using is refused with the conflict: unload that one first or pass stop_conflicts=true when the user agrees. endpoints lists the base URLs and chat.preferred, its status and chat.first (first chat recipe offered, null if none). A client may have its own preference. serving_stats gives the live figures of those servers (tokens per second, requests running and waiting, KV cache, tokens per step of speculative decoding, latency, tokens served so far) and who uses each one (clients: requests per client address and API in the last 24 h, from the server's access log; one address is one device; this_pc lists the programs of this PC connected now). client_name_set names an address.
+Start with sparks_overview: which Sparks are on, how busy they are, which models are loaded (deployments) and the OpenAI-compatible endpoints. Check per-Spark memory and conflicts with deploy_preview before loading. To load a model use deploy_start with a recipe (recipes_list); deploy_stop unloads it. A recipe that needs Sparks another model is using is refused with the conflict: unload that one first or pass stop_conflicts=true when the user agrees. endpoints lists the base URLs and chat.preferred, its status and chat.first (first chat recipe offered, null if none). A client may have its own preference. serving_stats gives the live figures of those servers (tokens per second, requests running and waiting, KV cache, tokens per step of speculative decoding, latency, tokens served so far) and who uses each one (clients: requests per client address and API in the last 24 h, from the server's access log; one address is one device; this_pc lists the programs of this PC connected now). client_name_set names an address.
 Files: files_list / file_read / file_write / files_move / files_copy / files_delete (to the trash; permanent needs confirm) / trash_* / files_search. Writes only inside the Spark user's home. Models on disk: models_list, model_download (Hugging Face repo id), model_copy (between Sparks over the CX7 cables), model_delete (confirm). Long work runs as jobs (jobs_list, job_get, job_cancel).
 metrics_history gives days of per-minute GPU / memory / temperature / power per Spark (and energy); alerts lists the outages of Sparks and model servers (open ones first). Use incident_context to compare Spark metrics before, during and after a failure and find related outages. Save operator follow-up with incident_review; incident_publish explicitly sends the saved note to central memory as a procedure.
 speed_card shows the measured speed (tokens/s at 1, 8, 16, 64 streams, time to first token) and the capacity (context, KV pool) of each server; speed_card_run measures it (minutes, loads the shared server: confirm=true, hold the principal-model lock). xid_events lists NVIDIA Xid / GSP / full-chip-reset lines found in the Sparks' kernel logs.
@@ -210,6 +210,7 @@ class RecipeArg(BaseModel):
 
 
 class DeployStartArgs(RecipeArg):
+    expected_conflicts: Optional[list[str]] = Field(None, description="With stop_conflicts, only proceed if these exact recipe IDs still conflict.")
     stop_conflicts: bool = Field(False, description="Unload the models that use the same Sparks first (only if the user agreed).")
     wait: bool = Field(False, description="Wait until the server answers (can take many minutes).")
 
@@ -460,9 +461,13 @@ TOOLS: list[Tool] = [
          RecipeWriteArgs, W, lambda s, a: s.recipes.write_recipe(a.recipe, a.definition, a.scripts, overwrite=a.overwrite)),
     Tool("deployments", _d("Which recipes are loaded, starting or failed, with their endpoints. Modelos cargados.",
                            synonyms="qué está cargado, servidores, vllm"), Empty, R, lambda s, a: {"deployments": s.recipes.deployments()}),
+    Tool("deploy_preview", _d("Check memory and conflicts per Spark without loading a recipe. Comprobar carga.",
+         "Uses recent Spark measurements and deployment checks. Memory in decimal GB per Spark, free and shortfall in bytes. "
+         "A null shortfall means unknown. No reservations. External servers cannot be stopped by this app.",
+         synonyms="comprobar receta, memoria libre, conflictos, impacto, simulación"), RecipeArg, R, lambda s, a: s.recipes.preview(a.recipe)),
     Tool("deploy_start", _d("Load a model: run a recipe on its Sparks and wait for the server. Cargar modelo.",
                             synonyms="arrancar, levantar servidor, desplegar"), DeployStartArgs, W,
-         lambda s, a: s.recipes.start(a.recipe, stop_conflicts=a.stop_conflicts, wait=a.wait), 3600.0),
+         lambda s, a: s.recipes.start(a.recipe, stop_conflicts=a.stop_conflicts, wait=a.wait, expected_conflicts=a.expected_conflicts), 3600.0),
     Tool("deploy_stop", _d("Unload a model: stop the servers of a recipe. Descargar modelo de memoria.",
                            synonyms="parar, apagar servidor, liberar memoria"), RecipeArg, W, lambda s, a: s.recipes.stop(a.recipe, wait=True), 900.0),
     Tool("deploy_restart", _d("Reload the same model recipe after stopping all its nodes. Reiniciar modelo.",

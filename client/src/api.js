@@ -32,6 +32,9 @@ function parse(status, ok, text) {
     error.code = (data && data.code) || (status === 0 ? "network" : "");
     error.hint = (data && data.hint) || "";
     error.conflicts = (data && data.conflicts) || [];
+    error.externalConflicts = data?.external_conflicts || [];
+    error.conflictsChanged = !!data?.conflicts_changed;
+    error.preferredConflict = data?.preferred_conflict;
     error.status = status;
     throw error;
   }

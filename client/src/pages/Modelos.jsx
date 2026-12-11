@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../api.js";
 import { useApp } from "../context.js";
-import { bytes, ctx, elapsed, num, pct, rel } from "../format.js";
+import { bytes, ctx, elapsed, num, pct, rel, shortTime } from "../format.js";
 import { Bar, Busy, Chip, CopyButton, Empty, ErrorBox, Field, Icon, ICONS, Modal, Section, Spinner, Tabs, useBusy, useLoad } from "../components/ui.jsx";
 import { useContextProvider, usePoll } from "../components/hooks.js";
 import RecipeMeasurements from "../components/RecipeMeasurements.jsx";
@@ -124,16 +124,27 @@ function useDeploy(reload) {
       notify(t("loading_model", { title }));
     } catch (e) {
       if (e.code !== "conflict") throw e;
+      if (e.externalConflicts?.length) {
+        notify(t("preview_external", { names: e.externalConflicts.join(", ") }), "error");
+        return;
+      }
       const names = (e.conflicts || []).join(", ");
       const ok = await confirm({
         title: names ? t("conflict_title", { names }) : t("conflict_mem_title"),
         message: names ? t("conflict_msg", { names, title }) : e.message,
-        detail: names ? "" : e.hint || "",
+        detail: e.preferredConflict ? t("preview_preferred", { name: e.preferredConflict }) : names ? "" : e.hint || "",
         confirmLabel: names ? t("conflict_go", { names }) : t("try_anyway"),
         danger: true,
       });
       if (!ok) return;
-      await api.call("deploy_start", { recipe: r, stop_conflicts: true });
+      try {
+        await api.call("deploy_start", { recipe: r, stop_conflicts: true, expected_conflicts: e.conflicts || [] });
+      } catch (issue) {
+        if (!issue.conflictsChanged) throw issue;
+        notify(t("preview_changed"), "error");
+        reload();
+        return;
+      }
       notify(t("loading_model", { title }));
     }
     reload();
@@ -240,6 +251,7 @@ function DetectedCard({ x, nodes }) {
 function RecipeCard({ r, dep, nodes, reload, onLogs, detail = false }) {
   const { t, lang, nodeName } = useApp();
   const { busy, start, stop, restart } = useDeploy(reload);
+  const [preview, setPreview] = useState(false);
   const title = r.title || r.name;
   const arrived = useFamilyArrival(detail, title);
   const relatedTrigger = useRef(null);
@@ -290,10 +302,68 @@ function RecipeCard({ r, dep, nodes, reload, onLogs, detail = false }) {
         ) : (
           <Busy className="btn btn-sm btn-primary" busy={busy[`start-${r.name}`]} disabled={state === "stopping"} onClick={() => start(r.name, r.title || r.name)}><Icon d={ICONS.play} size={13} />{state === "failed" ? t("retry_load") : t("load")}</Busy>
         )}
+        <button type="button" className="btn btn-sm" aria-expanded={preview} onClick={() => setPreview(!preview)}>
+          {t(preview ? "preview_hide" : "preview_show")}
+        </button>
         {live && <button type="button" className="btn btn-sm" onClick={() => onLogs(dep)}><Icon d={ICONS.terminal} size={14} />{t("view_logs")}</button>}
       </div>
+      {preview && <DeployPreview key={state} recipe={r} />}
       {detail && <FamilyRelated kind="recipe" id={r.name} title={title} indicator={relatedTrigger} />}
     </article>
+  );
+}
+
+function DeployPreview({ recipe }) {
+  const { t, lang, version } = useApp();
+  const [revision, setRevision] = useState(0);
+  const refresh = () => setRevision((value) => value + 1);
+  const { data, loading, error } = useLoad(() => api.call("deploy_preview", { recipe: recipe.name }),
+    [recipe, revision, version]);
+  useContextProvider(() => data && !loading && !error ? {
+    kind: "deploy-preview", object_id: data.recipe, title: recipe.title, dirty: false, fields: data,
+  } : null);
+  if (loading) return <Loading />;
+  if (error) return <ErrorBox error={error} onRetry={refresh} />;
+  const gb = (value) => {
+    if (value == null) return "—";
+    if (value > 0 && value < 1e8) return `< ${num(0.1, 1, lang)} GB`;
+    return `${num(value / 1e9, 1, lang)} GB`;
+  };
+  const running = data.status === "running";
+  return (
+    <section className="panel space-y-2" aria-label={t("preview_show")}>
+      <div className="flex items-center flex-wrap gap-2">
+        <strong role="status">{t(`preview_${data.status}`)}</strong>
+        <span className="help">{shortTime(data.checked, lang)}</span>
+        <button type="button" className="btn btn-sm" onClick={refresh}>{t("refresh")}</button>
+      </div>
+      <p className="help">{t("memory_per_spark")} · {data.memory_gb ? gb(data.memory_gb * 1e9) : t("sv_no_data")}</p>
+      {data.preferred_conflict && <p className="banner banner-warn break-anywhere">{t("preview_preferred", { name: data.preferred_conflict })}</p>}
+      {data.external_conflicts.length > 0 && <p className="banner banner-warn break-anywhere">{t("preview_external", { names: data.external_conflicts.join(", ") })}</p>}
+      <ul className="divide-list">
+        {data.nodes.map((node) => (
+          <li key={node.id} className="py-2 space-y-1">
+            <div className="flex flex-wrap gap-2 items-center">
+              {node.missing ? <strong className="break-anywhere">{node.id}</strong> :
+                <a className="btn-link break-anywhere" href={"#/spark/" + encodeURIComponent(node.id)}>{node.name}</a>}
+              <span className="help">{t(`role_${node.role}`)}</span>
+              {!node.online && <Chip className="chip-danger">{t(node.missing ? "preview_missing" : "preview_offline_node")}</Chip>}
+            </div>
+            {node.online && <div className="flex flex-wrap gap-2 items-center num">
+              <span>{t("preview_free", { value: gb(node.available_bytes) })}</span>
+              {!running && node.shortfall_bytes > 0 && <Chip className="chip-amber">{t("preview_deficit", { value: gb(node.shortfall_bytes) })}</Chip>}
+            </div>}
+            {node.conflicts.map((name) => (
+              <div key={name} className="help break-anywhere">
+                {t("preview_held")} · {data.external_conflicts.includes(name) ? name :
+                  <a className="btn-link" href={"#/modelos?s=recipes&recipe=" + encodeURIComponent(name)}>{name}</a>}
+              </div>
+            ))}
+          </li>
+        ))}
+      </ul>
+      <p className="help">{t("preview_note")}</p>
+    </section>
   );
 }
 
