@@ -24,6 +24,7 @@ from .models import Models
 from .power import Power
 from .recipes import Recipes
 from .recovery import Recovery
+from .router import Router
 from .serving import Serving
 from .speedcard import SpeedCards
 from .transport import run_script
@@ -82,6 +83,8 @@ class Services:
                                touched=lambda: self.serving.last_touch, **extra)
         self.speedcards = SpeedCards(self.recipes.endpoints, self.jobs, config.speedcards_path, get_json=self.recipes.http, get_text=self.serving.get,
                                      recipe=self.recipes.load, **({"transport": self.world.speed_transport()} if self.world is not None else {}))
+        self.router = Router(self.recipes.endpoint_catalog, self.serving.live, self._node_metrics, self.settings, port=config.port,
+                             **({"getter": self.world.http_text} if self.world is not None else {}))
         self.desktop = Desktop(self.cluster, self.jobs, config.desktop_path, on_event=self.emit)
         self.xid = XidWatch(self.cluster.enabled, config.xid_path, self._xid_options, notifier=None if self.world is not None else self._notify)
         self.alerts = Alerts(self.cluster, self.recipes, config.alerts_path, self._alert_options, emit=self.emit,
@@ -186,6 +189,14 @@ class Services:
         if node.conf.get("proxy_jump") and isinstance(out, dict):
             out["ssh_client"] = ""        # the Spark sees the jump host, not this PC
         return out
+
+    def _node_metrics(self, node_id: str) -> Optional[dict[str, Any]]:
+        node = self.cluster.nodes.get(node_id)
+        return node.metrics if node is not None and node.online else None
+
+    def endpoint_catalog(self) -> dict[str, Any]:
+        """What Faustus and the family read: the servers running now, with the request router first for models it spreads."""
+        return self.router.catalog()
 
     def _node_name(self, node_id: str) -> str:
         node = self.cluster.nodes.get(node_id)

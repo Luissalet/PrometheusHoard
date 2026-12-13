@@ -6,7 +6,8 @@ fifteen minutes of samples in memory and derives the figures the page shows: dec
 and waiting, KV cache use, tokens per step and acceptance of speculative decoding, time to first token and inter-token latency
 percentiles. Cumulative totals survive restarts of the app and of the servers in ``<data>/serving.json``.
 
-Only ``vllm:`` series are read. Counters live as long as the server's container, so a drop in a counter means a restart: the value
+``vllm:`` series are read, and the same figures from SGLang (``sglang:``: requests running and queued, token usage, token and
+request counters, latency histograms) and llama.cpp (``llamacpp:``: requests processing and deferred, KV use). Counters live as long as the server's container, so a drop in a counter means a restart: the value
 seen before is added to an offset and the totals keep growing. The totals only count what this app saw while it was running."""
 
 from __future__ import annotations
@@ -36,10 +37,19 @@ COUNTERS = {            # metric (without vllm: and _total) -> sample field
     "generation_tokens": "gen", "prompt_tokens": "prompt", "prompt_tokens_cached": "cached", "num_preemptions": "preempt",
     "request_success": "req", "spec_decode_num_drafts": "drafts", "spec_decode_num_draft_tokens": "dtok",
     "spec_decode_num_accepted_tokens": "acc",
+    "cached_tokens": "cached", "num_requests": "req",                                  # SGLang
+    "tokens_predicted": "gen",                                                         # llama.cpp (prompt_tokens is shared)
 }
+GAUGES = {              # gauge (without its prefix) -> sample field
+    "num_requests_running": "running", "num_running_reqs": "running", "requests_processing": "running",
+    "num_requests_waiting": "waiting", "num_queue_reqs": "waiting", "requests_deferred": "waiting",
+}
+KV_GAUGES = ("kv_cache_usage_perc", "gpu_cache_usage_perc", "token_usage", "kv_cache_usage_ratio")
+PREFIXES = ("vllm:", "sglang:", "llamacpp:")
 HISTOGRAMS = {          # metric -> key
     "time_to_first_token_seconds": "ttft", "inter_token_latency_seconds": "itl", "time_per_output_token_seconds": "itl",
     "e2e_request_latency_seconds": "e2e", "request_queue_time_seconds": "queue", "request_prefill_time_seconds": "prefill",
+    "queue_time_seconds": "queue",
 }
 TOTAL_FIELDS = ("prompt_tokens", "generation_tokens", "cached_tokens", "requests")
 _TOTAL_SOURCE = {"prompt_tokens": "prompt", "generation_tokens": "gen", "cached_tokens": "cached", "requests": "req"}
@@ -84,11 +94,12 @@ def _parse_labels(line: str, i: int) -> tuple[int, dict[str, str]]:
 
 
 def parse_metrics(text: str) -> list[tuple[str, dict[str, str], float]]:
-    """``[(name, labels, value)]`` for the ``vllm:`` lines of a Prometheus text page (comments, other series and ``*_created`` skipped)."""
+    """``[(name, labels, value)]`` for the ``vllm:`` / ``sglang:`` / ``llamacpp:`` lines of a Prometheus text page (comments, other
+    series and ``*_created`` skipped)."""
     out = []
     for raw in (text or "").splitlines():
         line = raw.strip()
-        if not line.startswith("vllm:"):
+        if not line.startswith(PREFIXES):
             continue
         n = len(line)
         i = 0
@@ -116,7 +127,7 @@ def parse_metrics(text: str) -> list[tuple[str, dict[str, str], float]]:
 
 
 def _gauge_name(name: str) -> str:
-    return name[len("vllm:"):]
+    return name.split(":", 1)[1] if ":" in name else name
 
 
 def aggregate(rows: list[tuple[str, dict[str, str], float]]) -> Optional[dict[str, Any]]:
@@ -145,11 +156,10 @@ def aggregate(rows: list[tuple[str, dict[str, str], float]]) -> Optional[dict[st
         if base in COUNTERS:
             f = COUNTERS[base]
             s[f] = (s[f] or 0.0) + value
-        elif base == "num_requests_running":
-            s["running"] = (s["running"] or 0.0) + value
-        elif base == "num_requests_waiting":
-            s["waiting"] = (s["waiting"] or 0.0) + value
-        elif base in ("kv_cache_usage_perc", "gpu_cache_usage_perc"):
+        elif base in GAUGES:
+            f = GAUGES[base]
+            s[f] = (s[f] or 0.0) + value
+        elif base in KV_GAUGES:
             kv.append(value)
         elif base == "engine_sleep_state":
             state = labels.get("sleep_state") or labels.get("state")
@@ -540,6 +550,17 @@ class Serving:
 
     def _fresh(self, ep: _Endpoint) -> bool:
         return bool(ep.ok and ep.samples and 0 <= self.clock() - ep.last_ok <= max(15, 2 * self.idle_s))
+
+    def live(self, key: str) -> Optional[dict[str, Any]]:
+        """The latest request gauges of one endpoint for the router, from the cache (no network): running, waiting, kv_pct, fresh."""
+        with self._lock:
+            ep = self._eps.get(key)
+            if ep is None:
+                return None
+            fresh = self._fresh(ep)
+            now = compute_now(list(ep.samples)[-3:]) if fresh else {}
+            return {"fresh": fresh, "ok": ep.ok, "error": ep.error, "running": now.get("running"), "waiting": now.get("waiting"),
+                    "kv_pct": now.get("kv_pct")}
 
     def activity(self) -> dict[str, dict[str, Any]]:
         """Request gauges only, without starting a poll or including client data."""

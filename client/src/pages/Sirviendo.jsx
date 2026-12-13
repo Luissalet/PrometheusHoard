@@ -8,6 +8,7 @@ import { useCopilotRefresh, usePoll } from "../components/hooks.js";
 import { FamilyCopy, useFamilyArrival } from "../components/Family.jsx";
 import { historyHref, recipeHref } from "../components/DeploymentOptions.jsx";
 import Clients from "../components/Clients.jsx";
+import RouterPanel from "../components/Router.jsx";
 import SpeedPanel from "../components/Speed.jsx";
 import XidPanel from "../components/Xid.jsx";
 
@@ -19,6 +20,7 @@ export default function Sirviendo() {
   const { t, lang } = useApp();
   const load = useLoad(() => api.serving(), []);
   const [offerOpen, setOfferOpen] = useState(false);
+  const [routerOpen, setRouterOpen] = useState(false);
   // Every 2 s while the page is open and the tab visible (the backend samples as often only while someone looks).
   usePoll(() => load.reload(), 2000, true);
   const data = load.data;
@@ -54,6 +56,13 @@ export default function Sirviendo() {
           <span aria-hidden="true">{offerOpen ? "▾" : "▸"}</span>{t("chat_offer")}
         </button>
         {offerOpen && <ChatOffer />}
+      </section>
+
+      <section className="panel space-y-3">
+        <button type="button" className="btn btn-sm" aria-expanded={routerOpen} onClick={() => setRouterOpen(!routerOpen)}>
+          <span aria-hidden="true">{routerOpen ? "▾" : "▸"}</span>{t("rt_title")}
+        </button>
+        {routerOpen && <RouterPanel />}
       </section>
 
       {recipe && !target && <div className="panel space-y-2 break-anywhere" tabIndex={-1} ref={titleRef}>

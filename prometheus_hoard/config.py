@@ -82,6 +82,9 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "alert_after_s": 90.0,           # how long it must keep failing before it is an incident
     "alert_notify": True,            # also tell the family hub's notifications (the bus always gets the event)
     "energy_price_kwh": 0.0,         # price of a kWh to show what the Sparks cost in the history page; 0 = do not show
+    "router_advertise": "auto",      # offer the request router (/router/v1) in the endpoint catalog: auto (models with 2+ replicas), always, never
+    "router_extra": [],              # replicas that are not Spark recipes (a server on the PC): [{name, base_url, models, served}]
+    "router_public_url": "",         # how other machines reach this app (http://host:5205); empty = the address of the default route
 }
 
 
@@ -215,6 +218,13 @@ class Settings:
             data["alert_notify"] = bool(data["alert_notify"])
             data["alert_after_s"] = min(max(float(data["alert_after_s"]), 20.0), 3600.0)
             data["energy_price_kwh"] = round(min(max(float(data["energy_price_kwh"]), 0.0), 10.0), 4)
+            if data["router_advertise"] not in ("auto", "always", "never"):
+                raise ValueError("router_advertise must be auto, always or never")
+            data["router_extra"] = normalize_router_extra(data["router_extra"])
+            url = str(data["router_public_url"] or "").strip().rstrip("/")
+            if url and not re.fullmatch(r"https?://[^\s/]+(/[^\s]*)?", url):
+                raise ValueError("router_public_url must look like http://host:5205")
+            data["router_public_url"] = url
             self._data = data
             write_json_atomic(self.path, data)
             return copy.deepcopy(data)
@@ -268,6 +278,33 @@ def patch_nodes(nodes: list[dict[str, Any]], patch: dict[str, Any], remove: list
         else:
             raise ValueError(f"Unknown Spark: {node_id}")
     return out
+
+
+def normalize_router_extra(raw: Any) -> list[dict[str, Any]]:
+    """Extra replicas for the request router: a name, an OpenAI-compatible base URL, the model names it answers to and, optionally,
+    the name to send it when it serves the model under another one."""
+    if not isinstance(raw, list):
+        raise ValueError("router_extra must be a list of {name, base_url, models}")
+    out: list[dict[str, Any]] = []
+    seen = set()
+    for item in raw:
+        if not isinstance(item, dict):
+            raise ValueError("router_extra items must be objects {name, base_url, models}")
+        name = " ".join(str(item.get("name") or "").split())[:60]
+        url = str(item.get("base_url") or "").strip().rstrip("/")
+        models = item.get("models") or []
+        if isinstance(models, str):
+            models = [m.strip() for m in models.split(",")]
+        models = [str(m).strip()[:200] for m in models if str(m).strip()]
+        if not name or name.lower() in seen:
+            raise ValueError("Every extra replica needs its own name")
+        if not re.fullmatch(r"https?://[^\s/]+(/[^\s]*)?", url):
+            raise ValueError(f"{name}: base_url must look like http://host:port/v1")
+        if not models:
+            raise ValueError(f"{name}: list the model names it serves")
+        seen.add(name.lower())
+        out.append({"name": name, "base_url": url, "models": models[:20], "served": str(item.get("served") or "").strip()[:200]})
+    return out[:20]
 
 
 def normalize_client_names(raw: Any) -> dict[str, str]:

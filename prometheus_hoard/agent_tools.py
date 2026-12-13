@@ -19,7 +19,7 @@ from .power import ACTIONS
 from .services import Services
 
 AGENT_INSTRUCTIONS = """Prometheus's Hoard runs a small cluster of DGX Spark computers from this PC. Each Spark is a drive (files over SSH), has live GPU/CPU/memory/network figures, models on its disks and inference servers it runs.
-Start with sparks_overview: which Sparks are on, how busy they are, which models are loaded (deployments) and the OpenAI-compatible endpoints. Compare recipes with deploy_options. Check per-Spark memory and conflicts with deploy_preview before loading. To load a model use deploy_start with a recipe (recipes_list); deploy_stop unloads it. A recipe that needs Sparks another model is using is refused with the conflict: unload that one first or pass stop_conflicts=true when the user agrees. endpoints lists the base URLs and chat.preferred, its status and chat.first (first chat recipe offered, null if none). A client may have its own preference. serving_stats gives the live figures of those servers (tokens per second, requests running and waiting, KV cache, tokens per step of speculative decoding, latency, tokens served so far) and who uses each one (clients: requests per client address and API in the last 24 h, from the server's access log; one address is one device; this_pc lists the programs of this PC connected now). client_name_set names an address.
+Start with sparks_overview: which Sparks are on, how busy they are, which models are loaded (deployments) and the OpenAI-compatible endpoints. Compare recipes with deploy_options. Check per-Spark memory and conflicts with deploy_preview before loading. To load a model use deploy_start with a recipe (recipes_list); deploy_stop unloads it. A recipe that needs Sparks another model is using is refused with the conflict: unload that one first or pass stop_conflicts=true when the user agrees. endpoints lists the base URLs and chat.preferred, its status and chat.first (first chat recipe offered, null if none). A client may have its own preference. serving_stats gives the live figures of those servers (tokens per second, requests running and waiting, KV cache, tokens per step of speculative decoding, latency, tokens served so far) and who uses each one (clients: requests per client address and API in the last 24 h, from the server's access log; one address is one device; this_pc lists the programs of this PC connected now). client_name_set names an address. When a model is served by several replicas (Sparks or a PC server in router_extra), router_pick ranks them by queue and GPU pressure and gives router_url (<this app>/router/v1), one OpenAI base URL that spreads requests and fails over; router_status shows the routing table.
 Files: files_list / file_read / file_write / files_move / files_copy / files_delete (to the trash; permanent needs confirm) / trash_* / files_search. Writes only inside the Spark user's home. Models on disk: models_list, model_download (Hugging Face repo id), model_copy (between Sparks over the CX7 cables), model_delete (confirm). Long work runs as jobs (jobs_list, job_get, job_cancel).
 metrics_history gives days of per-minute GPU / memory / temperature / power per Spark (and energy); alerts lists the outages of Sparks and model servers (open ones first). Use incident_context to compare Spark metrics before, during and after a failure and find related outages. Save operator follow-up with incident_review; incident_publish explicitly sends the saved note to central memory as a procedure.
 speed_card shows the measured speed (tokens/s at 1, 8, 16, 64 streams, time to first token) and the capacity (context, KV pool) of each server; speed_card_run measures it (minutes, loads the shared server: confirm=true, hold the principal-model lock). xid_events lists NVIDIA Xid / GSP / full-chip-reset lines found in the Sparks' kernel logs.
@@ -165,6 +165,10 @@ class ServingArgs(BaseModel):
     recipe: str = Field("", max_length=64, description="Only this endpoint (its recipe name); empty = all the servers running.")
     series: bool = Field(False, description="Also the last 10 minutes as points (decode_tps, prefill_tps, running, kv_pct) for charts.")
     clients: bool = Field(True, description="Also who is using each server: requests per client address and API kind, errors, last seen, and the programs of this PC connected now.")
+
+
+class RouterPickArgs(BaseModel):
+    model: str = Field("", max_length=200, description="Served model name (as /v1/models lists it); empty = the default chat model.")
 
 
 class SpeedCardArgs(BaseModel):
@@ -322,6 +326,9 @@ class SettingsSetArgs(BaseModel):
     alert_after_s: Optional[float] = Field(None, description="Seconds it must keep failing before it is an incident (20 to 3600).")
     alert_notify: Optional[bool] = Field(None, description="Also send incidents to the family hub's notifications (the bus always gets them).")
     energy_price_kwh: Optional[float] = Field(None, description="Price of a kWh to show the energy cost in the history; 0 hides it.")
+    router_advertise: Optional[Literal["auto", "always", "never"]] = Field(None, description="Offer the request router to Faustus and the family: auto = models with 2+ replicas.")
+    router_extra: Optional[list[dict[str, Any]]] = Field(None, description="Replicas outside the Sparks (a server on the PC): [{name, base_url, models, served}]; replaces the list.")
+    router_public_url: Optional[str] = Field(None, description="How other machines reach this app, e.g. http://192.168.0.185:5205; empty = automatic.")
 
 
 class SecretArgs(BaseModel):
@@ -507,7 +514,18 @@ TOOLS: list[Tool] = [
                                     synonyms="recuperación pendiente, canarios, recarga, estado del servidor"),
          RecoveryStatusArgs, R, lambda s, a: s.recovery.status(a.recovery_id, a.recipe)),
     Tool("endpoints", _d("Live endpoints, preferred chat recipe, status and first chat offered. Servidores para Faustus.",
-                         synonyms="api, base url, backend, servidor de modelos"), Empty, R, lambda s, a: s.recipes.endpoint_catalog()),
+                         synonyms="api, base url, backend, servidor de modelos"), Empty, R, lambda s, a: s.endpoint_catalog()),
+    Tool("router_pick", _d("Best endpoint for a model now: replicas ranked by queue and GPU pressure. Mejor endpoint para el modelo.",
+                           "When several servers (Sparks or the PC) serve the same model, ranks them by requests waiting and running, KV cache, "
+                           "GPU use and requests in flight; returns the best one and router_url, the single OpenAI base URL that spreads "
+                           "requests and fails over by itself. model empty = the default chat model.",
+                           synonyms="reparto de carga, balanceo, qué spark está libre, réplica menos ocupada, load balancer, enrutar petición"),
+         RouterPickArgs, R, lambda s, a: s.router.pick(a.model)),
+    Tool("router_status", _d("Request router: replicas per model, their score, requests sent and recent choices. Reparto de peticiones.",
+                             "router_url is <this app>/router/v1 (OpenAI-compatible). Settings: router_advertise (auto offers it to Faustus "
+                             "and the family for models with 2+ replicas), router_extra (servers outside the Sparks, e.g. the PC), router_public_url.",
+                             synonyms="balanceador, reparto, réplicas, failover, conmutación por error, a qué nodo va cada petición"),
+         Empty, R, lambda s, a: s.router.status()),
     Tool("serving_stats", _d("Live figures of the running model servers: tokens/s, queue, KV cache, latency. Rendimiento en vivo.",
                              synonyms="tokens por segundo, tok/s, kv cache, cola, peticiones, métricas, vllm, rendimiento en vivo, tokens servidos"),
          ServingArgs, R, lambda s, a: s.serving_snapshot(a.recipe or None, series=a.series, clients=a.clients)),

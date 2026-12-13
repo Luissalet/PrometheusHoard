@@ -73,6 +73,7 @@ export const api = {
   alerts: (hours = 168) => request("GET", "/api/alerts", { params: { hours } }),
   serving: () => request("GET", "/api/serving"),
   endpoints: () => request("GET", "/api/endpoints"),
+  router: () => request("GET", "/api/router"),
   downloadUrl: (node, path) => fileUrl("download", node, path),
   rawUrl: (node, path) => fileUrl("raw", node, path),
   upload,

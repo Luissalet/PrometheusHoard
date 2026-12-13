@@ -37,7 +37,7 @@ def overview(request: Request, detail: bool = False):
 def endpoints(request: Request):
     """Running servers and nodes, plus chat preference, status and first advertised chat recipe."""
     s = services(request)
-    return {**s.recipes.endpoint_catalog(), "nodes": [{"id": n.id, "name": n.conf["name"], "online": n.online} for n in s.cluster.nodes.values()]}
+    return {**s.endpoint_catalog(), "nodes": [{"id": n.id, "name": n.conf["name"], "online": n.online} for n in s.cluster.nodes.values()]}
 
 
 @router.get("/serving")
