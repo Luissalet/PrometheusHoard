@@ -371,3 +371,21 @@ def test_extra_ports_are_checked(call, services, bad):
     out = call("recipe_write", {"recipe": "badports", "definition": {"nodes": ["spark1"], "port": 8040, "extra_ports": bad},
                                 "scripts": {"start.sh": "echo a", "stop.sh": "echo b"}}, status=400)
     assert "extra_ports" in out["error"]
+
+
+def test_a_twin_recipe_on_the_same_address_is_not_running_and_can_take_over(call, services, monkeypatch):
+    """Two checkpoints of one model: same Sparks, port and served name. Only the one that was loaded is running, and loading the
+    other one replaces it instead of answering that it was already running."""
+    definition = {"nodes": ["spark1"], "port": 8888, "served_model_name": "twin-model", "memory_gb": 2, "health_path": "/v1/models"}
+    scripts = {"start.sh": "echo a", "stop.sh": "echo b"}
+    call("recipe_write", {"recipe": "twin-new", "definition": {**definition, "title": "Twin new"}, "scripts": scripts})
+    call("recipe_write", {"recipe": "twin-old", "definition": {**definition, "title": "Twin old"}, "scripts": scripts})
+    monkeypatch.setattr(services.recipes, "http", lambda url, timeout=2.0: (200, {"data": [{"id": "twin-model"}]}) if ":8888/" in url else (0, "x"))
+    services.recipes._set("twin-new", state="running", nodes=["spark1"], external=False)
+    states = {d["recipe"]: d for d in call("deployments")["deployments"]}
+    assert states["twin-new"]["state"] == "running"
+    assert states["twin-old"]["state"] == "stopped" and not states["twin-old"]["health"]["up"]
+    assert [e["recipe"] for e in call("endpoints")["endpoints"] if e["recipe"].startswith(("twin", "router"))] == ["twin-new"]
+    # Loading the twin is a real load with a conflict to unload, never "it was already running".
+    assert call("deploy_start", {"recipe": "twin-old"}, status=409)["conflicts"] == ["twin-new"]
+

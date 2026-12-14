@@ -300,8 +300,33 @@ class Recipes:
 
         self._bg.submit(run)
 
+    def _started_here(self, recipes: list[dict[str, Any]]) -> dict[str, str]:
+        """Address -> the recipe this app started (or is starting) there. Two recipes can serve the same model name on the same
+        address (two checkpoints of one model, no health.sh to tell them apart): the server that answers is that recipe's, and
+        its twin is not "already running"."""
+        owners: dict[str, str] = {}
+        for r in recipes:
+            st = self.state.get(r["name"], {})
+            if st.get("state") in ("running", "starting") and not st.get("external"):
+                try:
+                    owners.setdefault(self.base_url(r), r["name"])
+                except SparkError:
+                    continue
+        return owners
+
+    def _twin_owner(self, recipe: dict[str, Any], owners: Optional[dict[str, str]] = None) -> Optional[str]:
+        """The other recipe that owns the server answering at this recipe's address, if any."""
+        if owners is None:
+            owners = self._started_here([r for r in self.list() if "invalid" not in r])
+        try:
+            owner = owners.get(self.base_url(recipe))
+        except SparkError:
+            return None
+        return owner if owner and owner != recipe["name"] else None
+
     def deployments(self, *, check: bool = True) -> list[dict[str, Any]]:
         recipes = [r for r in self.list() if "invalid" not in r]
+        owners = self._started_here(recipes)
         # A concurrent probe can update the shared cache before its ownership check finishes.
         readings = (self._pool.map(lambda r: self.owned(r, 1.5, wait=False), recipes) if check
                     else (self._health.get(r["name"], {}) for r in recipes))
@@ -311,6 +336,8 @@ class Recipes:
             state = st.get("state", "stopped")
             if health.get("verifying"):
                 pass   # its health script has not answered yet: keep the stored state until it does
+            elif health.get("up") and state in ("stopped", "unknown", "failed") and self._twin_owner(r, owners):
+                health = {**health, "up": False, "error": f"answered by {self._twin_owner(r, owners)}"}
             elif health.get("up") and state in ("stopped", "unknown", "failed"):
                 state = "running"
                 st["external"] = True
@@ -482,7 +509,7 @@ class Recipes:
             raise SparkError("unreachable", f"{', '.join(offline)} not online: {r['title']} cannot start.",
                              hint="Turn them on (power_wake) or wait for them to come back.")
         health = self.owned(r, 3.0)
-        if health.get("up"):
+        if health.get("up") and not self._twin_owner(r):
             self._set(name, state="running", nodes=r["nodes"], external=True, message="Ya estaba en marcha.")
             return self.get(name)
         _, conflicts, foreign = self._load_conflicts(r, self.deployments(check=True))
