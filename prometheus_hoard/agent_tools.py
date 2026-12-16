@@ -192,6 +192,11 @@ class MetricsHistoryArgs(BaseModel):
     hours: float = Field(24.0, gt=0, le=24 * 730, description="How far back: 1, 6, 24, 168 (a week), 720 (a month)...")
 
 
+class ThermalArgs(BaseModel):
+    node: str = Field("", description="Only this Spark. Empty: all the enabled ones.")
+    recipe: str = Field("", description="Only the Sparks this recipe runs on (recipes_list). Ignored with node.")
+
+
 class AlertsArgs(BaseModel):
     recipe: str = Field("", description="Exact server recipe or detected server key. Empty for all incidents.")
     hours: float = Field(168.0, gt=0, le=24 * 730, description="Incidents that started or were still open in this span.")
@@ -324,6 +329,9 @@ class SettingsSetArgs(BaseModel):
     history_days: Optional[int] = Field(None, description="Days of per-minute history (GPU, memory, temperature, power) kept, 1 to 730.")
     alert_watch: Optional[bool] = Field(None, description="Warn when a Spark stops answering or a model server stops serving.")
     alert_after_s: Optional[float] = Field(None, description="Seconds it must keep failing before it is an incident (20 to 3600).")
+    thermal_resume_c: Optional[float] = Field(None, description="Heat rule: GPU temperature at or under which full pace is allowed again (default 82).")
+    thermal_slow_c: Optional[float] = Field(None, description="Heat rule: from here, one piece of work at a time (default 88).")
+    thermal_pause_c: Optional[float] = Field(None, description="Heat rule: from here, start nothing and tell a person (default 92).")
     alert_notify: Optional[bool] = Field(None, description="Also send incidents to the family hub's notifications (the bus always gets them).")
     energy_price_kwh: Optional[float] = Field(None, description="Price of a kWh to show the energy cost in the history; 0 hides it.")
     router_advertise: Optional[Literal["auto", "always", "never"]] = Field(None, description="Offer the request router to Faustus and the family: auto = models with 2+ replicas.")
@@ -429,6 +437,12 @@ TOOLS: list[Tool] = [
                       "expected ones (this app powered the Spark off) are marked and not notified.",
                       synonyms="caídas, spark caída, no responde, servidor de modelos caído, incidencias, avisos, alertas, disponibilidad"),
          AlertsArgs, R, lambda s, a: s.alerts.snapshot(hours=a.hours, node=a.node, recipe=a.recipe, limit=a.limit)),
+    Tool("thermal_status", _d("May a long run keep its pace? GPU heat of the Sparks: go, slow or pause. Vigilancia térmica.",
+                              "Ask before starting each new piece of a long run. go: keep the pace. slow: one piece at a time. pause: start nothing, let the running work end "
+                              "and tell a person. unknown: no recent temperature, do not raise the pace. Also every reading, the 10 minute peak, whether the GPU lowers its "
+                              "clocks because of heat and the temperatures of the rule (settings thermal_*). It only reads: it never stops a server or a job.",
+                              "temperatura de las Sparks, sobrecalentamiento, bajar el ritmo, pausar campaña, throttle"),
+         ThermalArgs, R, lambda s, a: s.thermal_status(a.node, a.recipe)),
     Tool("fabric_status", _d("CX7 links between the Sparks: which pairs share a cable, speeds and addresses. Red entre Sparks.",
                              synonyms="cx7, rdma, roce, red de alta velocidad, enlaces"), Empty, R, _fabric),
     Tool("files_list", _d("List a folder of a Spark like a file explorer. Explorar carpeta de una Spark.",

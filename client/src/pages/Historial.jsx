@@ -160,7 +160,7 @@ export default function Historial({ param, query }) {
                           {!i.ended ? <Chip className="chip-danger">{t("hist_inc_open")}</Chip> : i.note === "gone" ? <Chip>{t("incident_gone")}</Chip> : <Chip className="chip-ok">{t("hist_inc_closed")}</Chip>}
                           {i.expected && <Chip className="ml-1">{t("hist_inc_expected")}</Chip>}
                         </td>
-                        <td><Icon d={i.kind === "spark" ? ICONS.computer : ICONS.models} size={14} /> <a className="btn-link" href={incidentHref(i.id)}>{i.kind === "spark" ? i.name : t("hist_inc_server", { name: i.name })}</a></td>
+                        <td><Icon d={i.kind === "server" ? ICONS.models : ICONS.computer} size={14} /> <a className="btn-link" href={incidentHref(i.id)}>{i.kind === "server" ? t("hist_inc_server", { name: i.name }) : i.kind === "heat" ? t("hist_inc_heat", { name: i.name, temp: Math.round(i.peak_c || 0) }) : i.name}</a></td>
                         <td className="num">{clock(i.started, lang)}</td>
                         <td className="r num">{elapsed(i.down_s)}</td>
                         <td className="mono help">{i.note === "gone" ? t("hist_inc_gone") : (i.error || "—")}</td>
@@ -179,5 +179,6 @@ export default function Historial({ param, query }) {
 
 export function alertLine(a, t, lang) {
   const since = rel(a.started, lang);
+  if (a.kind === "heat") return t(a.level === "pause" ? "alert_heat_pause" : "alert_heat_slow", { name: a.name, temp: Math.round(a.peak_c || 0), since });
   return a.kind === "spark" ? t("alert_spark_down", { name: a.name, since }) : t("alert_server_down", { name: a.name, since });
 }

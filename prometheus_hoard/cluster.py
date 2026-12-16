@@ -134,7 +134,7 @@ class Node:
                        "gpu_apps": gpu_mem, "percent": round(100.0 * used / total, 1) if total else None},
             "gpu": {"name": g0.get("name"), "util": g0.get("util"), "temp_c": g0.get("temp_c"), "power_w": g0.get("power_w"),
                     "power_limit_w": g0.get("power_limit_w"), "clock_mhz": g0.get("clock_mhz"), "clock_max_mhz": g0.get("clock_max_mhz"),
-                    "pstate": g0.get("pstate"), "driver": g0.get("driver"), "apps": raw.get("gpu", {}).get("apps", [])},
+                    "pstate": g0.get("pstate"), "thermal_throttle": g0.get("thermal_throttle"), "driver": g0.get("driver"), "apps": raw.get("gpu", {}).get("apps", [])},
             "disks": raw.get("disks", []), "net": net, "top": raw.get("top", []), "servers": servers,
             "containers": raw.get("containers", []), "docker": raw.get("docker", False),
         }

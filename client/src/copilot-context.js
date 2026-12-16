@@ -27,8 +27,8 @@ export function rebaseForm(previousBase, nextBase, form) {
 
 const SCALARS = ["recipes_dir", "models_dirs", "hf_cache", "show_system", "trash_dir", "remote_dir", "default_endpoint", "xid_watch", "xid_notify",
   "poll_s", "idle_poll_s", "history_min", "ssh_timeout_s", "xid_interval_s", "desktop_display", "desktop_geometry", "desktop_idle_min", "desktop_keymap",
-  "history_days", "alert_watch", "alert_after_s", "alert_notify", "energy_price_kwh"];
-const NUMBERS = ["poll_s", "idle_poll_s", "history_min", "ssh_timeout_s", "xid_interval_s", "desktop_idle_min", "history_days", "alert_after_s", "energy_price_kwh"];
+  "history_days", "alert_watch", "alert_after_s", "alert_notify", "energy_price_kwh", "thermal_resume_c", "thermal_slow_c", "thermal_pause_c"];
+const NUMBERS = ["poll_s", "idle_poll_s", "history_min", "ssh_timeout_s", "xid_interval_s", "desktop_idle_min", "history_days", "alert_after_s", "energy_price_kwh", "thermal_resume_c", "thermal_slow_c", "thermal_pause_c"];
 const NODE_KEYS = ["id", "name", "ssh", "enabled", "api_host", "host", "proxy_jump", "color"];
 
 // The settings page form from what settings_get returned; every Spark row remembers the id it was loaded with (`_orig`).
@@ -47,6 +47,7 @@ export function settingsToForm(s) {
     desktop_display: s.desktop_display || ":5", desktop_geometry: s.desktop_geometry || "1600x900", desktop_idle_min: s.desktop_idle_min ?? 30, desktop_keymap: s.desktop_keymap ?? "es",
     history_days: s.history_days ?? 90, alert_watch: s.alert_watch !== false, alert_after_s: s.alert_after_s ?? 90, alert_notify: s.alert_notify !== false,
     energy_price_kwh: s.energy_price_kwh ?? 0,
+    thermal_resume_c: s.thermal_resume_c ?? 82, thermal_slow_c: s.thermal_slow_c ?? 88, thermal_pause_c: s.thermal_pause_c ?? 92,
   };
 }
 

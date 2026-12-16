@@ -81,6 +81,9 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "alert_watch": True,             # warn when a Spark stops answering or a model server stops serving
     "alert_after_s": 90.0,           # how long it must keep failing before it is an incident
     "alert_notify": True,            # also tell the family hub's notifications (the bus always gets the event)
+    "thermal_resume_c": 82.0,        # GPU temperature at or under which a hot Spark may go back to full pace
+    "thermal_slow_c": 88.0,          # from here: one piece of work at a time
+    "thermal_pause_c": 92.0,         # from here: start nothing and tell a person
     "energy_price_kwh": 0.0,         # price of a kWh to show what the Sparks cost in the history page; 0 = do not show
     "router_advertise": "auto",      # offer the request router (/router/v1) in the endpoint catalog: auto (models with 2+ replicas), always, never
     "router_extra": [],              # replicas that are not Spark recipes (a server on the PC): [{name, base_url, models, served}]
@@ -217,6 +220,10 @@ class Settings:
             data["alert_watch"] = bool(data["alert_watch"])
             data["alert_notify"] = bool(data["alert_notify"])
             data["alert_after_s"] = min(max(float(data["alert_after_s"]), 20.0), 3600.0)
+            heat = [min(max(float(data[k]), 40.0), 110.0) for k in ("thermal_resume_c", "thermal_slow_c", "thermal_pause_c")]
+            if not heat[0] < heat[1] < heat[2]:
+                raise ValueError("The heat rule needs thermal_resume_c < thermal_slow_c < thermal_pause_c")
+            data["thermal_resume_c"], data["thermal_slow_c"], data["thermal_pause_c"] = heat
             data["energy_price_kwh"] = round(min(max(float(data["energy_price_kwh"]), 0.0), 10.0), 4)
             if data["router_advertise"] not in ("auto", "always", "never"):
                 raise ValueError("router_advertise must be auto, always or never")

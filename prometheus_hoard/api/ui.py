@@ -64,6 +64,12 @@ def alerts(request: Request, hours: float = 168.0, node: str = "", recipe: str =
     return services(request).alerts.snapshot(hours=max(0.1, min(hours, 24 * 730)), node=node, recipe=recipe)
 
 
+@router.get("/thermal")
+def thermal(request: Request, node: str = "", recipe: str = ""):
+    """``{advice: go|slow|pause|unknown, sparks: [...], rule}``: what a script asks before it starts more work on the Sparks."""
+    return services(request).thermal_status(node, recipe)
+
+
 @router.get("/ui/tools")
 def ui_tools():
     return {"tools": [t["name"] for t in tool_catalog()]}

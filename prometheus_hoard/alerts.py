@@ -9,8 +9,12 @@ adds no SSH or HTTP traffic of its own (it only asks the recipes for a fresh hea
   ``alert_after_s`` seconds, or when a server started by hand that answered before stops answering. Unloading a recipe from the app is not
   an incident (its state is no longer ``running``).
 
+* a Spark is **hot** when ``thermal.Thermal`` says its GPU reached the temperature of the rule (``heat``): level ``slow`` or ``pause``. The
+  incident keeps the peak, rises from slow to pause with a second notice, and closes when the Spark has cooled down.
+
 Each incident that opens or closes is shown in the app (banner and Historial page), published on the family bus
-(``prometheus.alert.spark_down`` / ``spark_up`` / ``server_down`` / ``server_up``) and, unless ``alert_notify`` is off or it was expected,
+(``prometheus.alert.spark_down`` / ``spark_up`` / ``server_down`` / ``server_up`` / ``spark_hot`` /
+``spark_cool``) and, unless ``alert_notify`` is off or it was expected,
 sent to the hub's notifications. The last 500 incidents are kept in ``<data>/alerts.json``."""
 
 from __future__ import annotations
@@ -162,6 +166,35 @@ class Alerts:
         if note != "gone":
             self._announce(inc, opened=False)
 
+    def heat(self, reading: dict[str, Any], rule: dict[str, Any]) -> None:
+        """Open, raise or close the heat incident of a Spark from one reading of ``Thermal``."""
+        opts = self.options()
+        key, level, temp = f"heat:{reading['id']}", reading["level"], reading["temp_c"]
+        inc = self._active(key)
+        if level == "go":
+            if inc:
+                self._close(key)
+            return
+        if not opts.get("enabled", True):
+            return
+        error = f"{temp:.0f} °C (limit {rule['pause_c' if level == 'pause' else 'slow_c']:.0f} °C)" + (", clocks lowered by heat" if reading.get("throttled") else "")
+        if not inc:
+            self._open(key, "heat", reading["id"], reading["name"], started=reading.get("since") or self.clock(), error=error, expected=False,
+                       node=reading["id"], level=level, peak_c=temp)
+            return
+        raised = inc.get("level") == "slow" and level == "pause"
+        if raised or temp > (inc.get("peak_c") or 0):
+            with self._lock:
+                for i in self.incidents:
+                    if i["id"] == inc["id"]:
+                        i["peak_c"] = max(temp, i.get("peak_c") or 0)
+                        if raised:
+                            i.update(level=level, error=error)
+                        inc = dict(i)
+                self._save()
+        if raised:
+            self._announce(inc, opened=True)
+
     def _save(self) -> None:
         try:
             write_json_atomic(self.path, {"incidents": self.incidents})
@@ -169,8 +202,11 @@ class Alerts:
             log.warning("alerts: could not save: %s", exc)
 
     def _announce(self, inc: dict[str, Any], *, opened: bool) -> None:
-        what = ("spark" if inc["kind"] == "spark" else "server") + ("_down" if opened else "_up")
+        heat = inc["kind"] == "heat"
+        what = ("spark_hot" if opened else "spark_cool") if heat else ("spark" if inc["kind"] == "spark" else "server") + ("_down" if opened else "_up")
         payload = {k: inc.get(k) for k in ("id", "kind", "target", "name", "started", "ended", "error", "expected", "node", "base_url")}
+        if heat:
+            payload.update(level=inc.get("level"), peak_c=inc.get("peak_c"))
         if not opened:
             payload["down_s"] = round((inc["ended"] or self.clock()) - inc["started"])
         if self.emit:
@@ -180,17 +216,20 @@ class Alerts:
                 pass
         if inc.get("expected") or not self.notifier or not self.options().get("notify", True):
             return
-        if inc["kind"] == "spark":
+        if heat:
+            title = (f"{inc['name']} está muy caliente: hay que parar la carga" if inc.get("level") == "pause" else f"{inc['name']} se calienta: hay que bajar el ritmo") \
+                if opened else f"{inc['name']} ya se ha enfriado"
+        elif inc["kind"] == "spark":
             title = f"{inc['name']} no responde" if opened else f"{inc['name']} vuelve a responder"
         else:
             title = f"El modelo {inc['name']} no contesta" if opened else f"El modelo {inc['name']} vuelve a contestar"
         body = inc.get("error") or ""
         if not opened:
             mins = max(1, round(payload["down_s"] / 60))
-            body = f"Caído {mins} min."
+            body = f"Ha estado caliente {mins} min, con un máximo de {inc.get('peak_c') or 0:.0f} °C." if heat else f"Caído {mins} min."
         try:
-            res = self.notifier(title, body, priority="high" if opened else "normal", group="sparks-alert",
-                                dedupe_key=f"alert:{inc['id']}:{'down' if opened else 'up'}")
+            res = self.notifier(title, body, priority="high" if opened and inc.get("level") != "slow" else "normal", group="sparks-alert",
+                                dedupe_key=f"alert:{inc['id']}:{(inc.get('level') or 'down') if opened else 'up'}")
             with self._lock:
                 for i in self.incidents:
                     if i["id"] == inc["id"]:
@@ -271,4 +310,4 @@ class Alerts:
 
     def summary(self) -> dict[str, Any]:
         act = self.active()
-        return {"active": [{k: i.get(k) for k in ("id", "kind", "target", "name", "started", "error", "expected", "node")} for i in act]}
+        return {"active": [{k: i.get(k) for k in ("id", "kind", "target", "name", "started", "error", "expected", "node", "level", "peak_c")} for i in act]}

@@ -5,7 +5,7 @@ import { rebaseSettingsForm, settingsPatch, settingsToForm } from "../copilot-co
 import { useContextProvider, useCopilotRefresh } from "../components/hooks.js";
 import { Busy, Chip, ErrorBox, Field, Icon, ICONS, Section, Spinner, Switch, useBusy, useLoad } from "../components/ui.jsx";
 
-const NUMS = ["poll_s", "idle_poll_s", "history_min", "ssh_timeout_s", "xid_interval_s", "desktop_idle_min", "history_days", "alert_after_s", "energy_price_kwh"];
+const NUMS = ["poll_s", "idle_poll_s", "history_min", "ssh_timeout_s", "xid_interval_s", "desktop_idle_min", "history_days", "alert_after_s", "energy_price_kwh", "thermal_resume_c", "thermal_slow_c", "thermal_pause_c"];
 
 export default function Ajustes() {
   const { t, lang, setLang, notify, changed, confirm, route } = useApp();
@@ -189,6 +189,9 @@ export default function Ajustes() {
           <Field label={t("alert_after_s")} hint={t("alert_after_help")}>
             <input className="field num" type="number" min="20" max="3600" step="10" disabled={!form.alert_watch} value={form.alert_after_s} onChange={(e) => set("alert_after_s", e.target.value)} />
           </Field>
+          {["thermal_slow_c", "thermal_pause_c", "thermal_resume_c"].map((k) => (
+            <Field key={k} label={t(k)}><input className="field num" type="number" min="40" max="110" step="1" value={form[k]} onChange={(e) => set(k, e.target.value)} /></Field>
+          ))}
           <Field label={t("history_days")} hint={t("history_days_help")}>
             <input className="field num" type="number" min="1" max="730" step="1" value={form.history_days} onChange={(e) => set("history_days", e.target.value)} />
           </Field>

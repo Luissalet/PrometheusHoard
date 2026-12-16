@@ -643,6 +643,7 @@ label.btn.is-disabled { opacity: 0.5; pointer-events: none; }
 .hchart-x { display: flex; justify-content: space-between; font-size: 11px; margin-top: 2px; }
 .hchart-band { fill: var(--danger); opacity: 0.16; }
 .hchart-band.expected { fill: var(--muted); opacity: 0.14; }
+.hchart-band.heat { fill: var(--warn); opacity: 0.18; }
 .hchart-band.server { fill: #e0a84a; opacity: 0.18; }
 .hchart-cursor { stroke: var(--ink); stroke-width: 1; vector-effect: non-scaling-stroke; opacity: 0.45; }
 .hchart-tip { position: absolute; top: 6px; transform: translateX(10px); min-width: 11rem; max-width: 16rem; background: var(--panel, var(--bg)); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; font-size: 12px; pointer-events: none; z-index: 3; box-shadow: 0 4px 14px rgb(0 0 0 / 0.25); }

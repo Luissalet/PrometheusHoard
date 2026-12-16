@@ -123,6 +123,8 @@ class FakeWorld:
         self.backfill_s = 3 * 3600.0                 # how long the invented containers had been logging when the recipe was started here
         self.psutil = FakePsutil(self)
         self.kernel_log: dict[str, list[str]] = {}   # node -> `journalctl -k -o short-iso` lines the invented Spark has (the tests and the demo can add some)
+        self.temps: dict[str, float] = {}            # node -> GPU temperature the invented Spark reports instead of the computed one
+        self.throttled: set[str] = set()             # nodes whose GPU says it lowers its clocks because of heat
         self._streams = 0                            # streaming completions in flight, to slow the invented decode down
 
     recipe_source = None   # set by the app: a callable returning the recipes (name, port, nodes, served_model_name, max_model_len)
@@ -565,7 +567,8 @@ class FakeTransport:
             "home": HOME, "user": "demo", "os": "Ubuntu 24.04 LTS (demo)",
             "cpu": {"counters": counters, "per_core": [counters] * 4, "cores": 20, "load": [0.4, 0.3, 0.2], "temp_c": 41.0 + util / 5},
             "memory": {"total": total, "available": total - used, "free": total - used, "cached": 2 * 1024**3, "swap_total": 0, "swap_free": 0},
-            "gpu": {"gpus": [{"name": "NVIDIA GB10", "util": round(util, 1), "temp_c": 38 + util / 3, "power_w": 12 + util, "power_limit_w": None,
+            "gpu": {"gpus": [{"name": "NVIDIA GB10", "util": round(util, 1), "temp_c": self.world.temps.get(self.node_id, 38 + util / 3),
+                              "thermal_throttle": self.node_id in self.world.throttled, "power_w": 12 + util, "power_limit_w": None,
                               "clock_mhz": 2400 if busy else 600, "clock_max_mhz": 3000, "mem_used_mb": None, "mem_total_mb": None,
                               "pstate": "P0", "driver": "580.178.04"}],
                     "apps": [{"pid": 4242, "name": "python3", "mem_mb": 90_000}] if busy else []},

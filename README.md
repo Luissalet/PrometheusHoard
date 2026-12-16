@@ -21,6 +21,7 @@ It is one app of the Hoard family. Run it on its own or from the Hoard Hub. It p
 - **CX7 network · Spark pairs**: a manual read of cached link state, speed and MTU per interface, with detected destination addresses for each direction of a pair. Verifying connectivity or measuring throughput requires a separate test.
 - **History**: per-minute samples kept for 90 days by default. Charts show GPU use, unified memory, temperature and power over 1 h to 30 days for all Sparks or one, with a crosshair, gaps and outages. The API also returns CPU history. The summary shows energy per Spark in kWh and, with a price set, the cost.
 - **Alerts**: repeated probe or model health failures open an incident after a configurable delay (90 seconds by default). Active incidents appear in a banner and History lists outages with start time and duration. With the Hub connected, the app publishes events and can send notifications. Powering a Spark off, restarting it or putting it to sleep from the app marks the resulting outage as expected. Open an incident from alerts or History to compare per-Spark metrics before, during and after the outage and follow overlapping incidents on the same Sparks. History distinguishes recovery from loss of tracking. In Cluster, open an incident to save a follow-up note and mark it reviewed. That review remains available under Past when the affected node or server recovers. Save and publish note sends the note to central memory as a procedure whose family address opens the incident.
+- **Heat**: one answer for long runs from the GPU temperature of the Sparks (`thermal_status`, `GET /api/thermal`): `go`, `slow` (from 88 °C, or when the GPU lowers its clocks because of heat: one piece of work at a time) or `pause` (from 92 °C: start nothing). It returns to `go` after two minutes at 82 °C or less. The three temperatures are settings. A hot Spark opens an incident; the app never stops a server or a job by itself.
 - **GPU errors**: by default, the app reads new kernel messages from enabled Sparks every minute and keeps reports of NVIDIA Xid, full-chip reset and GSP failures, flagged on the Spark card and listed in Serving. Hub notifications are configurable. The watcher only reports errors.
 
 **Serving**
@@ -77,7 +78,7 @@ The app reads the host computer's SSH configuration (`~/.ssh/config` and its `In
 
 | Area | Tools |
 | --- | --- |
-| Status | `sparks_overview`, `spark_status`, `spark_history`, `metrics_history`, `alerts`, `xid_events`, `fabric_status`, `endpoints` |
+| Status | `sparks_overview`, `spark_status`, `spark_history`, `metrics_history`, `alerts`, `thermal_status`, `xid_events`, `fabric_status`, `endpoints` |
 | Incidents and family | `incident_context` (metrics and overlapping outages), `incident_review` (save the follow-up note and the reviewed mark), `incident_publish` (send the saved note to central memory as a procedure), `family_related` (items related to a saved Spark, recipe or incident) |
 | Serving | `serving_stats`, `router_pick`, `router_status`, `client_name_set`, `speed_card`, `speed_card_run` |
 | Deployments | `deploy_options`, `deploy_preview`, `deploy_start`, `deploy_stop`, `deploy_restart`, `deployments`, `deploy_logs`, `deploy_report_issue`, `deploy_recovery_status`, `recipes_list`, `recipe_write` |
@@ -87,7 +88,7 @@ The app reads the host computer's SSH configuration (`~/.ssh/config` and its `In
 | Settings | `settings_get`, `settings_set` |
 
 - **Copilot**: a floating Faustus button opens the assistant in a side panel. It is told which Spark, deployments and settings are open and any unsaved fields (the model-hub token and file contents are never sent); the view reloads in place after each turn and settings send only the fields you changed (`nodes_patch`, `nodes_remove`).
-- **Hub**: the app publishes `prometheus.alert.spark_down`, `prometheus.alert.spark_up`, `prometheus.alert.server_down` and `prometheus.alert.server_up`. Managed recovery uses a Hub lease. Set `HOARD_HUB_URL` to point to a specific Hub.
+- **Hub**: the app publishes `prometheus.alert.spark_down`, `prometheus.alert.spark_up`, `prometheus.alert.server_down`, `prometheus.alert.server_up`, `prometheus.alert.spark_hot` and `prometheus.alert.spark_cool`. Managed recovery uses a Hub lease. Set `HOARD_HUB_URL` to point to a specific Hub.
 - **Central memory**: the manifest's `x-knowledge` block tells the family's central memory what this app knows: it writes `procedure` (published incident notes), emits the `prometheus.alert.*`, `prometheus.job.done` and `prometheus.node.online`/`offline` events, and its catalog may read the `minutes` table of `history.sqlite3`. See the Hub's docs/KNOWLEDGE.md.
 - **Skills**: the manifest requests `cluster-model-serving`, `deployment-patterns`, `docker-patterns` and `performance-optimization`. When the skill shelf has entries, the bridge offers them as prompts and adds `skills_list`, `skill_read`, `skills_library` and `skills_assign`. A shelf served by the app also exposes `skills_refresh` through HTTP and MCP. `HOARD_SKILLS=0` disables the shelf and `HOARD_COPILOT=0` disables the copilot.
 

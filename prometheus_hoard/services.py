@@ -25,6 +25,7 @@ from .power import Power
 from .recipes import Recipes
 from .recovery import Recovery
 from .router import Router
+from .thermal import Thermal
 from .serving import Serving
 from .speedcard import SpeedCards
 from .transport import run_script
@@ -89,6 +90,7 @@ class Services:
         self.xid = XidWatch(self.cluster.enabled, config.xid_path, self._xid_options, notifier=None if self.world is not None else self._notify)
         self.alerts = Alerts(self.cluster, self.recipes, config.alerts_path, self._alert_options, emit=self.emit,
                              notifier=None if self.world is not None else self._notify)
+        self.thermal = Thermal(self.cluster, self._thermal_rule, alerts=self.alerts)
         self._bg: Optional[threading.Thread] = None
         self._stop = threading.Event()
 
@@ -116,6 +118,10 @@ class Services:
                 self.alerts.check()
             except Exception:  # noqa: BLE001
                 log.exception("alerts")
+            try:
+                self.thermal.check()
+            except Exception:  # noqa: BLE001
+                log.exception("thermal")
 
     def stop(self) -> None:
         self._stop.set()
@@ -159,6 +165,14 @@ class Services:
     # ------------------------------------------------------------------ alerts and long history
     def _alert_options(self) -> dict[str, Any]:
         return {"enabled": self.settings["alert_watch"], "after_s": self.settings["alert_after_s"], "notify": self.settings["alert_notify"]}
+
+    def _thermal_rule(self) -> dict[str, Any]:
+        return {"resume_c": self.settings["thermal_resume_c"], "slow_c": self.settings["thermal_slow_c"], "pause_c": self.settings["thermal_pause_c"]}
+
+    def thermal_status(self, node: str = "", recipe: str = "") -> dict[str, Any]:
+        """Whether the Sparks (all, one, or the ones a recipe runs on) are cool enough to keep the pace, with the rule and every reading."""
+        nodes = [node] if node else list(self.recipes.load(recipe)["nodes"]) if recipe else None
+        return self.thermal.status(nodes)
 
     def metrics_history(self, node: str = "", hours: float = 24.0) -> dict[str, Any]:
         """Per-minute history of the Sparks (all, or one) for the last ``hours``, bucketed for charts, with the incidents of that span."""
@@ -273,6 +287,7 @@ class Services:
             "serving": self.serving.summary(),
             "xid": self.xid.summary(),
             "alerts": self.alerts.summary(),
+            "thermal": self.thermal.status(),
             "jobs": self.jobs.list(state="active", limit=20),
             "events": self.recent_events(time.time() - 600)[-20:],
             "demo": self.world is not None,

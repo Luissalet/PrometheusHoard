@@ -121,7 +121,9 @@
     "events": [
       "prometheus.alert.server_down",
       "prometheus.alert.server_up",
+      "prometheus.alert.spark_cool",
       "prometheus.alert.spark_down",
+      "prometheus.alert.spark_hot",
       "prometheus.alert.spark_up",
       "prometheus.job.done",
       "prometheus.node.offline",

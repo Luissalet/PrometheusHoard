@@ -59,7 +59,10 @@ def num(value):
 
 def gpu():
     fields = "name,utilization.gpu,temperature.gpu,power.draw,power.limit,clocks.sm,clocks.max.sm,memory.used,memory.total,pstate,driver_version"
-    out = sh(["nvidia-smi", f"--query-gpu={fields}", "--format=csv,noheader,nounits"])
+    heat = ",clocks_throttle_reasons.hw_thermal_slowdown,clocks_throttle_reasons.sw_thermal_slowdown"
+    out = sh(["nvidia-smi", f"--query-gpu={fields}{heat}", "--format=csv,noheader,nounits"])
+    if not any(len(line.split(",")) >= 13 for line in out.splitlines()):      # a driver without those two fields
+        out = sh(["nvidia-smi", f"--query-gpu={fields}", "--format=csv,noheader,nounits"])
     gpus = []
     for line in out.strip().splitlines():
         p = [x.strip() for x in line.split(",")]
@@ -67,7 +70,8 @@ def gpu():
             continue
         gpus.append({"name": p[0], "util": num(p[1]), "temp_c": num(p[2]), "power_w": num(p[3]), "power_limit_w": num(p[4]),
                      "clock_mhz": num(p[5]), "clock_max_mhz": num(p[6]), "mem_used_mb": num(p[7]), "mem_total_mb": num(p[8]),
-                     "pstate": p[9], "driver": p[10]})
+                     "pstate": p[9], "driver": p[10],
+                     "thermal_throttle": any(x == "Active" for x in p[11:13]) if any("Active" in x for x in p[11:13]) else None})
     apps = []
     out = sh(["nvidia-smi", "--query-compute-apps=pid,process_name,used_memory", "--format=csv,noheader,nounits"])
     for line in out.strip().splitlines():

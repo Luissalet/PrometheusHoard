@@ -8,6 +8,7 @@ import { PowerButton, powerState } from "../components/power.jsx";
 import { columns, fabricOf, mainDisk, memFrac } from "../components/node.js";
 import FabricPairs from "../components/FabricPairs.jsx";
 import Incidents from "../components/Incidents.jsx";
+import Heat from "../components/Heat.jsx";
 
 const C = { gpu: "var(--hoard-accent)", cpu: "#5aa9e6", mem: "#b48ef0", net: "#e0a84a", net2: "#e07a5f" };
 
@@ -57,6 +58,8 @@ export default function Equipo() {
         </div>
       </section>
 
+      <Heat />
+
       <Incidents />
 
       <FabricPairs nodes={nodes} />
@@ -105,8 +108,8 @@ export default function Equipo() {
 }
 
 function eventTone(type) {
-  if (/failed|offline|lost|_down/.test(type)) return "var(--danger)";
-  if (/online|done|running|_up/.test(type)) return "var(--ok)";
+  if (/failed|offline|lost|_down|_hot/.test(type)) return "var(--danger)";
+  if (/online|done|running|_up|_cool/.test(type)) return "var(--ok)";
   if (/power|stopp|cancel/.test(type)) return "var(--warn)";
   return "var(--hoard-text-dim)";
 }
