@@ -25,6 +25,7 @@
     "outage-alerts"
   ],
   "x-family": {
+    "link_check": {"health_tool": "prometheus_link_health"},
     "open": [
       {"uri": "hoard://prometheus/procedure/{id}", "path": "/#/?incident={id}&from=family"},
       {"uri": "hoard://prometheus/incident/{id}", "path": "/#/?incident={id}&from=family"},

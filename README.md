@@ -129,3 +129,5 @@ See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 </details>
 
 MIT licence.
+
+The read-only `prometheus_link_health` tool returns the app ID and its HTTP status with an authenticated, argument-free call without consulting cluster data or SSH.

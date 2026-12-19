@@ -12,6 +12,7 @@ from pydantic import ValidationError
 
 from . import APP_ID, SERVICE, __version__
 from .api import ROUTERS
+from .api.agent import route_link_health
 from .config import Config
 from .errors import SparkError
 from .family_views import install_family_views
@@ -41,6 +42,7 @@ def create_app(config: Config | None = None, services: Services | None = None) -
     app = FastAPI(title="Prometheus's Hoard", version=__version__, lifespan=lifespan, docs_url=None, redoc_url=None)
     app.state.config = config
     family.configure(APP_ID, str(config.data_dir), token_file=str(config.token_path))
+    app.middleware("http")(route_link_health)
     install_guard(app, port_getter=lambda: config.port, allowed_env="PROMETHEUS_ALLOWED_HOSTS", allowed_hosts=config.allowed_hosts)
     install_error_handlers(app)
 

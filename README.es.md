@@ -129,3 +129,5 @@ Véase [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 </details>
 
 Licencia MIT.
+
+La sonda de solo lectura `prometheus_link_health` admite una llamada HTTP autenticada sin argumentos y devuelve el ID y el estado de la app sin consultar datos del clúster ni usar SSH.

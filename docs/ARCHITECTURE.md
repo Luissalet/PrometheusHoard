@@ -129,3 +129,5 @@ Data folder (`data/`): `settings.json`, `state.json`, `jobs.json`, `macs.json`, 
 `serving.json` holds the cumulative tokens served per endpoint (prompt, generated, cached, requests), saved at most every 30 s and on exit with `write_json_atomic`: `offset` + `last` seen per counter, so a counter that drops (the container restarted) adds the last value seen to the offset and the totals keep growing; plus the `since` stamp and an overall total over every endpoint ever seen. Limits: counters live as long as the server's container, the totals only count what Prometheus' page showed while this app ran, and the in-memory samples (hence the charts) are lost on restart.
 
 Recipe measurements pass unchanged through `recipes_list` (UI and MCP). `client/src/measurements.js` formats units and nested fields in Spanish and English; `RecipeMeasurements.jsx` presents a short summary and expandable full observations. This is presentation of recorded evidence, not a runtime context or accuracy certification.
+
+`prometheus_link_health` is served by the local HTTP agent host. It does not consult Spark services, open SSH sessions or record agent activity.

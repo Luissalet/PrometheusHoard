@@ -420,7 +420,12 @@ W = ann()
 D = ann(destructive=True)
 OW = ann(open_world=True)
 
+LINK_HEALTH = "prometheus_link_health"
+
 TOOLS: list[Tool] = [
+    Tool(LINK_HEALTH, _d("Check the HTTP tool connection. Comprobar la conexión HTTP de herramientas.",
+                         synonyms="sonda HTTP, salud del enlace"),
+         Empty, ann(read_only=True), lambda svc, args: {"ok": True, "app": "prometheus", "status": "ready"}),
     Tool("sparks_overview", _d("Every Spark: on/off, GPU, CPU, memory, loaded models, endpoints, jobs. Estado del clúster de Sparks.",
                                synonyms="sparks, dgx, clúster, uso de gpu, memoria, qué modelos hay cargados, estado"), OverviewArgs, R, _overview),
     Tool("spark_status", _d("One Spark in detail: network links, processes, containers, servers. Detalle de una Spark.",
