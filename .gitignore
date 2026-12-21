@@ -14,3 +14,13 @@ OBJETIVOS.md
 PENDIENTES.md
 .faustus/
 .faustus-tmp/
+
+# Local notes, run output and databases: never published
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+.claude/
+.codex/
+.agora/
