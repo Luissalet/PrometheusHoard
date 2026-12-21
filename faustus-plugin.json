@@ -25,6 +25,7 @@
     "outage-alerts"
   ],
   "x-family": {
+    "hosted": {"ok": false, "why": {"es": "Vigila las Sparks todo el tiempo.", "en": "It watches the Sparks all the time."}},
     "link_check": {"health_tool": "prometheus_link_health"},
     "open": [
       {"uri": "hoard://prometheus/procedure/{id}", "path": "/#/?incident={id}&from=family"},
