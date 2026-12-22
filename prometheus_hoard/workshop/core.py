@@ -44,6 +44,7 @@ STEPS = {
     "bell": ("Avisar a quien pida el modelo", "Tell whoever asks for the model"), "rest": ("Cargar otra receta en el resto", "Load another recipe on the rest"),
     "warn": ("Avisar y esperar", "Warn and wait"), "stop": ("Parar lo que quede", "Stop what is left"),
     "free": ("Liberar memoria", "Free memory"), "load": ("Cargar el modelo", "Load the model"), "answer": ("Comprobar que contesta", "Check that it answers"),
+    "also": ("Cargar lo demás que había", "Load the rest of what there was"),
 }
 DEFAULTS_S = {"unload": 45.0, "prepare": 12.0, "prepare_first": 300.0, "bell": 3.0, "stop": 10.0, "free": 12.0, "answer": 8.0}
 TOOLS = ["bin/uv", "bin/uvx", "bin/rg", "bin/ffmpeg", "bin/ffprobe", "python", "node-v*", "bin/node", "bin/npm", "bin/npx", "bin/corepack", "browsers", "qa"]
@@ -77,7 +78,7 @@ class Workshop:
         self.seen: dict[str, dict[str, Any]] = {}       # last reading of each Spark's folder
         recipes.make_room = self._make_room
         raw = read_json(self.path, default={}) or {}
-        self.data: dict[str, Any] = {"nodes": {}, "operation": None, "returns": None, "holds": {}, "times": {}, "history": [], "previous": "", "demand": None, "capped": {},
+        self.data: dict[str, Any] = {"nodes": {}, "operation": None, "returns": None, "holds": {}, "times": {}, "history": [], "previous": "", "also": [], "rest": "", "demand": None, "capped": {},
                                      "bell": None, "quiet_since": None, "learned": {}}
         if isinstance(raw, dict):
             self.data.update({k: v for k, v in raw.items() if k in self.data})
@@ -430,7 +431,7 @@ class Workshop:
         ids = [self.cluster.node(n).id for n in nodes] if nodes else [n.id for n in self.cluster.enabled() if not self.reserved(n)]
         return list(dict.fromkeys(ids))
 
-    def plan(self, action: str, nodes: Optional[list[str]] = None, *, recipe: str = "", rest: str = "", grace_s: Optional[float] = None) -> dict[str, Any]:
+    def plan(self, action: str, nodes: Optional[list[str]] = None, *, recipe: str = "", rest: str = "", grace_s: Optional[float] = None, only: bool = False) -> dict[str, Any]:
         """What opening or closing would do, without doing it: what is in use, what stops, what is loaded and how long it takes."""
         if action not in ("open", "close"):
             raise SparkError("invalid", "action is open or close.")
@@ -483,7 +484,9 @@ class Workshop:
             if not name:
                 raise SparkError("not_found", "There is no recipe to load.", hint="Choose one of recipes_list, or set default_endpoint in Settings.")
             r = self.recipes.load(name)
-            ids = out["nodes"] = [n for n in r["nodes"]]
+            out["also"] = self._also(name)
+            ids = out["nodes"] = [*r["nodes"], *([] if only else [n for x in out["also"] for n in x["nodes"]])]
+            out["unloads"] = [{"recipe": h["recipe"], "title": h["title"]} for h in {h["recipe"]: h for n, h in holder.items() if n in ids and h["recipe"] == self.data["rest"] != name}.values()]
             out["names"] = {n: self.cluster.node(n).conf["name"] for n in ids}
             offline = [out["names"][n] for n in ids if not self.cluster.node(n).online]
             out["blockers"] = [text(f"{', '.join(offline)} no contesta", f"{', '.join(offline)} does not answer")] if offline else []
@@ -501,6 +504,9 @@ class Workshop:
                                             f"{busy} {'thing is' if busy == 1 else 'things are'} still running: warned, and stopped after {int(grace)} s"))
             steps = (["warn"] if grace else []) + ["stop", "free", "load", "answer"]
             seconds = [self._expected(s, name, grace) for s in steps]
+            if out["also"] and not only:
+                each = [self._load_s(x["recipe"])[0] for x in out["also"]]
+                steps, seconds = [*steps, "also"], [*seconds, None if None in each else sum(each)]
             out["load_s"], out["load_from"] = self._load_s(name)
         out["steps"] = [{"id": s, "name": text(*STEPS[s]), "expected": e} for s, e in zip(steps, seconds)]
         out["seconds"] = round(sum(s or 0 for s in seconds)) if None not in seconds else None
@@ -604,6 +610,8 @@ class Workshop:
             raise SparkError("conflict", "What is loaded has changed. Look at the plan again.", plan=plan, changed=True)
         wanted = clean_returns(returns, self.clock()) if returns else None
         ids = plan["nodes"]
+        if "workshop" not in self.modes().values():         # a new workshop: what an older one unloaded is no business of this one
+            self.data.update(previous="", also=[], rest="")
 
         def work() -> None:
             self.data["demand"] = None                  # who asks from now on, also while it is being unloaded, is somebody left without it
@@ -611,7 +619,7 @@ class Workshop:
             for name in unloads:
                 self._step("unload", text(f"Descargando {deps[name]['title']}", f"Unloading {deps[name]['title']}"))
                 with self._lock:
-                    self.data["previous"] = name
+                    self._remember_loaded(name)
                     self._save()
                 started = self.clock()
                 self.recipes.stop(name, wait=True)
@@ -624,6 +632,7 @@ class Workshop:
                     self.cluster.probe(self.cluster.node(n))        # what was serving there is gone: the next load must not see it
                 self._step("unload", text("Descargado", "Unloaded"), done=True)
             if rest:
+                self.data["rest"] = rest
                 self._load(rest, "rest")
             self._check_cancel()
             self._prepare(ids)
@@ -641,6 +650,45 @@ class Workshop:
             self._tell("opened", {"nodes": ids, "names": [plan["names"][n] for n in ids], "unloaded": unloads})
 
         return self._begin("open", ids, plan["steps"], work, by=by, unloads=unloads, rest=rest)
+
+    def _remember_loaded(self, name: str) -> None:
+        """What a workshop unloads comes back with it: the model that takes more Sparks first, then those that fit beside it."""
+        if name == self.data["rest"]:
+            return
+
+        def size(recipe: str) -> int:
+            try:
+                return len(self.recipes.load(recipe)["nodes"])
+            except SparkError:
+                return 0
+
+        was = [r for r in dict.fromkeys([name, self.data["previous"], *self.data["also"]]) if r]
+        first = max(was, key=size)
+        self.data.update(previous=first, also=[r for r in was if r != first])
+
+    def _also(self, name: str) -> list[dict[str, Any]]:
+        """The other models this workshop unloaded that can be loaded beside ``name``."""
+        taken = set(self.recipes.load(name)["nodes"])
+        taken |= {n for n, h in self._holding(self.recipes.deployments(check=False)).items() if h["recipe"] not in (name, self.data["rest"])}
+        out = []
+        for other in [self.data["previous"], *self.data["also"]]:
+            try:
+                r = self.recipes.load(other) if other and other != name else None
+            except SparkError:
+                r = None
+            if r and not taken & set(r["nodes"]) and all(self.cluster.node(n).online for n in r["nodes"]):
+                taken |= set(r["nodes"])
+                out.append({"recipe": other, "title": r["title"], "nodes": list(r["nodes"])})
+        return out
+
+    def working(self, nodes: list[str]) -> dict[str, list[str]]:
+        """Of these Sparks, the ones that are a workshop with something under way, and what it is."""
+        modes, out = self.modes(), {}
+        for n in nodes:
+            busy = [d["name"] for d in self._doing(n) if d["kind"] in ("agent", "task") or (d.get("cpu") or 0) >= QUIET_CPU or (d.get("gpu_mb") or 0) > 0] if modes.get(n) == "workshop" else []
+            if busy:
+                out[n] = busy
+        return out
 
     def _prepare(self, ids: list[str]) -> None:
         """Run the provisioning script on every Spark at once, as jobs that survive this app; what is already there costs seconds."""
@@ -785,19 +833,25 @@ class Workshop:
     def _upload(self, node: Any, name: str, content: str) -> None:
         put(node, self._expand(node, self._remote(name)), content.replace("\r\n", "\n").encode("utf-8"))
 
-    def close(self, nodes: Optional[list[str]] = None, *, recipe: str = "", grace_s: Optional[float] = None, by: str = "", why: str = "person") -> dict[str, Any]:
-        """Back to the model: warn, wait, stop what is left, free the memory, load the recipe and make sure it answers."""
+    def close(self, nodes: Optional[list[str]] = None, *, recipe: str = "", grace_s: Optional[float] = None, by: str = "", why: str = "person", only: bool = False) -> dict[str, Any]:
+        """Back to the model: warn, wait, stop what is left, free the memory, load the recipe and make sure it answers. The other models that
+        were unloaded for the workshop come back after it, unless ``only`` that one is wanted."""
         self.look()
-        plan = self.plan("close", nodes, recipe=recipe, grace_s=grace_s)
+        plan = self.plan("close", nodes, recipe=recipe, grace_s=grace_s, only=only)
         if plan["blockers"]:
             raise SparkError("conflict", plan["blockers"][0]["en"], plan=plan)
         name, ids, grace = plan["recipe"], plan["nodes"], plan["grace_s"]
         holder = self._holding(self.deployments())
-        if all((holder.get(n) or {}).get("recipe") == name and holder[n]["state"] == "running" for n in ids):
-            r = self.recipes.load(name)
-            if r["kind"] != "chat" or self.ask(self.recipes.base_url(r) + r["api_path"], r["served_model_name"], QUESTION).get("ok"):
-                raise SparkError("invalid", f"{r['title']} is loaded and answering.", already=True)
-        other = sorted({h["recipe"] for n, h in holder.items() if n in ids and h["recipe"] != name})
+        r = self.recipes.load(name)
+        main, also, put = list(r["nodes"]), [] if only else plan["also"], [u["recipe"] for u in plan["unloads"]]
+        there = all((holder.get(n) or {}).get("recipe") == name and holder[n]["state"] == "running" for n in main) and (
+            r["kind"] != "chat" or bool(self.ask(self.recipes.base_url(r) + r["api_path"], r["served_model_name"], QUESTION).get("ok")))
+        if there and not also:
+            raise SparkError("invalid", f"{r['title']} is loaded and answering.", already=True)
+        if there:                                       # only the others are missing: nothing is touched where it answers
+            ids = [n for x in also for n in x["nodes"]]
+            plan["steps"] = [s for s in plan["steps"] if s["id"] not in ("free", "load", "answer")]
+        other = sorted({h["recipe"] for n, h in holder.items() if n in ids and h["recipe"] not in (name, *put)})
         if other:
             raise SparkError("conflict", f"{', '.join(other)} is loaded on those Sparks.", hint="Unload it first.", conflicts=other)
 
@@ -835,27 +889,46 @@ class Workshop:
             self._everywhere(ids, "notice")
             self._unprotect(ids)
             self._bell_off()
-            self._unload_leftovers(name, ids)
-            self._free(name, ids, plan["names"])
+            for extra in put:                           # the one that kept the other Sparks busy meanwhile
+                self._unload_leftovers(extra, self.recipes.load(extra)["nodes"])
+            if not there:
+                self._unload_leftovers(name, main)
+                self._free(name, main, plan["names"])
             self._check_cancel()
             with self._lock:
                 for n in ids:
                     self.data["nodes"].pop(n, None)
                 self._save()
-            self._load(name, "load")
-            self._answers(name)
-            self._settle(ids)
+            if not there:
+                self._load(name, "load")
+                self._answers(name)
+            for x in also:
+                self._load_beside(x, plan["names"])
+            self._settle(ids, [x["recipe"] for x in plan["also"]] if only else [])
             self._tell("model_ready", {"recipe": name, "nodes": ids, "seconds": round(self.clock() - self.operation["started"]), "answer": self.operation.get("answer")})
 
         return self._begin("close", ids, plan["steps"], work, by=by, why=why, recipe=name, title=plan["title"])
 
-    def _settle(self, ids: list[str]) -> None:
-        """The model is back on those Sparks: nothing of the workshop is left pending."""
+    def _load_beside(self, other: dict[str, Any], names: dict[str, str]) -> None:
+        """Another model that was loaded before the workshop. The main one already answers: if this one fails it is told, and nothing is undone."""
+        self._step("also", text(f"Cargando {other['title']}", f"Loading {other['title']}"))
+        try:
+            self._unload_leftovers(other["recipe"], other["nodes"])
+            self._free(other["recipe"], other["nodes"], names, step="also")
+            self._load(other["recipe"], "also")
+        except SparkError as exc:
+            self._step("also", text(f"{other['title']} no ha cargado: {exc.message}"[:200], f"{other['title']} did not load: {exc.message}"[:200]), done=True)
+            self._push(f"{other['title']} no ha vuelto", exc.message, priority="high", key=f"workshop:also:{other['recipe']}:{self.operation['id']}")
+
+    def _settle(self, ids: list[str], left: Optional[list[str]] = None) -> None:
+        """The model is back on those Sparks: nothing of the workshop is left pending there. ``left``: what still has to come back somewhere else."""
+        left = left or []
         with self._lock:
             for n in ids:
                 self.data["nodes"].pop(n, None)
             self.data["holds"] = {k: h for k, h in self.data["holds"].items() if h["node"] not in ids}
-            self.data.update(returns=None, demand=None, previous="")
+            back = self.data["returns"] if left else None
+            self.data.update(returns={**back, "recipe": ""} if back else None, demand=None, previous=left[0] if left else "", also=left[1:], rest="")
             self._save()
 
     def _unload_leftovers(self, name: str, ids: list[str]) -> None:
@@ -886,8 +959,8 @@ class Workshop:
             t.join(timeout=timeout + 10)
         return out
 
-    def _free(self, recipe: str, ids: list[str], names: dict[str, str]) -> None:
-        self._step("free")
+    def _free(self, recipe: str, ids: list[str], names: dict[str, str], step: str = "free") -> None:
+        self._step(step)
         need = float(self.recipes.load(recipe)["memory_gb"] or 0) * 1e9
         rows = self._everywhere(ids, "free", timeout=90)
         for n in ids:
@@ -897,7 +970,7 @@ class Workshop:
             who = "; ".join(f"{names[n]}: {r['available'] / 1e9:.0f} GB libres de {need / 1e9:.0f}, lo que más ocupa es "
                             + ", ".join(f"{t['command'][:40]} ({t['rss'] / 1e9:.0f} GB)" for t in (r.get("top") or [])[:2]) for n, r in short.items())
             raise SparkError("remote_failed", "There is not enough free memory for the model.", hint=who)
-        self._step("free", text("Memoria libre", "Memory free"), done=True)
+        self._step(step, text("Memoria libre", "Memory free"), done=step == "free")
 
     def _load(self, recipe: str, step: str) -> None:
         started = self.clock()

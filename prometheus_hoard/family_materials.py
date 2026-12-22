@@ -14,7 +14,7 @@ from .hoard_link import fam_materials as fm
 
 STATES = {"running": ("cargado", "loaded"), "starting": ("cargando", "loading"), "stopping": ("descargando", "unloading"), "failed": ("ha fallado", "failed"),
           "unknown": ("no contesta", "not answering")}
-KINDS = {"load": ("Cargar", "Load"), "unload": ("Descargar", "Unload")}
+KINDS = {"load": ("Cargar", "Load"), "unload": ("Descargar", "Unload"), "open": ("Taller en", "Workshop on")}
 
 
 def _mark(*parts: Any) -> str:

@@ -351,10 +351,15 @@ class Services:
             "thermal": self.thermal.status(),
             "plans": self.plans.list(),
             "workshop": shop,
+            "waits": self.house.waiting(),
             "jobs": self.jobs.list(state="active", limit=20),
             "events": self.recent_events(time.time() - 600)[-20:],
             "demo": self.world is not None,
         }
+
+    def workshop_status(self) -> dict[str, Any]:
+        """What each Spark is for, and the workshops that will open at a time."""
+        return {**self.workshop.status(), "scheduled": [p for p in self.plans.list() if p["kind"] == "open"]}
 
     def history(self, node_id: str, minutes: int = 10) -> dict[str, Any]:
         node = self.cluster.node(node_id)

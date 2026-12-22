@@ -1,4 +1,4 @@
-"""A model that loads or unloads at a time, also when this app restarts meanwhile.
+"""A model that loads or unloads at a time, or Sparks that turn into a workshop, also when this app restarts meanwhile.
 
 A plan is a saved record that ``tick`` moves forward every few seconds. A step that cannot be done yet (a Spark that is off, memory still taken) is
 tried again every minute for ``LATE_S``; after that the plan fails and the person is told. On Sparks that are a workshop the load goes through
@@ -16,10 +16,12 @@ from typing import Any, Callable, Optional
 from . import APP_ID
 from .errors import SparkError
 from .hoard_link.atomic import read_json, write_json_atomic
+from .workshop.core import clean_returns
 
 log = logging.getLogger("prometheus.plans")
 
-WORKING = ("unloading", "loading")
+WORKING = ("unloading", "loading", "opening")
+BEGIN = {"load": "loading", "unload": "unloading", "open": "opening"}
 OPEN = ("scheduled", *WORKING)
 RETRY_S = 60.0          # a step that cannot be done yet is tried again this often
 LATE_S = 45 * 60.0      # and given up when it is this late
@@ -88,13 +90,16 @@ class Plans:
 
     def _title(self, recipe: str) -> str:
         try:
-            return self.recipes.load(recipe)["title"]
+            return self.recipes.load(recipe)["title"] if recipe else ""
         except SparkError:
             return recipe
 
+    def _names(self, p: dict[str, Any]) -> list[str]:
+        return [self.cluster.nodes[n].conf["name"] if n in self.cluster.nodes else n for n in p["nodes"]]
+
     def view(self, p: dict[str, Any]) -> dict[str, Any]:
-        names = [self.cluster.nodes[n].conf["name"] if n in self.cluster.nodes else n for n in p["nodes"]]
-        return {**{k: v for k, v in p.items() if k != "begun"}, "title": self._title(p["recipe"]), "node_names": names, "uri": f"hoard://{APP_ID}/plan/{p['id']}"}
+        names = self._names(p)
+        return {**{k: v for k, v in p.items() if k not in ("begun", "op")}, "title": self._title(p["recipe"]) or ", ".join(names), "node_names": names, "uri": f"hoard://{APP_ID}/plan/{p['id']}"}
 
     def get(self, plan_id: str) -> dict[str, Any]:
         with self._lock:
@@ -112,20 +117,34 @@ class Plans:
 
     # ------------------------------------------------------------------ asking for something
     def add(self, recipe: str, action: str, at: Any, *, stop_conflicts: bool = False, reason: str = "", by: str = "") -> dict[str, Any]:
-        r = self.recipes.load(recipe)
+        return self._add(action, recipe, list(self.recipes.load(recipe)["nodes"]), at, stop_conflicts=bool(stop_conflicts), reason=reason.strip()[:200], by=by.strip()[:60])
+
+    def open_workshop(self, nodes: Optional[list[str]], at: Any, *, rest: str = "", returns: Optional[dict[str, Any]] = None, by: str = "") -> dict[str, Any]:
+        """Sparks that turn into a workshop at a time. An hour in ``returns`` is the first one after it opens."""
+        ids = self.workshop.plan("open", nodes, rest=rest)["nodes"]
+        kept = [self.cluster.node(n).conf["name"] for n in ids if self.workshop.reserved(self.cluster.node(n))]
+        if kept or not ids:
+            raise SparkError("conflict", f"{', '.join(kept) or 'No Spark'} cannot be a workshop.", hint="workshop_plan says why.")
+        if returns:
+            now = self.clock()
+            back = clean_returns(returns, max(now, parse_when(at, now)))
+            if back["at"] and back["at"] <= parse_when(at, now):
+                raise SparkError("invalid", "The model would come back before the workshop opens.")
+        return self._add("open", "", ids, at, rest=rest, returns=returns, by=by.strip()[:60], reason="")
+
+    def _add(self, kind: str, recipe: str, nodes: list[str], at: Any, **more: Any) -> dict[str, Any]:
         now = self.clock()
         when = max(now, parse_when(at, now))
         if when - now > MAX_AHEAD_S:
             raise SparkError("invalid", "That is more than a year away.")
         with self._lock:
-            twin = next((p for p in self.rows if p["state"] == "scheduled" and p["kind"] == action and p["recipe"] == recipe), None)
+            twin = next((p for p in self.rows if p["state"] == "scheduled" and p["kind"] == kind and p["recipe"] == recipe and (recipe or set(p["nodes"]) & set(nodes))), None)
             if twin is None:
-                p = {"id": uuid.uuid4().hex[:10], "state": "scheduled", "kind": action, "recipe": recipe, "nodes": list(r["nodes"]), "at": when, "created": now, "updated": now,
-                     "stop_conflicts": bool(stop_conflicts), "reason": reason.strip()[:200], "by": by.strip()[:60], "error": ""}
+                p = {"id": uuid.uuid4().hex[:10], "state": "scheduled", "kind": kind, "recipe": recipe, "nodes": nodes, "at": when, "created": now, "updated": now, "error": "", **more}
                 self.rows.append(p)
                 self._save()
-        if twin is not None:      # asking again moves the plan instead of loading the same model twice
-            return self.change(twin["id"], at=when, stop_conflicts=stop_conflicts)
+        if twin is not None:      # asking again changes the plan instead of doing the same twice
+            return self.view(self._change(twin["id"], at=when, nodes=nodes, **more))
         self._emit(p)
         self.kick()
         return self.view(p)
@@ -139,9 +158,12 @@ class Plans:
             changes: dict[str, Any] = {} if at in (None, "") else {"at": max(now, parse_when(at, now))}
             if stop_conflicts is not None:
                 changes["stop_conflicts"] = bool(stop_conflicts)
-            out = self._set(plan_id, **changes)
+            return self.view(self._change(plan_id, **changes))
+
+    def _change(self, plan_id: str, **changes: Any) -> dict[str, Any]:
+        out = self._set(plan_id, **changes)
         self.kick()
-        return self.view(out)
+        return out
 
     def cancel(self, plan_id: str) -> dict[str, Any]:
         """Forget a plan that has not begun, or clear one that failed."""
@@ -176,8 +198,8 @@ class Plans:
                     continue
                 try:
                     if p["state"] == "scheduled":
-                        p = self._set(p["id"], state="loading" if p["kind"] == "load" else "unloading", begun=0, retry_at=0, error="")
-                    (self._load if p["kind"] == "load" else self._unload)(p, now)
+                        p = self._set(p["id"], state=BEGIN[p["kind"]], begun=0, retry_at=0, error="")
+                    {"load": self._load, "unload": self._unload, "open": self._open}[p["kind"]](p, now)
                 except SparkError as exc:
                     self._not_yet(p["id"], exc.message, now)
                 except Exception as exc:  # noqa: BLE001 - one broken plan must not stop the others
@@ -185,6 +207,24 @@ class Plans:
                     self._not_yet(p["id"], str(exc) or type(exc).__name__, now)
         finally:
             self._ticking.release()
+
+    def _open(self, p: dict[str, Any], now: float) -> None:
+        op = self.workshop.operation or {}
+        if p.get("begun") and op.get("id") == p.get("op"):
+            if op["state"] == "running":
+                return
+            if op["state"] in ("done", "cancelled"):
+                self._set(p["id"], state=op["state"], ended=now, error="")
+                return
+            self._set(p["id"], begun=0)
+            raise SparkError("remote_failed", (op.get("error") or {}).get("es") or "The workshop could not be opened.")
+        if all(self.workshop.modes().get(n) == "workshop" for n in p["nodes"]):      # somebody opened it meanwhile
+            if p.get("returns"):
+                self.workshop.set_returns(p["returns"], p.get("by") or "")
+            self._set(p["id"], state="done", ended=now, error="")
+            return
+        begun = self.workshop.open(p["nodes"], rest=p.get("rest") or "", returns=p.get("returns"), by=p.get("by") or "prometheus")
+        self._set(p["id"], begun=now, op=begun.get("id"), error="", retry_at=0)
 
     def _unload(self, p: dict[str, Any], now: float) -> None:
         stored = self.recipes.state.get(p["recipe"]) or {}
@@ -232,7 +272,8 @@ class Plans:
         if now - p["at"] < LATE_S:
             return
         p = self._set(plan_id, state="failed", ended=now)
-        self._tell(p, f"No se ha podido {'cargar' if p['kind'] == 'load' else 'descargar'} {self._title(p['recipe'])}", p["error"], "high")
+        what = f"pasar {', '.join(self._names(p))} a taller" if p["kind"] == "open" else f"{'cargar' if p['kind'] == 'load' else 'descargar'} {self._title(p['recipe'])}"
+        self._tell(p, f"No se ha podido {what}", p["error"], "high")
 
     def _tell(self, p: dict[str, Any], title: str, body: str, priority: str) -> None:
         if not self.notifier:

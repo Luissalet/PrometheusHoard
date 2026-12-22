@@ -34,7 +34,7 @@ Es una app de la familia Hoard. Puedes abrirla por separado o desde el Hoard Hub
 - **Capacidad**: el contexto que acepta el servidor, el pool KV en tokens y lo que la receta registró como verificado.
 
 **Taller**
-- Una Spark sirve el modelo o es un **taller**: manos libres para agentes y trabajo pesado. Pasar a taller dice quién está usando el modelo, lo descarga y prepara la máquina; volver avisa, para lo que quede, libera la memoria, carga la misma receta y comprueba que contesta. Puede volver sola a una hora, al acabar el trabajo o en cuanto alguien pida el modelo, y también puede haber taller en unas y otro modelo en las demás.
+- Una Spark sirve el modelo o es un **taller**: manos libres para agentes y trabajo pesado. Pasar a taller dice quién está usando el modelo, lo descarga y prepara la máquina; volver avisa, para lo que quede, libera la memoria, carga la misma receta y comprueba que contesta; si había varios modelos, vuelven todos. Se puede dejar programado para una hora. Puede volver sola a una hora, al acabar el trabajo o en cuanto alguien pida el modelo, y también puede haber taller en unas y otro modelo en las demás.
 - **Trabajos pesados** en cola, sin agente: malla 3D desde una imagen, imágenes, transcripción, vídeo con el codificador de la GPU, render con Blender, laminado y guiones propios, con su avance, sus ficheros y cancelar. La primera vez se instalan solos. Véase [taller](docs/WORKSHOP.md).
 
 **A una hora**
@@ -42,7 +42,7 @@ Es una app de la familia Hoard. Puedes abrirla por separado o desde el Hoard Hub
 - Se guarda y sigue tras reiniciar la app. Lo que no se puede hacer todavía (una Spark apagada, memoria aún ocupada) se reintenta cada minuto durante 45 minutos; después se avisa y queda en la portada con Reintentar.
 
 **En el móvil**
-- Cuatro destinos abajo (Sparks, Taller, Modelos, Sirviendo) y el resto en el menú. Los diálogos salen desde abajo, al alcance del pulgar. Se instala desde el navegador y viaja comprimida.
+- Cuatro destinos abajo (Sparks, Taller, Modelos, Sirviendo) y el resto en el menú. Los diálogos salen desde abajo, al alcance del pulgar. Lo que la vigilancia no ha podido arreglar sale lo primero en la portada. Se instala desde el navegador y viaja comprimida.
 - Sin red se abre con la última lectura y dice de qué hora es. Las acciones sobre las Sparks quedan desactivadas hasta que vuelve: ninguna se guarda para después.
 
 **Archivos y modelos**

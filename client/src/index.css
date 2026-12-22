@@ -656,4 +656,8 @@ label.btn.is-disabled { opacity: 0.5; pointer-events: none; }
   .facts, .stats { grid-template-columns: 1fr 1fr; }
 }
 
-.taller .tl { max-width: none; padding: 0; }
+.servida.vg, .servida > .tl { max-width: none; padding: 0; }      /* the page around already gives the margins */
+@media (max-width: 760px) {
+  .servida .h-tabs { margin: 0 -12px; }
+  .servida .tl-toast, .servida .vg-toast { bottom: calc(76px + env(safe-area-inset-bottom)); }
+}

@@ -19,6 +19,7 @@ const Historial = lazy(() => import("./pages/Historial.jsx"));
 const Archivos = lazy(() => import("./pages/Archivos.jsx"));
 const Modelos = lazy(() => import("./pages/Modelos.jsx"));
 const Taller = lazy(() => import("./pages/Taller.jsx"));
+const Vigilancia = lazy(() => import("./pages/Vigilancia.jsx"));
 const Ajustes = lazy(() => import("./pages/Ajustes.jsx"));
 
 export { useApp } from "./context.js";
@@ -30,6 +31,7 @@ const PAGES = [
   { path: "taller", key: "nav_workshop", icon: ICONS.wrench, component: Taller, tab: true },
   { path: "modelos", key: "nav_models", icon: ICONS.models, component: Modelos, badge: "work", tab: true },
   { path: "sirviendo", key: "nav_serving", icon: ICONS.activity, component: Sirviendo, fast: true, tab: true },
+  { path: "vigilancia", key: "nav_watch", icon: ICONS.check, component: Vigilancia, badge: "waits" },
   { path: "historial", key: "nav_history", icon: ICONS.clock, component: Historial, badge: "alerts" },
   { path: "archivos", key: "nav_files", icon: ICONS.folder, component: Archivos },
   { path: "ajustes", key: "nav_settings", icon: ICONS.settings, component: Ajustes },
@@ -201,6 +203,7 @@ export default function App() {
   const badges = {
     work: (ov?.jobs || []).length + (ov?.deployments || []).filter((d) => d.state === "starting" || d.state === "stopping").length,
     alerts: alarms.length,
+    waits: (ov?.waits || []).length,
   };
   const demo = health?.demo || ov?.demo;
   const old = kept || (ovError && ov);

@@ -13,7 +13,7 @@ const written = new Map();
 self.addEventListener("install", (event) => {
   event.waitUntil((async () => {
     const cache = await caches.open(SHELL);
-    await Promise.allSettled([cache.add(new Request("/", { cache: "no-cache" })), ...ASSETS.map((path) => cache.add(path))]);
+    await Promise.allSettled([...["/", "/vigilancia"].map((path) => cache.add(new Request(path, { cache: "no-cache" }))), ...ASSETS.map((path) => cache.add(path))]);
     await self.skipWaiting();
   })());
 });
@@ -70,14 +70,14 @@ async function shell(request, key) {
   return response;
 }
 
-async function page(request) {
+async function page(request, key) {
   const cache = await caches.open(SHELL);
   const late = new Promise((resolve) => setTimeout(resolve, 2500, null));
   const asked = fetch(request).then((response) => {
-    if (response.ok && !response.redirected) cache.put("/", response.clone());
+    if (response.ok && !response.redirected) cache.put(key, response.clone());
     return response;
   });
-  const kept = await cache.match("/");
+  const kept = await cache.match(key);
   if (!kept) return asked;
   try { return (await Promise.race([asked, late])) || (asked.catch(() => {}), kept); } catch { return kept; }
 }
@@ -88,11 +88,11 @@ self.addEventListener("fetch", (event) => {
   if (url.origin !== self.location.origin) return;
   const path = url.pathname;
   if (request.mode === "navigate") {
-    if (request.method === "GET" && path === "/") event.respondWith(page(request));
+    if (request.method === "GET" && (path === "/" || path === "/vigilancia")) event.respondWith(page(request, path));
     return;
   }
   if (request.method === "GET") {
-    if (path.startsWith("/assets/") || /^\/workshop\/ui\.(js|css)$/.test(path) || /^\/[\w.-]+\.(png|ico)$/.test(path) || /^\/api\/(family\/(theme\.css|fonts\/|[\w-]+\.js$)|copilot\/launcher\.js$)/.test(path)) {
+    if (path.startsWith("/assets/") || /^\/(workshop|house)\/.+\.(js|css|woff2)$/.test(path) || /^\/[\w.-]+\.(png|ico)$/.test(path) || /^\/api\/(family\/(theme\.css|fonts\/|[\w-]+\.js$)|copilot\/launcher\.js$)/.test(path)) {
       event.respondWith(shell(request, path));
     } else if (/^\/api\/(overview|serving|alerts|history|thermal|endpoints|router|health|nodes\/[^/]+\/history)$/.test(path)) {
       event.respondWith(fresh(request, path + url.search));

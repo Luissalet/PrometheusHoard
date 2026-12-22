@@ -19,12 +19,12 @@ A Spark is for the language model or it is a workshop: free hands for agents tha
 ## Opening and closing
 
 1. `workshop_plan {action: "open"}` says what is unloaded, who used it in the last minutes, how many requests are running, which Sparks are left without a model and which recipes fit on the rest (`rest`).
-2. `workshop_open {nodes, rest, returns, expected}` unloads, runs `workshop/assets/provision.sh` on every Spark (idempotent, with a version; everything goes in `~/work/tools`, without root) and leaves a doorbell on the model's port: a small server that answers `503` with `Retry-After` and when the model comes back, and counts who asked. A Spark that is not prepared yet takes the tools from one that is.
-3. `workshop_close {recipe, grace_s}` writes the notice (`~/work/.aviso.json`), waits while something is working, stops what is left in the folder, gives the memory back, loads the recipe and asks it a question. It is `done` only after an answer. Files, copies and results stay on disk.
+2. `workshop_open {nodes, rest, returns, expected}` unloads, runs `workshop/assets/provision.sh` on every Spark (idempotent, with a version; everything goes in `~/work/tools`, without root) and leaves a doorbell on the model's port: a small server that answers `503` with `Retry-After` and when the model comes back, and counts who asked. A Spark that is not prepared yet takes the tools from one that is. With `at` (`23:00`, `+2h`) it is done then: a plan of kind `open`, also after a restart of the app.
+3. `workshop_close {recipe, grace_s}` writes the notice (`~/work/.aviso.json`), waits while something is working, stops what is left in the folder, gives the memory back, loads the recipe and asks it a question. It is `done` only after an answer. Files, copies and results stay on disk. A recipe that `rest` put on the other Sparks is unloaded when the model needs them. When several models were loaded, the one with more Sparks comes back first and the rest after it (`also` in the plan; `only` leaves them out); one that does not load is notified and does not undo the others.
 
 `returns` brings the model back by itself: `at` ("07:00"), `idle` with `idle_min`, or `demand` (as soon as a person needs it: `workshop_need_model`, or a request to the doorbell without `X-Hoard-Origin: background`). A return that fails is tried again three times, five minutes apart, and notified. A close cut by a restart of the app is taken up again.
 
-Loading a recipe from any other place works too: `Recipes.make_room` takes the doorbell off its port first.
+Loading a recipe from any other place works too: `Recipes.make_room` takes the doorbell off its port first. `deploy_start` answers `conflict` while something is working in the workshop of those Sparks, with what it is; `stop_conflicts` goes ahead.
 
 How long loading takes is learned from every load. Until there is one, `"load_s"` in `recipe.json` gives the first estimate.
 

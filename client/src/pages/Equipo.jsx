@@ -17,6 +17,7 @@ import Incidents, { incidentHref } from "../components/Incidents.jsx";
 
 const INK = "var(--hoard-tinta-2)";
 const SOFT = "var(--hoard-tinta-3)";
+const said = (text, lang) => (text && typeof text === "object" ? text[lang] || text.es || "" : text || "");
 const has = (v) => v !== null && v !== undefined;
 
 /** The first page: what needs a person, which model answers, what is scheduled, and each Spark in one line. */
@@ -110,7 +111,9 @@ function Loading() {
 /** What a person has to look at: outages, heat, GPU errors. Nothing at all when all is well. */
 function Attention({ ov }) {
   const { t, lang } = useApp();
-  const rows = (ov.alerts?.active || []).filter((a) => !a.expected).map((a) => ({ key: a.id, text: alertLine(a, t, lang), href: incidentHref(a.id), more: a.error }));
+  const waits = (ov.waits || []).map((w) => ({ key: w.id, text: said(w.title, lang), href: `#/vigilancia?aviso=${encodeURIComponent(w.id)}`, more: said(w.body, lang) }));      // what the watch could not mend
+  const rows = (ov.alerts?.active || []).filter((a) => !a.expected && !waits.some((w) => w.text.includes(a.name))).map((a) => ({ key: a.id, text: alertLine(a, t, lang), href: incidentHref(a.id), more: a.error }));
+  rows.unshift(...waits);
   const heat = ov.thermal;
   if (heat && ["slow", "pause"].includes(heat.advice) && !rows.some((r) => /°C/.test(r.text))) {
     const hot = (heat.sparks || []).filter((s) => ["slow", "pause"].includes(s.level));

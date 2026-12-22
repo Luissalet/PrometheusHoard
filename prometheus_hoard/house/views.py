@@ -88,6 +88,10 @@ class Views:
         return {"ok": ok}
 
     # ------------------------------------------------------------------ the page
+    def waiting(self) -> list[dict[str, Any]]:
+        """What could not be mended and waits for a person, in short."""
+        return [{k: n.get(k) for k in ("id", "kind", "title", "body")} for n in self.data["notices"] if not n.get("closed")]
+
     def note_view(self, n: dict[str, Any]) -> dict[str, Any]:
         return {k: n.get(k) for k in ("id", "key", "kind", "t", "title", "body", "told", "way", "closed", "doing")} | {"actions": [{k: a.get(k) for k in ("id", "label", "url", "ask") if a.get(k)} for a in n["actions"]]}
 

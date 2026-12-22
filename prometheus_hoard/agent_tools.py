@@ -249,6 +249,16 @@ class DeployOptionsArgs(BaseModel):
     available_only: bool = Field(False, description="Only running or ready recipes.")
 
 
+def deploy_start(s: Any, a: DeployStartArgs) -> Any:
+    """A Spark that is a workshop with work under way is not taken without saying it."""
+    busy = {} if a.stop_conflicts else s.workshop.working(s.recipes.load(a.recipe)["nodes"])
+    if busy:
+        said = "; ".join(f"{s.cluster.node(n).conf['name']}: {', '.join(names[:4])}" for n, names in busy.items())
+        raise SparkError("conflict", f"There is work under way in the workshop ({said}).", workshop=busy, conflicts=[],
+                         hint=f"workshop_close(recipe={a.recipe!r}) warns it, waits and loads the model. stop_conflicts=true loads it without waiting.")
+    return s.recipes.start(a.recipe, stop_conflicts=a.stop_conflicts, wait=a.wait, expected_conflicts=a.expected_conflicts)
+
+
 def deploy_options(s, args: DeployOptionsArgs) -> dict:
     result = s.recipes.previews(s.serving.activity)
     rows = [r for r in result["options"]
@@ -574,7 +584,7 @@ TOOLS: list[Tool] = [
          synonyms="comprobar receta, memoria libre, conflictos, impacto, simulación"), RecipeArg, R, lambda s, a: s.recipes.previews(s.serving.activity, a.recipe)["options"][0]),
     Tool("deploy_start", _d("Load a model: run a recipe on its Sparks and wait for the server. Cargar modelo.",
                             synonyms="arrancar, levantar servidor, desplegar"), DeployStartArgs, W,
-         lambda s, a: s.recipes.start(a.recipe, stop_conflicts=a.stop_conflicts, wait=a.wait, expected_conflicts=a.expected_conflicts), 3600.0),
+         deploy_start, 3600.0),
     Tool("deploy_stop", _d("Unload a model: stop the servers of a recipe. Descargar modelo de memoria.",
                            synonyms="parar, apagar servidor, liberar memoria"), RecipeArg, W, lambda s, a: s.recipes.stop(a.recipe, wait=True), 900.0),
     Tool("deploy_restart", _d("Reload the same model recipe after stopping all its nodes. Reiniciar modelo.",

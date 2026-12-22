@@ -6,10 +6,10 @@ import { onDialog, openDialog } from "./dialogs.js";
 import { useDeploy } from "./deploy.jsx";
 import { Busy, ErrorBox, Modal, Spinner, useBusy, useLoad } from "./ui.jsx";
 
-const WORKING = ["unloading", "loading"];
+const WORKING = ["unloading", "loading", "opening"];
 const list = (names, lang) => new Intl.ListFormat(lang === "en" ? "en-GB" : "es-ES", { type: "conjunction" }).format(names);
 
-const planTitle = (p, t) => t(p.kind === "load" ? "plan_load" : "plan_unload", { title: p.title });
+export const planTitle = (p, t, lang) => (p.kind === "open" ? t("plan_open", { title: list(p.node_names, lang) }) : t(p.kind === "load" ? "plan_load" : "plan_unload", { title: p.title }));
 
 export default function PlanList({ plans, shop }) {
   const { t, lang, ov } = useApp();
@@ -41,14 +41,14 @@ function PlanRow({ p }) {
   const act = (name, args, said) => run(name, async () => { await api.call(name, { plan: p.id, ...args }); if (said) notify(t(said)); changed(); });
   const why = [p.reason, p.by].filter(Boolean).join(", ");
   const say = {
-    scheduled: p.stop_conflicts ? t("plan_replaces") : "", unloading: t("plan_unloading"), loading: t("plan_loading"),
+    scheduled: p.stop_conflicts ? t("plan_replaces") : "", unloading: t("plan_unloading"), loading: t("plan_loading"), opening: t("plan_opening"),
   }[p.state] || "";
   const time = p.state === "scheduled" ? p.at : null;
   return (
     <li className="plan" data-hoard-thing={p.uri}>
       <time dateTime={time ? new Date(time * 1000).toISOString() : undefined}>{WORKING.includes(p.state) ? <Spinner /> : time ? when(time, lang) : ""}</time>
       <div className="plan-que">
-        <b>{planTitle(p, t)}</b>
+        <b>{planTitle(p, t, lang)}</b>
         {[why, say].filter(Boolean).length > 0 && <span>{[why, say].filter(Boolean).join(". ")}</span>}
         {p.error && <span className="mod-mal">{p.state === "failed" ? p.error : `${p.error} ${t("plan_again")}`}</span>}
       </div>
@@ -145,7 +145,7 @@ function ChangeDialog({ plan: p, onClose }) {
     onClose();
   });
   return (
-    <Modal title={planTitle(p, t)} onClose={onClose}
+    <Modal title={planTitle(p, t, lang)} onClose={onClose}
       footer={<><button type="button" className="btn" onClick={onClose}>{t("cancel")}</button><Busy className="btn btn-primary" busy={busy.go} disabled={!value} onClick={go}>{t("save")}</Busy></>}>
       <label className="block"><span className="label">{t("when")}</span><input type="datetime-local" className="field" value={value} onChange={(e) => setValue(e.target.value)} /></label>
     </Modal>

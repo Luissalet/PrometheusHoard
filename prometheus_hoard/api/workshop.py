@@ -26,7 +26,7 @@ def page_file(name: str):
 @router.get("/api/workshop")
 def status(request: Request):
     """What each Spark is for now, the change under way, when the model comes back and the heavy work: ``Workshop.status``."""
-    return services(request).workshop.status()
+    return services(request).workshop_status()
 
 
 @router.get("/api/workshop/kinds")

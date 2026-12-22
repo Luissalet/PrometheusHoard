@@ -95,6 +95,96 @@ def test_part_of_the_sparks_with_another_recipe_on_the_rest(loaded, call):
     assert modes(loaded) == {"spark1": "workshop", "spark2": "workshop", "spark3": "model"}
 
 
+def test_what_was_put_on_the_other_sparks_leaves_when_the_model_comes_back(loaded, call):
+    call("workshop_open", {"nodes": ["spark1", "spark2"], "rest": "qwen38-27b-1m"})
+    assert finish(loaded)["state"] == "done"
+    plan = call("workshop_plan", {"action": "close"})
+    assert plan["recipe"] == "glm53-tp3" and [u["recipe"] for u in plan["unloads"]] == ["qwen38-27b-1m"] and plan["also"] == []
+    call("workshop_close", {"grace_s": 0})
+    op = finish(loaded, 40)
+    assert op["state"] == "done", op
+    assert loaded.recipes.get("glm53-tp3")["state"] == "running" and loaded.recipes.get("qwen38-27b-1m")["state"] == "stopped"
+
+
+@pytest.fixture
+def two(services, world):
+    """Two models, each on its Spark, and one Spark free."""
+    world.job_s = 0.05
+    raw = {"title": "Pequeño", "nodes": ["spark1"], "port": 8002, "served_model_name": "peque", "model": "/models/peque", "ready_timeout_s": 60}
+    services.recipes.write_recipe("peque", raw, {"start.sh": "#!/bin/bash\necho start\n", "stop.sh": "#!/bin/bash\necho stop\n"})
+    for name in ("peque", "qwen38-27b-1m"):
+        services.recipes.start(name, wait=True)
+    services.cluster.probe_all()
+    assert modes(services) == {"spark1": "model", "spark2": "free", "spark3": "model"}
+    return services
+
+
+def test_every_model_that_was_loaded_comes_back(two, call):
+    call("workshop_open", {"nodes": ["spark1", "spark2", "spark3"], "returns": {"at": "07:00"}})
+    assert finish(two)["state"] == "done" and set(modes(two).values()) == {"workshop"}
+    plan = call("workshop_plan", {"action": "close"})
+    assert {plan["recipe"], *(x["recipe"] for x in plan["also"])} == {"peque", "qwen38-27b-1m"} and plan["steps"][-1]["id"] == "also"
+    two.workshop.bring_back()                          # as when its time comes
+    op = finish(two, 40)
+    assert op["state"] == "done", op
+    assert modes(two)["spark1"] == modes(two)["spark3"] == "model" and two.workshop.status()["returns"] is None
+
+
+def test_only_one_of_them_and_the_other_keeps_its_return(two, call):
+    call("workshop_open", {"nodes": ["spark1", "spark3"], "returns": {"at": "07:00"}})
+    finish(two)
+    call("workshop_close", {"recipe": "peque", "only": True, "grace_s": 0})
+    assert finish(two, 40)["state"] == "done"
+    assert modes(two)["spark1"] == "model" and modes(two)["spark3"] == "workshop"
+    st = two.workshop.status()
+    assert st["returns"]["at"] and st["model"]["recipe"] == "qwen38-27b-1m"
+    call("workshop_close", {"grace_s": 0})
+    assert finish(two, 40)["state"] == "done" and modes(two)["spark3"] == "model"
+
+
+def test_one_that_does_not_load_does_not_take_the_other_down(two, call, monkeypatch):
+    call("workshop_open", {"nodes": ["spark1", "spark3"]})
+    finish(two)
+    first = two.workshop.return_recipe()
+    told, load = [], two.workshop._load
+    monkeypatch.setattr(two.workshop, "_push", lambda title, body, **kw: told.append(title))
+
+    def fails(recipe, step):
+        if recipe != first:
+            raise SparkError("remote_failed", "No memory.")
+        load(recipe, step)
+
+    monkeypatch.setattr(two.workshop, "_load", fails)
+    call("workshop_close", {"grace_s": 0})
+    assert finish(two, 40)["state"] == "done" and two.recipes.get(first)["state"] == "running" and len(told) == 1
+
+
+def test_loading_a_model_over_work_asks_first(loaded, call, world):
+    call("workshop_open", {"nodes": ["spark3"]})
+    finish(loaded)
+    call("workshop_hold", {"key": "voz", "node": "spark3", "who": "Calíope", "what": "Entrena"})
+    r = call("deploy_start", {"recipe": "qwen38-27b-1m"}, status=409)
+    assert "Calíope" in r["error"] and r["workshop"]["spark3"] and "workshop_close" in r["hint"]
+    call("workshop_release", {"key": "voz"})
+    assert call("deploy_start", {"recipe": "qwen38-27b-1m", "wait": True})["state"] == "running"
+
+
+def test_a_workshop_opens_at_its_time(loaded, call):
+    p = call("workshop_open", {"nodes": ["spark1"], "at": "+2h", "returns": {"at": "07:00"}, "by": "test"})
+    assert p["kind"] == "open" and p["state"] == "scheduled" and p["node_names"] == ["Spark1"] and p["title"] == "Spark1"
+    assert call("workshop_status")["scheduled"][0]["id"] == p["id"] and modes(loaded)["spark1"] == "model"
+    again = call("workshop_open", {"nodes": ["spark1", "spark2"], "at": "+3h"})
+    assert again["id"] == p["id"] and again["nodes"] == ["spark1", "spark2"] and again["returns"] is None
+    call("workshop_open", {"nodes": ["spark1"], "at": "+3h", "returns": {"at": time.time() + 60}}, status=400)
+    call("plan_change", {"plan": p["id"], "at": "+0m"})
+    end = time.monotonic() + 20
+    while time.monotonic() < end and loaded.plans.get(p["id"])["state"] != "done":
+        loaded.plans.tick()
+        time.sleep(0.05)
+    assert loaded.plans.get(p["id"])["state"] == "done" and modes(loaded)["spark1"] == modes(loaded)["spark2"] == "workshop"
+    assert call("workshop_status")["scheduled"] == []
+
+
 def test_close_warns_stops_loads_and_asks(loaded, call, world):
     call("workshop_open")
     finish(loaded)

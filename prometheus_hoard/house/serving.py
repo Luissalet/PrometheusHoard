@@ -32,7 +32,8 @@ class Serving:
         if {"model", "load"} & self._busy.keys() or out["changing"]:
             return None, "busy"
         for name, st in list(state.items()):
-            if st.get("state") == "running" and (self.data["wanted"] or {}).get("recipe") != name:
+            kept = (self.data["wanted"] or {}).get("recipe")
+            if st.get("state") == "running" and kept != name and (state.get(kept) or {}).get("state") != "running":      # with two loaded, the first one stays the one watched
                 r = next((x for x in self.s.recipes.list() if x["name"] == name and "invalid" not in x), None)
                 if r and r["kind"] == "chat" and not r["coexist"]:
                     self.data["wanted"] = {"recipe": name, "since": self.clock()}

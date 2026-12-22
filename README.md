@@ -34,7 +34,7 @@ It is one app of the Hoard family. Run it on its own or from the Hoard Hub. It p
 - **Capacity**: the context the server accepts, the KV pool in tokens and what the recipe recorded as verified.
 
 **Workshop**
-- A Spark serves the model or it is a **workshop**: free hands for agents and heavy work. Turning into a workshop says who is using the model, unloads it and prepares the machine; going back warns, stops what is left, frees the memory, loads the same recipe and checks that it answers. It can come back by itself at a time, when the work is over or as soon as somebody asks for the model, and some Sparks can be a workshop while another model runs on the rest.
+- A Spark serves the model or it is a **workshop**: free hands for agents and heavy work. Turning into a workshop says who is using the model, unloads it and prepares the machine; going back warns, stops what is left, frees the memory, loads the same recipe and checks that it answers; if there were several models, they all come back. It can be scheduled for a time. It can come back by itself at a time, when the work is over or as soon as somebody asks for the model, and some Sparks can be a workshop while another model runs on the rest.
 - **Heavy jobs** in a queue, without an agent: 3D mesh from a picture, pictures, transcription, video with the GPU's encoder, Blender renders, slicing and your own scripts, with progress, files and cancel. Each kind installs itself the first time. See [workshop](docs/WORKSHOP.md).
 
 **At a time**
@@ -42,7 +42,7 @@ It is one app of the Hoard family. Run it on its own or from the Hoard Hub. It p
 - It is saved and goes on after the app restarts. What cannot be done yet (a Spark that is off, memory still in use) is tried again every minute for 45 minutes; then you are told and it stays on the first page with Retry.
 
 **On the phone**
-- Four destinations at the bottom (Sparks, Workshop, Models, Serving) and the rest in the menu. Dialogs come up from the bottom, within reach of the thumb. Install it from the browser; it travels compressed.
+- Four destinations at the bottom (Sparks, Workshop, Models, Serving) and the rest in the menu. Dialogs come up from the bottom, within reach of the thumb. What the watch could not mend is the first thing on the first page. Install it from the browser; it travels compressed.
 - With no network it opens with the last reading and says what time it is from. Actions on the Sparks are off until the network returns: none is kept for later.
 
 **Files and models**

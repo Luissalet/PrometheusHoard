@@ -32,6 +32,7 @@ class OpenArgs(BaseModel):
     nodes: Optional[list[str]] = NODES
     rest: str = Field("", max_length=64, description="Another recipe to load on the Sparks that stay out (plan.rest_choices lists what fits).")
     returns: Optional[dict[str, Any]] = Field(None, description=RETURNS)
+    at: str = Field("", max_length=40, description="Do it later: 23:00 (the next one), +2h or an ISO date. It becomes a plan (plans_list, plan_change, plan_cancel). Empty: now.")
     expected: Optional[list[str]] = Field(None, description="Recipes the person agreed to unload; if that has changed nothing is done.")
     by: str = Field("", max_length=80)
     wait: bool = Field(False, description="Answer when it is ready instead of at once.")
@@ -39,6 +40,7 @@ class OpenArgs(BaseModel):
 
 class CloseArgs(BaseModel):
     recipe: str = Field("", max_length=64, description="The recipe to load. Empty: the one there was, else the default chat recipe.")
+    only: bool = Field(False, description="Load just that one. Otherwise the other models that were unloaded for the workshop come back too (plan.also).")
     grace_s: Optional[float] = Field(None, ge=0, le=3600, description="Seconds of warning before stopping what is running. Empty: 120 if something is.")
     by: str = Field("", max_length=80)
     wait: bool = Field(False, description="Answer when the model answers (or fails) instead of at once.")
@@ -91,12 +93,14 @@ class TaskArgs(BaseModel):
 
 
 def _open(s: Any, a: OpenArgs) -> Any:
+    if a.at:
+        return s.plans.open_workshop(a.nodes, a.at, rest=a.rest, returns=a.returns, by=a.by)
     op = s.workshop.open(a.nodes, rest=a.rest, returns=a.returns, by=a.by, expected=a.expected)
     return s.workshop.wait() if a.wait else op
 
 
 def _close(s: Any, a: CloseArgs) -> Any:
-    op = s.workshop.close(recipe=a.recipe, grace_s=a.grace_s, by=a.by)
+    op = s.workshop.close(recipe=a.recipe, grace_s=a.grace_s, by=a.by, only=a.only)
     return s.workshop.wait() if a.wait else op
 
 
@@ -112,7 +116,7 @@ WORKSHOP_TOOLS: list[Tool] = [
     Tool("workshop_status", _d("What each Spark is for now: the model, or a workshop, and what runs on it. Modo taller: estado.",
                                "mode per Spark: model, loading, unloading, workshop, preparing, closing, free (no model and not opened) or offline, all measured. operation: the change "
                                "under way with its steps and left_s. returns: when the model comes back. demand: who asked for it meanwhile. tasks: the heavy work.", WORDS),
-         Empty, R, lambda s, a: s.workshop.status()),
+         Empty, R, lambda s, a: s.workshop_status()),
     Tool("workshop_plan", _d("What opening or closing the workshop would do, without doing it. Qué pasaría al abrir o cerrar el taller.",
                              "open: who is using the model right now, what is unloaded and which Sparks are left without it. close: what would be stopped, and how long until the model answers.", WORDS),
          PlanArgs, R, lambda s, a: s.workshop.plan(a.action, a.nodes, recipe=a.recipe, rest=a.rest, grace_s=a.grace_s)),
