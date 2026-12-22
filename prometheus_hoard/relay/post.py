@@ -39,13 +39,14 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import flow  # noqa: E402
 import trip  # noqa: E402
 from carry import Mover, roots_of  # noqa: E402
-from ground import HERE, Own, Units, ask, boot_id, clock, full, healthy, knock, load, ping, save, uptime, way_out  # noqa: E402
+from ground import HERE, Own, Units, ask, boot_id, clock, full, healthy, knock, load, ping, room, save, uptime, way_out  # noqa: E402
 
 CRON = "# prometheus-relay"
 LOOK_S = 5.0
 NOBODY = "-"                                     # the apps were taken out of here on purpose (to the PC): nobody goes on with an old copy
 REST_S = 900.0                                   # how long the one in charge waits, stopped, for home to finish bringing the work back
 HEALTH_S = 300.0
+TRIP_ROOM = 3 * 10**9                            # with less memory than this the Hub waits: Faustus and Hermes come first
 
 
 class Post:
@@ -71,7 +72,7 @@ class Post:
         self.flows: dict[str, dict] = {}
         self.told = load("told.json", {}) or {}
         self.doored, self.doorman = -1e9, None
-        self.wanted, self.wanted_at, self.trip_up, self.yielded = True, -1e9, False, -1e9
+        self.wanted, self.wanted_at, self.trip_up, self.yielded, self.trip_tried = True, -1e9, False, -1e9, mono()
         self.mover = mover or Mover(self)
         self.pool = ThreadPoolExecutor(16)
         self.stopping = threading.Event()
@@ -351,7 +352,8 @@ class Post:
 
     def start_trip(self, app):
         """After the others, and without them depending on it: what fails here is said, and tried again."""
-        self.phase, bad = "trip", self.hands.start(app)
+        self.phase, self.trip_tried = "trip", self.mono()
+        bad = f"only {room() / 1e9:.1f} GB of memory left" if self.role == "stand" and room() < TRIP_ROOM else self.hands.start(app)
         end = self.mono() + (self.conf.get("health_s") or HEALTH_S)
         while not bad and self.hands.wanted(app) and self.mono() < end and not healthy(app):
             time.sleep(1)
@@ -401,6 +403,8 @@ class Post:
                 return self.start_job(self.take_over)
             for a in self.apps:
                 self.hands.keep(a)
+                if a["id"] == trip.ID and self.hands.wanted(a) and self.mono() - self.trip_tried > self.off_s and not self.hands.running(a):
+                    return self.start_job(self.start_trip, a)
         if not self.told.get("ok") and t.get("ready"):
             self.tell_carrying(t.get("why") == "moved")
         return None

@@ -56,6 +56,15 @@ def uptime():
         return float(fh.read().split()[0])
 
 
+def room():
+    """Bytes of memory that can still be used."""
+    try:
+        with open("/proc/meminfo", encoding="ascii") as fh:
+            return next(int(ln.split()[1]) * 1024 for ln in fh if ln.startswith("MemAvailable"))
+    except (OSError, StopIteration, ValueError):
+        return 1 << 60
+
+
 # ============================================================================================ looking at the others
 def split(host, port):
     name, _, own = host.partition(":")
