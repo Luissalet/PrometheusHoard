@@ -188,7 +188,9 @@ def measure(url: str, direct: str, a: argparse.Namespace) -> int:
     for label, key, base, head, headp in (("con 6 de fondo, sin cola", "six_direct", direct, None, None), ("con 6 de fondo, con cola", "six_queue", url, background(), turn())):
         shots = fire(base, 6, kind=key, tokens=1200, out=2500, head=head)
         end = time.monotonic() + 60
-        while sum(1 for s in shots if s.first) < 6 and time.monotonic() < end:
+        # Somebody has just been there, so the queue lets in a handful and not the six.
+        inside = 6 if key == "six_direct" else min(6, int(state["limits"].get("beside") or 6))
+        while sum(1 for s in shots if s.first) < inside and time.monotonic() < end:
             time.sleep(0.1)
         show(label, key, person(base, headp, tries))
         if key == "six_queue":
