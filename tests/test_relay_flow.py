@@ -223,6 +223,30 @@ def test_a_complete_batch_is_finished_after_a_cut_while_it_was_being_put_in_plac
     assert [(tmp_path / "copy" / "live" / "app" / n).read_bytes() for n in "abc"] == [n.encode() * 150_000 for n in "ABC"]
 
 
+def test_a_folder_of_small_files_is_put_in_place_with_one_flush_and_a_change_of_date_writes_nothing(tmp_path, monkeypatch):
+    data = tmp_path / "data"
+    data.mkdir()
+    for n in range(300):
+        (data / f"{n}.txt").write_text(str(n))
+    flushed, whole = [], []
+    real, everything = os.fsync, os.sync
+    monkeypatch.setattr(flow.os, "fsync", lambda fd: flushed.append(fd) or real(fd))
+    monkeypatch.setattr(flow.os, "sync", lambda: whole.append(1) or everything())
+    p = Pipes({"app": {"path": str(data)}}, tmp_path / "copy")
+    p.sender.batch(whole=True)
+    live = tmp_path / "copy" / "live" / "app"
+    assert len(whole) == 1 and len(flushed) < 50 and sorted(int(f.read_text()) for f in live.iterdir()) == list(range(300))
+    written = {f.name: f.stat().st_ino for f in live.iterdir()}
+    for n in range(300):
+        os.utime(data / f"{n}.txt", ns=(10**18 + n, 10**18 + n))
+    (data / "7.txt").write_text("new")
+    os.chmod(data / "8.txt", 0o640)
+    p.sender.batch(whole=True)
+    p.close()
+    assert len(whole) == 1 and (live / "7.txt").read_text() == "new" and (live / "8.txt").stat().st_mode & 0o777 == 0o640
+    assert {f.name: f.stat().st_ino for f in live.iterdir()} == written and (live / "299.txt").stat().st_mtime_ns == 10**18 + 299
+
+
 def test_an_empty_folder_never_empties_the_copy_and_nothing_is_kept_when_another_is_in_charge(tmp_path):
     data = tmp_path / "data"
     data.mkdir()

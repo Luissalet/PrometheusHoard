@@ -489,6 +489,21 @@ class Keeper:
         self.apply(batch)
         return True
 
+    @staticmethod
+    def dress(full: str, row: dict) -> bool:
+        """A file whose bytes are already right: its mode and its date. False when there is no such file, or it has another size."""
+        try:
+            st = os.lstat(full)
+            if not stat.S_ISREG(st.st_mode) or st.st_size != row["size"]:
+                return False
+            if st.st_mode & 0o777 != row["mode"] | 0o600:
+                os.chmod(full, row["mode"] | 0o600)
+            if st.st_mtime_ns != row["mtime"]:
+                os.utime(full, ns=(row["mtime"], row["mtime"]))
+            return True
+        except FileNotFoundError:
+            return False
+
     def apply(self, batch: dict) -> None:
         spool = os.open(os.path.join(self.inbox, "spool"), os.O_RDONLY)
         try:
@@ -498,8 +513,11 @@ class Keeper:
             for p in batch["gone"]:
                 with contextlib.suppress(FileNotFoundError):
                     os.remove(self.path(p))
+            many = sum(p in by for p in batch["files"]) > 64     # one flush for all of them: file by file, a whole folder took minutes with the apps stopped
             for p, row in batch["files"].items():
                 full = self.path(p)
+                if p not in by and self.dress(full, row):         # the same bytes: only its date or its mode, if anything
+                    continue
                 os.makedirs(os.path.dirname(full), exist_ok=True)
                 if os.path.islink(full):
                     os.remove(full)
@@ -509,7 +527,8 @@ class Keeper:
                         os.pwrite(fd, os.pread(spool, n, at), i * CHUNK)
                     os.ftruncate(fd, row["size"])
                     os.fchmod(fd, row["mode"] | 0o600)
-                    os.fsync(fd)
+                    if not many:
+                        os.fsync(fd)
                 finally:
                     os.close(fd)
                 os.utime(full, ns=(row["mtime"], row["mtime"]))
@@ -520,6 +539,8 @@ class Keeper:
                         os.remove(full)
                     os.makedirs(os.path.dirname(full), exist_ok=True)
                     os.symlink(to, full)
+            if many:
+                os.sync()
         finally:
             os.close(spool)
         save(os.path.join(self.folder, "live.json"), {"from": batch.get("from"), "seq": batch["seq"], "at": batch["at"], "late": batch.get("late") or {}, "kept": self.clock()})

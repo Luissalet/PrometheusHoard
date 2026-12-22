@@ -479,6 +479,7 @@ class Mover:
         post, n = self.post, self.post.term["n"]
         post.phase = "move"
         post.log(f"moving to {name}")
+        self.hold(now=True)                                  # the house would take for a fall what is stopped here on purpose, and start it halfway
         left = [a["id"] for a in self.apps if not post.hands.stop(a)]
         asked = False
         try:
@@ -506,6 +507,8 @@ class Mover:
             raise RuntimeError(f"{name}: {said.get('error')}")
         except Exception:
             post.owe = True
+            if not asked:                                    # it all stays here: the house looks after it again
+                self.hold(0, now=True)
             if asked:
                 post.cleared, post.asking = False, post.mono()
                 with contextlib.suppress(OSError):
@@ -528,15 +531,15 @@ class Mover:
         if name:
             self.hold()
 
-    def hold(self):
-        """So nobody at home starts, in good faith, what has to stay stopped."""
+    def hold(self, minutes=30, now=False):
+        """So nobody at home starts, in good faith, what has to stay stopped. With 0 minutes, the house may look after it again."""
         port = self.conf.get("house_port")
-        if not port or time.monotonic() - self.held < 1200:
+        if not port or not now and time.monotonic() - self.held < 1200:
             return
-        self.held = time.monotonic()
+        self.held = time.monotonic() if minutes else float("-inf")
         with contextlib.suppress(OSError, http.client.HTTPException):
             c = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
-            c.request("POST", "/api/ui/call", json.dumps({"name": "house_hold", "arguments": {"minutes": 30, "why": "relay"}}), {"Content-Type": "application/json"})
+            c.request("POST", "/api/ui/call", json.dumps({"name": "house_hold", "arguments": {"minutes": minutes, "why": "relay"}}), {"Content-Type": "application/json"})
             c.getresponse().read()
 
     def page(self, why):
