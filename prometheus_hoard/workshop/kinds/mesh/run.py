@@ -88,6 +88,11 @@ result = json.loads((work / "artifacts.json").read_text(encoding="utf-8"))
 name = re.sub(r"[^\w-]+", "-", o.title or "malla").strip("-") or "malla"
 shutil.copy2(work / result["files"]["glb"], o.out / f"{name}.glb")
 shutil.copy2(work / result["files"]["stl"], o.out / f"{name}.stl")
+if o.params.get("everything"):                      # for the app that owns the engine: its folder as if it had worked there, to refine it later
+    (o.out / "engine").mkdir(exist_ok=True)
+    for item in work.iterdir():
+        if item.is_file() and item.name != "request.json":
+            shutil.copy2(item, o.out / "engine" / item.name)
 o.say(0.98, "Sacando una foto", "Taking a picture")
 picture(work / "model.ply", o.out / f"{name}.jpg")
 m = result["metrics"]

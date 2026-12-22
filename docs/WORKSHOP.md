@@ -20,7 +20,7 @@ A Spark is for the language model or it is a workshop: free hands for agents tha
 
 1. `workshop_plan {action: "open"}` says what is unloaded, who used it in the last minutes, how many requests are running, which Sparks are left without a model and which recipes fit on the rest (`rest`).
 2. `workshop_open {nodes, rest, returns, expected}` unloads, runs `workshop/assets/provision.sh` on every Spark (idempotent, with a version; everything goes in `~/work/tools`, without root) and leaves a doorbell on the model's port: a small server that answers `503` with `Retry-After` and when the model comes back, and counts who asked. A Spark that is not prepared yet takes the tools from one that is. With `at` (`23:00`, `+2h`) it is done then: a plan of kind `open`, also after a restart of the app.
-3. `workshop_close {recipe, grace_s}` writes the notice (`~/work/.aviso.json`), waits while something is working, stops what is left in the folder, gives the memory back, loads the recipe and asks it a question. It is `done` only after an answer. Files, copies and results stay on disk. A recipe that `rest` put on the other Sparks is unloaded when the model needs them. When several models were loaded, the one with more Sparks comes back first and the rest after it (`also` in the plan; `only` leaves them out); one that does not load is notified and does not undo the others.
+3. `workshop_close {recipe, grace_s}` writes the notice (`~/work/.aviso.json`), waits while something is working, stops what is left in the folder (never a service of the machine, whatever it runs with), gives the memory back, loads the recipe and asks it a question. It is `done` only after an answer. Files, copies and results stay on disk. A recipe that `rest` put on the other Sparks is unloaded when the model needs them. When several models were loaded, the one with more Sparks comes back first and the rest after it (`also` in the plan; `only` leaves them out); one that does not load is notified and does not undo the others.
 
 `returns` brings the model back by itself: `at` ("07:00"), `idle` with `idle_min`, or `demand` (as soon as a person needs it: `workshop_need_model`, or a request to the doorbell without `X-Hoard-Origin: background`). A return that fails is tried again three times, five minutes apart, and notified. A close cut by a restart of the app is taken up again.
 
@@ -58,6 +58,7 @@ Inputs: `{upload}` from `POST /api/workshop/files`, `"spark2:/path"`, a URL, or 
 | `video` | H.264, H.265 or AV1 with the GPU's encoder | encoder |
 | `render` | picture, turntable or animation with Blender 4.0 (Ubuntu's build has no GPU support on ARM64: it uses the 20 cores) | no |
 | `slice` | G-code, time and grams with OrcaSlicer and its profiles | no |
+| `train` | a LoRA for a language model from examples in JSONL, with Pygmalion's trainer; its base model stays in `models/train` | yes |
 | `script` | a bash script with `$IN` and `$OUT` | if it says so |
 | `app` | the worker of an app, sent with its code (below) | if it says so |
 
@@ -71,7 +72,7 @@ A folder in `workshop/kinds/<id>/`:
 
 ### Work of another app
 
-An app sends its own worker through `hoard_link/workshop.py`: the same program it runs on the PC's GPU, its code as a package, its files and its arguments; the output folder comes back. `{python}`, `{code}`, `{in}`, `{out}` and `{models}` are replaced on the Spark. A line `@@{"progress": 0.4, "es": "…", "en": "…"}` on its output is its progress.
+An app sends its own worker through `hoard_link/workshop.py`: the same program it runs on the PC's GPU, its code as a package, its files and its arguments; the output folder comes back. `{python}`, `{code}`, `{in}`, `{out}` and `{models}` are replaced on the Spark. To ask for one of the kinds above instead, `workshop.run_kind("mesh", [picture], {…}, out=folder)`: Vulcan's generation from a picture works so. A line `@@{"progress": 0.4, "es": "…", "en": "…"}` on its output is its progress.
 
 ## The page
 

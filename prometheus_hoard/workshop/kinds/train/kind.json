@@ -1,0 +1,18 @@
+{
+  "order": 45, "status": "ready",
+  "name": {"es": "Entrenar un adaptador", "en": "Train an adapter"},
+  "gives": {"es": "Un LoRA para un modelo de lenguaje, con su curva de pérdida", "en": "A LoRA for a language model, with its loss curve"},
+  "inputs": {"min": 1, "max": 20, "accept": [".jsonl"], "label": {"es": "Ejemplos en JSONL: conversaciones, pregunta y respuesta, o texto", "en": "Examples in JSONL: conversations, prompt and response, or text"}},
+  "params": [
+    {"id": "base", "name": {"es": "Modelo base", "en": "Base model"}, "type": "text", "default": "Qwen/Qwen3-1.7B", "hint": {"es": "Su nombre en Hugging Face, o una carpeta de la Spark", "en": "Its name in Hugging Face, or a folder of the Spark"}},
+    {"id": "epochs", "name": {"es": "Vueltas a los ejemplos", "en": "Passes over the examples"}, "type": "number", "min": 0.1, "max": 50, "default": 3},
+    {"id": "rank", "name": {"es": "Rango", "en": "Rank"}, "type": "int", "min": 1, "max": 256, "default": 16, "advanced": true},
+    {"id": "lr", "name": {"es": "Ritmo de aprendizaje", "en": "Learning rate"}, "type": "number", "min": 0.000001, "max": 0.01, "default": 0.0002, "advanced": true},
+    {"id": "seq_len", "name": {"es": "Longitud máxima de un ejemplo", "en": "Longest example"}, "type": "int", "min": 128, "max": 32768, "default": 2048, "advanced": true},
+    {"id": "batch", "name": {"es": "Ejemplos a la vez", "en": "Examples at once"}, "type": "int", "min": 1, "max": 64, "default": 4, "advanced": true},
+    {"id": "max_steps", "name": {"es": "Pasos como mucho (0, sin límite)", "en": "Steps at most (0, no limit)"}, "type": "int", "min": 0, "max": 1000000, "default": 0, "advanced": true},
+    {"id": "seed", "name": {"es": "Semilla", "en": "Seed"}, "type": "int", "min": 0, "max": 2147483647, "default": 42, "advanced": true}
+  ],
+  "needs": {"gpu": true, "memory_gb": 45, "cores": 4, "env": "gpu"},
+  "install": {"gb": 5.6, "what": {"es": "PyTorch y el entrenador de Pygmalion; el modelo base, la primera vez que se usa", "en": "PyTorch and Pygmalion's trainer; the base model, the first time it is used"}}
+}

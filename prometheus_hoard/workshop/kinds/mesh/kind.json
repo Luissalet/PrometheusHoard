@@ -7,7 +7,8 @@
     {"id": "resolution", "name": {"es": "Detalle", "en": "Detail"}, "type": "choice", "default": 1024, "choices": [
       {"value": 512, "es": "Normal", "en": "Normal"}, {"value": 1024, "es": "Alto", "en": "High"}]},
     {"id": "remove_background", "name": {"es": "Quitar un fondo liso", "en": "Remove a plain background"}, "type": "bool", "default": true},
-    {"id": "seed", "name": {"es": "Semilla", "en": "Seed"}, "type": "int", "min": 0, "max": 2147483647, "default": 42, "advanced": true}
+    {"id": "seed", "name": {"es": "Semilla", "en": "Seed"}, "type": "int", "min": 0, "max": 9007199254740991, "default": 42, "advanced": true},
+    {"id": "everything", "name": {"es": "Guardar también los ficheros de trabajo", "en": "Keep the working files too"}, "type": "bool", "default": false, "advanced": true}
   ],
   "needs": {"gpu": true, "memory_gb": 30, "cores": 6, "env": "gpu"},
   "shares": ["models/mesh"],
