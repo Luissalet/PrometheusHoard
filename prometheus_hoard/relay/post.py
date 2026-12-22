@@ -38,7 +38,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import flow  # noqa: E402
 import trip  # noqa: E402
-from carry import Mover, roots_of  # noqa: E402
+from carry import WAITING, Mover, roots_of  # noqa: E402
 from ground import HERE, Own, Units, ask, boot_id, clock, full, healthy, knock, load, ping, room, save, uptime, way_out  # noqa: E402
 
 CRON = "# prometheus-relay"
@@ -454,7 +454,7 @@ class Post:
                 if self.mono() - self.asking > self.off_s * 1.5:
                     self.mover.page("asking")
                     self.tell(f"asking-{self.term['n']}-{self.boot}", (f"La {self.me} ha vuelto y no sabe si otra siguió con tus datos", "Ninguna otra contesta. Faustus está parado hasta que contesten o lo digas tú en su página."),
-                              (f"{self.me} is back and cannot tell whether another Spark went on with your data", "No other one answers. Faustus waits until they do or you say so on its page."))
+                              (f"{self.me} is back and cannot tell whether another Spark went on with your data", "No other one answers. Faustus waits until they do or you say so on its page."), (self.conf.get("url") or "") + WAITING)
                 return None
             self.log(f"clear to start: {why}")
             self.mover.close_page()
@@ -492,7 +492,7 @@ class Post:
             self.mover.page("lost")
             if self.mono() - self.born > self.off_s * 1.5 and self.gone(h) > self.off_s * 1.5:
                 self.tell(f"lost-{t['n']}-{self.boot}", (f"La {self.me} ha vuelto, pero la {h} no contesta", f"La {h} tiene lo escrito desde las {clock(t['since'])}. Faustus espera a que vuelva, o sigue aquí sin eso si lo dices en su página."),
-                          (f"{self.me} is back, but {h} does not answer", f"{h} has what was written since {clock(t['since'])}. Faustus waits for it, or goes on here without that if you say so on its page."))
+                          (f"{self.me} is back, but {h} does not answer", f"{h} has what was written since {clock(t['since'])}. Faustus waits for it, or goes on here without that if you say so on its page."), (self.conf.get("url") or "") + WAITING)
             if self.order == "here":
                 self.order = ""
                 self.write({"n": t["n"] + 1, "holder": self.me, "since": self.wall(), "why": "said", "from": h, "served": True})

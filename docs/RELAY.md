@@ -24,7 +24,7 @@ A *term*: a number, a Spark and since when, in `term.json`. The highest number i
 | One Spark sees home and another does not | Nothing |
 | A Spark sees nobody and has no way out to the internet | Nothing: the one cut off is itself |
 | Home sees nobody and has no way out | It stops its apps after eight minutes, before anybody can go on, and starts them when somebody tells it that nobody did |
-| Home starts after being off | Its services ask (`ExecCondition`). Off for less than eight minutes, or another Spark says that nobody went on: they start. Another one is in charge: they stay stopped. Nobody answers: they wait, a notice says so and its page has the button |
+| Home starts after being off | Its services ask (`ExecCondition`). Off for less than eight minutes, or another Spark says that nobody went on: they start. Another one is in charge: they stay stopped. Nobody answers: they wait, a notice says so and opens a page with the button. Nothing else that arrives at that address counts as pressing it |
 | The Spark that went on goes off too | Nobody else goes on: the last word is on its disk |
 | Faustus is taken to the PC, or its services are disabled | The relay rests: nobody starts an old copy. It goes on by itself when they are back |
 | Two Sparks went off one after the other | The next in line, with its own copy |

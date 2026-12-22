@@ -8,6 +8,7 @@ import subprocess
 import sys
 import textwrap
 import time
+import urllib.error
 import urllib.request
 from pathlib import Path
 
@@ -187,6 +188,18 @@ def house(tmp_path):
         h.down(n)
 
 
+def door(h, method, path, **headers):
+    """What answers at home in the port of Faustus."""
+    r = urllib.request.Request(f"http://127.0.0.1:{PORT + 10}{path}", method=method, headers=headers, data=b"{}" if method != "GET" else None)
+    try:
+        with urllib.request.urlopen(r, timeout=5) as x:
+            return x.status, x.read()
+    except urllib.error.HTTPError as e:
+        return e.code, e.read()
+    except OSError:
+        return 0, b""
+
+
 def two(h):
     return len(h.writing()) > 1
 
@@ -252,9 +265,22 @@ def test_a_short_absence_moves_nothing_and_a_house_that_goes_dark_comes_back_as_
     h.up("A", "3")
     time.sleep(3)
     assert h.writing() == [] and h.view("A")["phase"] == "asking"      # it cannot know yet
+    h.until(lambda: b"Seguir en la A" in door(h, "GET", "/", Accept="text/html")[1])
+    for method, path in (("POST", "/api/session/1/message"), ("POST", "/"), ("GET", "/api/health"), ("PUT", "/api/x"), ("GET", "/static/app.js")):      # a phone that goes on with its own presses nothing
+        code, body = door(h, method, path)
+        assert code == 503 and b"Seguir" not in body
+    time.sleep(1.5)
+    assert h.writing() == [] and h.view("A")["phase"] == "asking" and "/static/relevo" in h.phone()[-1][1]["url"]
     h.up("D", "3")
     h.until(lambda: h.writing() == ["A"], 10)
     assert h.view("A")["term"]["n"] == 1
+    h.down("A")                                              # alone again, and this time the person says so
+    h.down("D")
+    time.sleep(OFF)
+    h.up("A", "4")
+    h.until(lambda: door(h, "GET", "/static/relevo", Accept="text/html")[0] == 503, 20)
+    assert door(h, "POST", "/static/relevo/aqui")[0] == 503
+    h.until(lambda: h.writing() == ["A"], 10)
 
 
 def test_in_doubt_nothing_moves(house):

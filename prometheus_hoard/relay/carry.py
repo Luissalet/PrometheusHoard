@@ -34,6 +34,7 @@ import trip  # noqa: E402
 from ground import HERE, clock, free, full, healthy, load, save, sound  # noqa: E402
 
 KIT_S = 6 * 3600.0
+WAITING = "/static/relevo"                       # where the page of ``page()`` is: a path the phone's copy of Faustus does not answer by itself
 PLACE = "~/.local/share/prometheus-house/relay"
 
 
@@ -550,7 +551,25 @@ class Mover:
             def log_message(self, *a):
                 pass
 
+            def answer(self, text, kind="text/html; charset=utf-8"):
+                self.send_response(503)            # never 200: the phone keeps what is right as if it were Faustus
+                self.send_header("Content-Type", kind)
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("Content-Length", str(len(text)))
+                self.end_headers()
+                self.wfile.write(text)
+
+            def refuse(self):
+                """An app or a phone that goes on with its own: nothing it sends here may count as somebody pressing the button."""
+                with contextlib.suppress(OSError, ValueError):
+                    self.rfile.read(min(int(self.headers.get("Content-Length") or 0), 1 << 24))
+                self.answer(json.dumps({"ok": False, "error": "waiting for another Spark to say who has the last word"}).encode(), "application/json")
+
+            do_PUT = do_PATCH = do_DELETE = refuse
+
             def do_GET(self):  # noqa: N802
+                if "text/html" not in (self.headers.get("Accept") or "") or self.path.startswith("/api/"):
+                    return self.refuse()
                 h, since = post.term["holder"], clock(post.term["since"])
                 if h == post.me:
                     lines = ["No sé si otra Spark siguió con tus datos mientras esta estaba apagada: ninguna contesta.", "Si contestan, sigo yo solo.", f"Seguir en la {post.me}"] if es else [
@@ -558,23 +577,19 @@ class Mover:
                 else:
                     lines = [f"La {h} tiene lo escrito desde las {since} y no contesta.", "Si vuelve, lo traigo yo solo. Si sigues aquí, eso se queda en ella y no se borra.", f"Seguir en la {post.me} sin eso"] if es else [
                         f"{h} has what was written since {since} and does not answer.", "If it comes back I bring it by myself. If you go on here, that stays there and is not deleted.", f"Go on in {post.me} without it"]
-                text = ("<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width'><meta http-equiv=refresh content=15><title>Faustus</title>"
+                self.answer(self.sheet(f"<p><b>{html.escape(lines[0])}</b><p>{html.escape(lines[1])}<form method=post action='{WAITING}/aqui'><button>{html.escape(lines[2])}</button></form>", 15))
+
+            def sheet(self, body, again, to=""):
+                return (f"<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width'><meta http-equiv=refresh content='{again}{to}'><title>Faustus</title>"
                         "<style>body{font:17px/1.5 system-ui;max-width:34rem;margin:18vh auto;padding:0 1.2rem;color:#222;background:#faf9f7}button{font:inherit;padding:.6rem 1rem;border:1px solid #888;border-radius:6px;"
                         "background:none;color:inherit}@media(prefers-color-scheme:dark){body{color:#ddd;background:#181716}}</style>"
-                        f"<p><b>{html.escape(lines[0])}</b><p>{html.escape(lines[1])}<form method=post><button>{html.escape(lines[2])}</button></form>").encode()
-                self.send_response(503 if self.path.startswith("/api/") else 200)
-                self.send_header("Content-Type", "text/html; charset=utf-8")
-                self.send_header("Cache-Control", "no-store")
-                self.send_header("Content-Length", str(len(text)))
-                self.end_headers()
-                self.wfile.write(text)
+                        + body).encode()
 
             def do_POST(self):  # noqa: N802
+                if self.path != WAITING + "/aqui":
+                    return self.refuse()
                 post.order = "here"
-                self.send_response(303)
-                self.send_header("Location", "/")
-                self.send_header("Content-Length", "0")
-                self.end_headers()
+                self.answer(self.sheet("<p><b>" + ("Arrancando" if es else "Starting") + "</b>", 30, "; url=/"))
         with contextlib.suppress(OSError):
             self.web = ThreadingHTTPServer(("127.0.0.1", self.apps[0]["port"]), Page)
             self.web.daemon_threads = True
