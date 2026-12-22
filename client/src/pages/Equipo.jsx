@@ -227,9 +227,9 @@ function SparkRow({ node: n, samples, narrow }) {
 
 export function eventText(e, t, ov) {
   const name = (ov?.nodes || []).find((n) => n.id === e.node)?.name || e.name || e.node || "";
-  const recipe = (ov?.deployments || []).find((d) => d.recipe === e.recipe)?.title || e.recipe || "";
+  const recipe = shortName((ov?.deployments || []).find((d) => d.recipe === e.recipe)?.title) || e.recipe || "";
   const key = e.type === "workshop.changed" ? "ev_workshop_failed" : `ev_${e.type.replace(/\./g, "_")}`;
   const sparks = (e.nodes || []).map((id) => (ov?.nodes || []).find((n) => n.id === id)?.name || id).join(", ");
-  const text = t(key, { name: name || sparks, title: e.title || "", recipe: recipe || sparks, target: e.name || e.target || "" });
+  const text = t(key, { name: name || sparks, title: e.recipe ? shortName(e.title) : e.title || "", recipe: recipe || sparks, target: e.name || e.target || "" });
   return text === key ? `${e.type} ${name || recipe || e.title || ""}` : text;
 }
