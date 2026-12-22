@@ -145,16 +145,18 @@ class Services:
                 cleanup.callback(close)
 
     # ------------------------------------------------------------------ events and secrets
-    def emit(self, kind: str, data: dict[str, Any]) -> None:
+    def emit(self, kind: str, data: dict[str, Any], *, wait: bool = False) -> bool:
+        """To the app's own feed and to the bus of the family. With ``wait``, whether the Hub took it."""
         item = {"t": time.time(), "type": kind, **data}
         with self._events_lock:
             self.events.append(item)
             del self.events[:-200]
         if self.world is None:
             try:
-                family.emit(f"prometheus.{kind}", data)
+                return family.emit(f"prometheus.{kind}", data, block=wait)
             except Exception:  # noqa: BLE001 - the hub may be closed
-                pass
+                return False
+        return True
 
     def recent_events(self, after: float = 0.0) -> list[dict[str, Any]]:
         with self._events_lock:

@@ -25,6 +25,8 @@ With the Hub of the PC around, notices go through it as always. Without it for t
 
 Away, one line a day: `Todo bien: el modelo contesta en 0,4 s y la copia de esta noche se puede restaurar.` or what happened and was put right.
 
+When the Hub is back, it hears on the bus what happened meanwhile (`prometheus.house.happened`, with one `id` for each thing: once when it needs a person, once when it is over), so the monitor of the family keeps the incidents of the days without the PC.
+
 ## The copy
 
 Every night the data of each app goes to another Spark, in pieces named by their SHA-256: only what changed travels. Databases are copied with SQLite's online copy, so the app keeps working. A copy counts after its proof: every database is rebuilt on the other Spark, opened, checked and counted against the original, and every new piece is read back. Seven nights are kept, and besides them the last one with nothing damaged.

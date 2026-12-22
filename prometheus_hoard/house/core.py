@@ -114,7 +114,7 @@ class House(Checks, Serving, Night, Views):
         if not self.opt("watch"):
             return
         now = self.clock()
-        for step in (self._presence, self._look, self._sparks, self._judge, self._heat, self._model, self._nightly, self._report, self._pulse, self._deliver):
+        for step in (self._presence, self._look, self._sparks, self._judge, self._heat, self._model, self._nightly, self._report, self._pulse, self._deliver, self._diary):
             try:
                 step(now)
             except Exception:  # noqa: BLE001 - one part that breaks must not stop the others
@@ -170,8 +170,26 @@ class House(Checks, Serving, Night, Views):
         with self._lock:
             self.data["log"].insert(0, row)
             del self.data["log"][KEEP_LOG:]
-        self.s.emit("house.happened", {"kind": kind, "key": key, "name": name, "t": at, "ended": row["ended"]})
         return row
+
+    def _diary(self, now: float) -> None:
+        """What happened goes to the Hub when there is one, also what happened while it was off: whoever keeps the incidents of the family reads it from there. Once when a
+        person is needed and once when it is over."""
+        if self.hub is None or not self.hub.hub_available():
+            return
+        place = "node" if self.on_trip() else "pc"               # two Hubs, two buses: each hears all of it
+        for row in reversed(list(self.data["log"])):
+            trouble = next((x for x in self.data["troubles"].values() if x.get("row") == row["id"]), {})
+            note = next((n for n in self.data["notices"] if n["id"] == trouble.get("notice") and not n.get("closed")), None)
+            stage = "ended" if row.get("ended") else "needs" if note else ""
+            if row.get("quiet") or row.get("minor") or not stage or (row.get("heard") or {}).get(place) == stage:
+                continue
+            words = happened(row, row["t"]) if stage == "ended" else note["title"]
+            where, _, thing = row["key"].partition(":")                # app:<spark>/<app>
+            if not self.s.emit("house.happened", {"id": row["id"], "kind": row["kind"], "app": thing.partition("/")[2] if where == "app" else "", "name": row["name"], "t": row["t"], "ended": row["ended"], "tries": row.get("tries", trouble.get("tries", 0)),
+                                                  "es": words["es"], "en": words["en"], "detail": row.get("detail") or "", "url": self.url(note)}, wait=True):
+                return
+            row["heard"] = {**(row.get("heard") or {}), place: stage}
 
     # ------------------------------------------------------------------ one trouble, from the first sign to the last
     def observe(self, key: str, bad: Optional[bool], now: float, *, kind: str, name: str = "", detail: str = "", confirm: int = 2, after_s: float = 0.0, repair: Optional[Callable[[], Any]] = None,

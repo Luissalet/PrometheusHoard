@@ -115,6 +115,27 @@ def test_when_it_gets_well_by_itself_the_notice_on_the_phone_changes(house, step
     assert world.pushes[0]["id"] == world.pushes[1]["id"] and world.pushes[1]["urgency"] == "normal"
 
 
+def test_the_hub_hears_what_happened_while_it_was_off(house, step, world, services, monkeypatch):
+    """Each thing once when it needs a person and once when it is over, also after hours with the PC off."""
+    from types import SimpleNamespace
+    around, heard = [False], []
+    house.hub = SimpleNamespace(hub_available=lambda: around[0], notify=lambda *a, **k: {"ok": True})
+    emit = services.emit
+    monkeypatch.setattr(services, "emit", lambda kind, data, wait=False: heard.append(data) or around[0] if kind == "house.happened" else emit(kind, data, wait=wait))
+    step(2)
+    world.home["units"] = {"hermes": {"health": {"code": 0, "error": "timed out", "ms": 10000}}}
+    step(8)
+    assert kinds(house) == [("app", True)] and heard == []
+    world.home.update(units={"faustus": {"health": {"code": 503, "ms": 5}}}, stubborn=True)
+    step(40)
+    around[0] = True
+    step(3)
+    assert [(x["app"], bool(x["ended"])) for x in heard] == [("hermes", True), ("faustus", False)] and "se colgó" in heard[0]["es"] and "Faustus" in heard[1]["en"]
+    world.home.update(units={}, stubborn=False)
+    step(4)
+    assert [(x["app"], bool(x["ended"])) for x in heard[2:]] == [("faustus", True)] and heard[2]["id"] == heard[1]["id"]
+
+
 def test_what_systemd_or_a_person_is_doing_is_left_alone(house, step, world):
     step(2)
     world.home["units"] = {"hermes": {"state": "activating", "sub": "auto-restart", "health": None, "result": "exit-code"}}
