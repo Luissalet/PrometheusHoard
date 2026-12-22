@@ -213,6 +213,8 @@ class Relay:
             es = f"{who['es']} están en la {t['holder']} desde las {when}."
             en = f"{who['en']} are on {t['holder']} since {when}."
             back = next((r for r in s["sparks"] if r["id"] == s["home"] and r["on"]), None)
+            if back and t.get("why") == "moved":
+                return {"es": es + " Vuelven cuando lo digas.", "en": en + " They come back when you say so."}
             return {"es": es + (f" La {home} ya contesta y los traerá cuando no los uses." if back else f" La {home} no contesta."), "en": en + (f" {home} answers and will bring them back when they are quiet." if back else f" {home} does not answer.")}
         ready = sorted((r for r in s["sparks"] if r["role"] == "stand" and "behind_s" in r), key=lambda r: r["behind_s"])
         if not ready:
