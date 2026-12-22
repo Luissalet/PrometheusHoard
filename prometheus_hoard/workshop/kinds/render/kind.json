@@ -1,0 +1,19 @@
+{
+  "order": 40, "status": "ready",
+  "name": {"es": "Render con Blender", "en": "Blender render"},
+  "gives": {"es": "Una imagen, una vuelta en vídeo o la animación", "en": "A picture, a turntable video or the animation"},
+  "inputs": {"min": 1, "max": 20, "accept": [".blend", ".glb", ".gltf", ".obj", ".fbx", ".stl", ".ply", ".png", ".jpg", ".jpeg", ".hdr", ".exr", ".mtl", ".bin"], "label": {"es": "Escena o modelo, y sus texturas", "en": "Scene or model, and its textures"}},
+  "params": [
+    {"id": "what", "name": {"es": "Qué", "en": "What"}, "type": "choice", "default": "still", "choices": [
+      {"value": "still", "es": "Una imagen", "en": "One picture"}, {"value": "turntable", "es": "Una vuelta entera", "en": "A full turn"}, {"value": "animation", "es": "La animación del fichero", "en": "The file's animation"}]},
+    {"id": "size", "name": {"es": "Tamaño", "en": "Size"}, "type": "choice", "default": "1920x1080", "choices": [
+      {"value": "1920x1080", "es": "1920×1080", "en": "1920×1080"}, {"value": "1080x1080", "es": "1080×1080", "en": "1080×1080"}, {"value": "1080x1920", "es": "1080×1920", "en": "1080×1920"}, {"value": "3840x2160", "es": "3840×2160", "en": "3840×2160"}]},
+    {"id": "samples", "name": {"es": "Muestras de luz", "en": "Light samples"}, "type": "int", "min": 8, "max": 4096, "default": 192},
+    {"id": "seconds", "name": {"es": "Segundos de la vuelta", "en": "Seconds of the turn"}, "type": "number", "min": 1, "max": 60, "default": 6, "advanced": true},
+    {"id": "clay", "name": {"es": "En arcilla, sin colores", "en": "In clay, without colours"}, "type": "bool", "default": false, "advanced": true},
+    {"id": "transparent", "name": {"es": "Fondo transparente", "en": "Transparent background"}, "type": "bool", "default": false, "advanced": true}
+  ],
+  "needs": {"gpu": false, "memory_gb": 12, "cores": 14},
+  "install": {"gb": 0.5, "what": {"es": "Blender 4.0 de Ubuntu, sin instalarlo en el sistema", "en": "Ubuntu's Blender 4.0, not installed on the system"}},
+  "note": {"es": "Usa los 20 núcleos: Blender no publica una versión para estas máquinas que use su GPU.", "en": "It uses the 20 cores: Blender does not publish a build for these machines that uses their GPU."}
+}

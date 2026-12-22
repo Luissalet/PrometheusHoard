@@ -30,6 +30,7 @@ from .serving import Serving
 from .speedcard import SpeedCards
 from .transport import run_script
 from . import APP_ID
+from .workshop import Tasks, Workshop
 from .xidwatch import XidWatch
 
 log = logging.getLogger("prometheus")
@@ -59,7 +60,7 @@ class Services:
         self._events_lock = threading.Lock()
         self.metrics = MetricsStore(config.history_path, days=lambda: self.settings["history_days"])
         self.cluster = Cluster(self.settings, factory, on_change=lambda kind, data: self.emit(f"node.{kind}", data), on_sample=self.metrics.add)
-        self.jobs = Jobs(self.cluster, config.data_dir / "jobs.json", on_event=self.emit)
+        self.jobs = Jobs(self.cluster, config.data_dir / "jobs.json", on_event=self._job_event)
         self.files = Files(self.cluster)
         self.models = Models(self.cluster, self.jobs, hf_size=hf_size, secrets=self.secrets)
         kwargs = {"http": http} if http else {}
@@ -91,10 +92,18 @@ class Services:
         self.alerts = Alerts(self.cluster, self.recipes, config.alerts_path, self._alert_options, emit=self.emit,
                              notifier=None if self.world is not None else self._notify)
         self.thermal = Thermal(self.cluster, self._thermal_rule, alerts=self.alerts)
+        self.workshop = Workshop(self.cluster, self.recipes, self.jobs, self.serving, self.clients, config.workshop_path, emit=self.emit,
+                                 notify=None if self.world is not None else self._notify,
+                                 **({"ask": self.world.ask, "sleep": self.recipes.sleep} if self.world is not None else {}))
+        self.tasks = Tasks(self.workshop, self.jobs, self.files, config.tasks_path, config.data_dir / "workshop" / "in")
         self._bg: Optional[threading.Thread] = None
         self._stop = threading.Event()
 
     # ------------------------------------------------------------------ lifecycle
+    def _job_event(self, kind: str, data: dict[str, Any]) -> None:
+        if data.get("kind") != "workshop_task":         # the workshop tells its own tasks, with their progress
+            self.emit(kind, data)
+
     def start(self) -> None:
         if not self.config.background:
             return
@@ -102,6 +111,7 @@ class Services:
         self.serving.start()
         self.clients.start()
         self.xid.start()
+        self.workshop.start()
         self._stop.clear()
         self._bg = threading.Thread(target=self._housekeeping, name="prometheus-housekeeping", daemon=True)
         self._bg.start()
@@ -125,7 +135,7 @@ class Services:
 
     def stop(self) -> None:
         self._stop.set()
-        steps = (self.recovery.close, self.xid.stop, self.clients.stop, self.serving.stop,
+        steps = (self.workshop.close_app, self.recovery.close, self.xid.stop, self.clients.stop, self.serving.stop,
                  self.cluster.stop, self.recipes.close, self.metrics.close)
         with ExitStack() as cleanup:
             for close in reversed(steps):

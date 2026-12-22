@@ -1,0 +1,13 @@
+{
+  "order": 80, "status": "ready",
+  "name": {"es": "Un guion propio", "en": "Your own script"},
+  "gives": {"es": "Lo que el guion deje en su carpeta de salida", "en": "Whatever the script leaves in its output folder"},
+  "inputs": {"min": 0, "max": 60, "label": {"es": "Ficheros", "en": "Files"}},
+  "params": [
+    {"id": "script", "name": {"es": "Guion bash", "en": "Bash script"}, "type": "text", "required": true, "lines": 8, "max_length": 60000, "mono": true,
+     "hint": {"es": "Los ficheros están en $IN; deja el resultado en $OUT", "en": "The files are in $IN; leave the result in $OUT"}},
+    {"id": "hours", "name": {"es": "Horas como mucho", "en": "Hours at most"}, "type": "number", "min": 0.05, "max": 72, "default": 6},
+    {"id": "needs", "name": {"es": "Lo que ocupa", "en": "What it takes"}, "type": "json", "default": null, "advanced": true}
+  ],
+  "needs": {"gpu": false, "memory_gb": 4, "cores": 4}
+}

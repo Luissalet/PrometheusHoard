@@ -1,0 +1,441 @@
+"""The workshop: opening and closing against the invented cluster, coming back by itself, and the heavy work queue."""
+
+import io
+import time
+
+import pytest
+
+from prometheus_hoard.errors import SparkError
+from prometheus_hoard.workshop.core import clean_returns, progress_of
+from prometheus_hoard.workshop.kinds import Kinds
+
+
+@pytest.fixture
+def loaded(services, world):
+    """The three invented Sparks serving the big model."""
+    world.job_s = 0.05
+    services.recipes.start("glm53-tp3", wait=True)
+    services.cluster.probe_all()
+    assert services.recipes.get("glm53-tp3")["state"] == "running"
+    return services
+
+
+def modes(s):
+    return {x["id"]: x["mode"] for x in s.workshop.status()["sparks"]}
+
+
+def finish(s, timeout=20):
+    op = s.workshop.wait(timeout)
+    assert op["state"] != "running", op
+    s.cluster.probe_all()
+    return op
+
+
+def kind(tmp_path, **needs):
+    """A kind of work of its own, as a new folder would add it."""
+    folder = tmp_path / "kinds" / "eco"
+    folder.mkdir(parents=True)
+    (folder / "kind.json").write_text('{"name": {"es": "Eco", "en": "Echo"}, "inputs": {"min": 0, "max": 2, "accept": [".txt"]}, "needs": %s, '
+                                      '"params": [{"id": "words", "name": {"es": "Palabras", "en": "Words"}, "type": "int", "min": 1, "max": 9, "default": 3},'
+                                      ' {"id": "tone", "name": {"es": "Tono", "en": "Tone"}, "type": "choice", "choices": [{"value": "a"}, {"value": "b"}], "default": "a"}]}'
+                                      % __import__("json").dumps({"memory_gb": 1, **needs}), encoding="utf-8")
+    (folder / "run.py").write_text("print('eco')\n", encoding="utf-8")
+    return Kinds(tmp_path / "kinds")
+
+
+def test_status_says_what_is_measured(loaded, call):
+    st = call("workshop_status")
+    assert st["mode"] == "model" and {x["mode"] for x in st["sparks"]} == {"model"}
+    assert st["model"]["recipe"] == "glm53-tp3" and st["model"]["uses"]["running"] is not None
+    assert all(x["model"]["recipe"] == "glm53-tp3" for x in st["sparks"])
+    loaded.recipes.stop("glm53-tp3")
+    loaded.cluster.probe_all()
+    assert set(modes(loaded).values()) == {"free"}            # no model and nobody opened a workshop: it does not claim one
+
+
+def test_plan_tells_who_uses_the_model_and_changes_nothing(loaded, call, world):
+    before = len(world.jobs)
+    plan = call("workshop_plan", {"action": "open", "nodes": ["spark1"]})
+    unload = plan["unloads"][0]
+    assert unload["recipe"] == "glm53-tp3" and unload["also"] == ["spark2", "spark3"]
+    assert any("Spark2, Spark3" in w["es"] for w in plan["warnings"])
+    assert unload["uses"]["who"] and unload["uses"]["who"][0]["name"]
+    assert [s["id"] for s in plan["steps"]] == ["unload", "prepare", "bell"] and plan["seconds"] > 0
+    assert plan["rest_choices"] == [] or all("spark1" not in r["nodes"] for r in plan["rest_choices"])
+    assert len(world.jobs) == before and modes(loaded)["spark1"] == "model"
+
+
+def test_open_unloads_prepares_and_leaves_the_doorbell(loaded, call, world):
+    call("workshop_open", {"expected": ["glm53-tp3"], "by": "test"})
+    op = finish(loaded)
+    assert op["state"] == "done", op
+    assert [s["state"] for s in op["steps"]] == ["done", "done", "done"]
+    st = loaded.workshop.status()
+    assert {x["mode"] for x in st["sparks"]} == {"workshop"} and st["mode"] == "workshop"
+    assert all(x["ready"]["current"] for x in st["sparks"])
+    bell = world.workshop["spark1"]["bell"]
+    assert bell["up"] and bell["port"] == 8000 and "taller" in bell["message"]["text"]
+    assert st["model"]["recipe"] == "glm53-tp3" and st["model"]["load_s"] is None       # nobody has measured it nor written it: it is not invented
+
+
+def test_open_stops_when_what_is_loaded_changed(loaded, call):
+    r = call("workshop_open", {"expected": ["qwen38-27b-1m"]}, status=409)
+    assert r["changed"] and modes(loaded)["spark1"] == "model"
+
+
+def test_part_of_the_sparks_with_another_recipe_on_the_rest(loaded, call):
+    r = call("workshop_open", {"nodes": ["spark1", "spark3"], "rest": "qwen38-27b-1m"}, status=409)
+    assert "spark3" in r["error"]
+    call("workshop_open", {"nodes": ["spark1", "spark2"], "rest": "qwen38-27b-1m"})
+    assert finish(loaded)["state"] == "done"
+    assert modes(loaded) == {"spark1": "workshop", "spark2": "workshop", "spark3": "model"}
+
+
+def test_close_warns_stops_loads_and_asks(loaded, call, world):
+    call("workshop_open")
+    finish(loaded)
+    world.workshop["spark2"]["uses"] = [{"kind": "copy", "name": "hub-ana", "processes": 3, "cpu": 180.0, "rss": 10**9, "gpu_mb": 0, "ports": [23001], "started": time.time(), "commands": ["pytest"]}]
+    loaded.workshop.look()
+    plan = call("workshop_plan", {"action": "close"})
+    assert plan["recipe"] == "glm53-tp3" and plan["grace_s"] == 120 and plan["stops"][0]["working"][0]["name"] == "hub-ana"
+    call("workshop_close", {"grace_s": 0.3})
+    op = finish(loaded, 40)
+    assert op["state"] == "done", op
+    assert op["answer"]["text"] == "listo"
+    assert world.workshop["spark2"]["uses"] == [] and world.workshop["spark2"]["notice"] is None
+    assert not world.workshop["spark1"]["bell"]["up"]
+    assert set(modes(loaded).values()) == {"model"}
+    st = loaded.workshop.status()
+    assert st["history"][0]["state"] == "done" and st["model"]["load_from"] == "measured"
+
+
+def test_close_fails_out_loud_when_the_model_does_not_answer(loaded, world):
+    loaded.workshop.open()
+    finish(loaded)
+    world.mute = True
+    loaded.workshop.close(grace_s=0)
+    op = finish(loaded, 60)
+    assert op["state"] == "failed" and "does not answer" in op["error"]["en"]
+    assert op["steps"][-1]["state"] == "failed"
+
+
+def test_close_can_be_cancelled_during_the_warning(loaded, world):
+    loaded.workshop.open()
+    finish(loaded)
+    world.workshop["spark1"]["uses"] = [{"kind": "copy", "name": "x", "processes": 1, "cpu": 99.0, "rss": 1, "gpu_mb": 0, "ports": [], "started": 1.0, "commands": ["x"]}]
+    loaded.workshop.close(grace_s=30)
+    time.sleep(0.3)
+    assert world.workshop["spark1"]["notice"]["es"].startswith("El taller se cierra")
+    loaded.workshop.cancel()
+    assert finish(loaded)["state"] == "cancelled"
+    assert world.workshop["spark1"]["notice"] is None and modes(loaded)["spark1"] == "workshop"
+
+
+def test_what_does_not_stop_keeps_the_model_out(loaded, world):
+    loaded.workshop.open()
+    finish(loaded)
+    world.workshop["spark1"]["uses"] = [{"kind": "copy", "name": "terco", "stuck": True, "processes": 1, "cpu": 0.0, "rss": 1, "gpu_mb": 0, "ports": [], "started": 1.0, "commands": ["terco"]}]
+    loaded.workshop.close(grace_s=0)
+    op = finish(loaded)
+    assert op["state"] == "failed" and "terco" in op["error"]["es"]
+    assert not world.serving
+
+
+def test_it_comes_back_at_its_time_and_tells(loaded, world, monkeypatch):
+    told = []
+    loaded.workshop.notify = lambda title, body, **k: told.append(title)
+    loaded.workshop.open(returns={"at": time.time() + 0.2, "grace_s": 0})
+    finish(loaded)
+    time.sleep(0.3)
+    loaded.workshop.tick()
+    op = finish(loaded, 40)
+    assert op["state"] == "done" and op["why"] == "at"
+    loaded.workshop.tick()
+    assert told == ["El modelo ha vuelto"] and loaded.workshop.data["returns"] is None
+
+
+def test_a_failed_return_is_tried_again_later(loaded, world):
+    told = []
+    loaded.workshop.notify = lambda title, body, **k: told.append((title, body))
+    loaded.workshop.open(returns={"at": time.time() + 0.1, "grace_s": 0})
+    finish(loaded)
+    world.mute = True
+    time.sleep(0.15)
+    loaded.workshop.tick()
+    finish(loaded, 60)
+    loaded.workshop.tick()
+    r = loaded.workshop.data["returns"]
+    assert r["tries"] == 1 and r["next_try"] > time.time() and "otra vez" in told[0][1]
+    said = iter([False])                                      # still dumb when it is asked first: it is loaded again from scratch
+    loaded.workshop.ask = lambda *a: {"ok": next(said, True), "text": "listo", "seconds": 0.1, "error": "nada"}
+    r["next_try"] = time.time() - 1
+    loaded.workshop.tick()
+    op = finish(loaded, 40)
+    assert op["state"] == "done" and any("a medias" in (s["detail"] or {}).get("es", "") or s["id"] == "load" for s in op["steps"])
+    assert loaded.workshop.data["returns"] is None
+
+
+def test_a_return_finds_the_model_already_there(loaded, world):
+    loaded.workshop.open(returns={"at": time.time() + 0.1, "grace_s": 0})
+    finish(loaded)
+    loaded.recipes.start("glm53-tp3", wait=True)              # loaded by hand from another page
+    loaded.cluster.probe_all()
+    time.sleep(0.15)
+    loaded.workshop.tick()
+    assert loaded.workshop.data["returns"] is None and not loaded.workshop.data["nodes"]
+    assert set(modes(loaded).values()) == {"model"}
+
+
+def test_it_comes_back_when_nothing_is_left_to_do(loaded, world):
+    loaded.workshop.open(returns={"idle": True, "idle_min": 1, "grace_s": 0})
+    finish(loaded)
+    loaded.workshop.hold("hub-ana", node="spark1", who="ana", what="arreglando la barra", progress=0.4)
+    loaded.workshop.tick()
+    assert loaded.workshop.quiet_since() is None
+    assert loaded.workshop.status()["sparks"][0]["doing"][0]["name"] == "ana"
+    loaded.workshop.let_go("hub-ana")
+    loaded.workshop.look()
+    loaded.workshop.tick()
+    assert loaded.workshop.operation["kind"] == "open"         # quiet, but not for long enough yet
+    loaded.workshop.data["quiet_since"] = time.time() - 90
+    for v in loaded.workshop.data["nodes"].values():
+        v["since"] = time.time() - 100
+    loaded.workshop.tick()
+    assert finish(loaded, 40)["why"] == "idle"
+
+
+def test_the_doorbell_brings_the_model_back_only_if_agreed(loaded, call, world):
+    loaded.workshop.open()
+    finish(loaded)
+    r = call("workshop_need_model", {"who": "Faustus", "why": "una pregunta"})
+    assert r["returning"] is False and r["demand"]["count"] == 1
+    call("workshop_return", {"returns": {"demand": True, "grace_s": 0}})
+    r = call("workshop_need_model", {"who": "Hermes", "person": False})
+    assert r["returning"] is False
+    world.workshop["spark1"]["bell"].update(asked=1, last={"from": "198.51.100.7", "agent": "openai", "origin": ""})
+    loaded.workshop.look()
+    loaded.workshop.tick()
+    op = finish(loaded, 40)
+    assert op["why"] == "demand" and op["state"] == "done"
+
+
+def test_a_return_cut_by_a_restart_is_taken_up_again(loaded, world, tmp_path):
+    from prometheus_hoard.services import Services
+
+    loaded.workshop.open()
+    finish(loaded)
+    loaded.workshop.data["operation"] = {**loaded.workshop.operation, "kind": "close", "state": "running", "recipe": "glm53-tp3"}
+    loaded.workshop._save()
+    again = Services(loaded.config, world=world)
+    try:
+        again.cluster.probe_all()
+        assert again.workshop.operation["state"] == "interrupted"
+        again.workshop.tick()
+        assert finish(again, 40)["state"] == "done"
+    finally:
+        again.stop()
+
+
+def test_clean_returns():
+    now = time.mktime((2026, 12, 21, 23, 0, 0, 0, 0, -1))
+    assert clean_returns({"at": "07:00"}, now)["at"] == time.mktime((2026, 12, 22, 7, 0, 0, 0, 0, -1))
+    assert clean_returns({"at": "23:30"}, now)["at"] == time.mktime((2026, 12, 21, 23, 30, 0, 0, 0, -1))
+    for bad in ({}, {"at": "ayer"}, {"at": [1]}):
+        with pytest.raises(SparkError):
+            clean_returns(bad, now)
+
+
+def test_progress_is_the_last_line_that_says_it():
+    log = '@@{"progress": 0.1}\nruido\n@@{"progress": 0.5, "es": "Mitad"}\n@@{roto\nTraceback'
+    assert progress_of(log) == {"progress": 0.5, "es": "Mitad"} and progress_of("nada") is None
+
+
+# ------------------------------------------------------------------------------------------------ heavy work
+def test_every_kind_is_whole():
+    kinds = Kinds()
+    for k in kinds.list():
+        assert k["name"]["es"] and k["name"]["en"] and k["status"] in ("ready", "partial", "no"), k["id"]
+        if k["status"] == "no":
+            assert k["why_not"]["es"], k["id"]
+            continue
+        files = kinds.files(kinds.get(k["id"]))
+        assert "run.py" in files and "run_task.sh" in files and "taller.py" in files, k["id"]
+        compile(files["run.py"], k["id"], "exec")
+        for p in k.get("params") or []:
+            assert p["type"] in ("int", "number", "bool", "choice", "text", "json") and p["name"]["es"], (k["id"], p["id"])
+            if p["type"] == "choice":
+                assert p.get("default") in [c["value"] for c in p["choices"]], (k["id"], p["id"])
+        assert kinds.params(kinds.get(k["id"]), {p["id"]: "x" for p in k.get("params") or [] if p.get("required") and p["type"] == "text"} |
+                            {p["id"]: [] for p in k.get("params") or [] if p.get("required") and p["type"] == "json"}) is not None
+
+
+def test_a_task_waits_for_a_workshop_and_then_runs(loaded, client, call, tmp_path, world):
+    loaded.tasks.kinds = kind(tmp_path)
+    up = client.post("/api/workshop/files", files=[("files", ("nota rara?.txt", io.BytesIO(b"hola"), "text/plain"))]).json()["files"][0]
+    t = call("workshop_task_start", {"kind": "eco", "inputs": [up["upload"]], "params": {"words": "5"}, "title": "Prueba"})
+    assert t["state"] == "queued" and "Spark en taller" in t["waiting"]["es"] and t["params"] == {"words": 5, "tone": "a"}
+    call("workshop_open", {"nodes": ["spark2"]})
+    finish(loaded)
+    deadline = time.time() + 15
+    while time.time() < deadline and t["state"] not in ("done", "failed"):
+        time.sleep(0.05)
+        t = client.get(f"/api/workshop/tasks/{t['id']}").json()
+    assert t["state"] == "done", t
+    assert t["node"] == "spark2" and t["result"]["summary"]["es"] == "Hecho (demo)" and t["outputs"][0]["name"] == "resultado.txt"
+    assert client.get(t["outputs"][0]["view"]).json() == {"words": 5, "tone": "a"}
+    assert not list((loaded.config.data_dir / "workshop" / "in").glob("*"))
+    assert loaded.tasks.installed["spark2"] == [f"eco:{loaded.tasks.kinds.get('eco')['version']}"]
+    call("workshop_task_remove", {"task": t["id"]})
+    assert call("workshop_tasks")["tasks"] == []
+
+
+def test_one_task_at_a_time_on_each_gpu(loaded, call, tmp_path, world):
+    world.job_s = 5
+    loaded.tasks.kinds = kind(tmp_path, gpu=True, memory_gb=20)
+    loaded.workshop.data["nodes"] = {"spark1": {"open": True, "since": time.time()}, "spark2": {"open": True, "since": time.time()}}
+    loaded.recipes.state["glm53-tp3"]["state"] = "stopped"
+    world.serving.clear()
+    loaded.cluster.probe_all()
+    ids = [call("workshop_task_start", {"kind": "eco", "title": f"n{i}"})["id"] for i in range(3)]
+    time.sleep(0.4)
+    rows = {t["id"]: t for t in call("workshop_tasks", {"state": "active"})["tasks"]}
+    assert sorted(rows[i]["node"] for i in ids[:2]) == ["spark1", "spark2"]
+    assert rows[ids[2]]["state"] == "queued" and "GPU" in rows[ids[2]]["waiting"]["es"]
+    assert call("workshop_task_cancel", {"task": ids[0]})["state"] == "cancelled"
+    call("workshop_task_get", {"task": ids[2]})
+    time.sleep(0.4)
+    assert loaded.tasks.get(ids[2])["node"]
+    again = call("workshop_task_retry", {"task": ids[0]})
+    assert again["id"] != ids[0] and again["title"] == "n0"
+
+
+def test_what_a_task_is_given_is_checked(loaded, call, tmp_path):
+    loaded.tasks.kinds = kind(tmp_path)
+    for args, word in [({"kind": "nada"}, "nada"), ({"kind": "eco", "params": {"words": 12}}, "words"), ({"kind": "eco", "params": {"tone": "z"}}, "tone"),
+                       ({"kind": "eco", "params": {"otro": 1}}, "otro"), ({"kind": "eco", "inputs": ["foto.png"]}, "spark2:/path"),
+                       ({"kind": "eco", "inputs": [{"name": "a.png", "b64": "aG9sYQ=="}]}, ".txt"), ({"kind": "eco", "inputs": ["up_nada"]}, "up_nada")]:
+        r = loaded and call("workshop_task_start", args, status=404 if word in ("nada", "up_nada") else 400)
+        assert word in r["error"] + str(r.get("hint")), r
+
+
+def test_closing_the_app_leaves_the_tools_listed(call):
+    names = {t["name"] for t in __import__("prometheus_hoard.agent_tools", fromlist=["x"]).tool_catalog()}
+    assert {"workshop_status", "workshop_plan", "workshop_open", "workshop_close", "workshop_return", "workshop_cancel", "workshop_need_model", "workshop_hold",
+            "workshop_release", "workshop_kinds", "workshop_task_start", "workshop_tasks", "workshop_task_get", "workshop_task_cancel", "workshop_task_retry",
+            "workshop_task_remove"} <= names
+    assert call("workshop_hold", {"key": "k", "node": "spark1", "who": "yo"})["node"] == "spark1"
+    assert call("workshop_release", {"key": "k"})["released"] is True
+    call("workshop_cancel", status=400)
+    assert "kinds" in call("workshop_kinds")
+
+
+def test_loading_from_anywhere_takes_the_bell_off_the_port(loaded):
+    w = loaded.workshop
+    w.open()
+    assert finish(loaded)["state"] == "done"
+    r = loaded.recipes.load("glm53-tp3")
+    assert w.data["bell"] == {"node": r["head"], "port": r["port"]}
+    loaded.recipes.start("glm53-tp3", wait=True)              # not from the workshop: from the models page, a plan, another app
+    assert loaded.recipes.get("glm53-tp3")["state"] == "running" and w.data["bell"] is None
+
+
+def test_a_server_started_inside_a_workshop_is_work_not_the_model(loaded, world):
+    w = loaded.workshop
+    w.open()
+    finish(loaded)
+    found = {"recipe": "spark1-9911", "title": "otro", "node": "spark1", "nodes": ["spark1"], "port": 9911, "up": True, "base_url": "http://x"}
+    loaded.recipes.detected = lambda deps=None, **k: [found]
+    assert modes(loaded)["spark1"] == "workshop"
+    w.data["nodes"].clear()
+    w.seen.clear()
+    assert w._holding(loaded.recipes.deployments())["spark1"]["foreign"] is True
+
+
+def test_progress_never_goes_back(loaded):
+    w = loaded.workshop
+    w.data["operation"] = {"id": "x", "kind": "open", "nodes": ["spark1"], "names": [], "state": "running", "started": 100.0, "log": [],
+                           "steps": [{"id": "prepare", "name": {}, "expected": 20.0, "state": "running", "started": 100.0, "seconds": None},
+                                     {"id": "bell", "name": {}, "expected": 3.0, "state": "pending", "started": None, "seconds": None}]}
+    seen = []
+    for t in (0, 5, 15, 19, 25, 60, 600):
+        w.clock = lambda t=t: 100.0 + t
+        seen.append(w._operation_view())
+    shares = [v["progress"] for v in seen]
+    assert shares == sorted(shares) and shares[-1] < 1
+    assert seen[1]["left_s"] == 18 and seen[-1]["left_s"] is None          # far beyond what it ever took: no invented figure
+    w.data["operation"] = None
+
+
+def test_a_return_at_a_time_says_when_the_model_will_answer(loaded, call):
+    w = loaded.workshop
+    w.data["times"]["load:glm53-tp3"] = [300.0]
+    call("workshop_open", {"nodes": ["spark1"], "returns": {"at": "07:00"}})
+    finish(loaded)
+    returns = call("workshop_status")["returns"]
+    assert returns["at"] and returns["ready_at"] == round(returns["at"] + 330) and returns["grace_s"] is None
+
+
+def test_a_task_that_does_not_fit_waits_and_tries_again(loaded, call, world, tmp_path):
+    w, tasks = loaded.workshop, loaded.tasks
+    tasks.kinds = kind(tmp_path, gpu=True)
+    w.open()
+    finish(loaded)
+    world.job_s = 30
+    x = tasks.get(call("workshop_task_start", {"kind": "eco"})["id"])
+    deadline = time.time() + 10
+    while time.time() < deadline and x["state"] != "running":
+        time.sleep(0.05)
+    assert x["state"] == "running"
+    get, refresh = tasks.jobs.get_raw, tasks.jobs.refresh
+    tasks.jobs.refresh = lambda ids: None
+    tasks.jobs.get_raw = lambda job: {**get(job), "state": "failed", "log": "torch.AcceleratorError: CUDA error: out of memory\nSearch for the allocation"}
+    tasks.tick()
+    assert x["state"] == "queued" and x["tries"] == 1 and not x["node"]
+    tasks.tick()
+    assert x["state"] == "queued" and "No cabía" in x["waiting"]["es"]
+    x["tries"], x["not_before"] = 2, 0
+    tasks.jobs.refresh, tasks.jobs.get_raw = refresh, get
+    tasks.tick()
+    while time.time() < deadline and x["state"] != "running":
+        time.sleep(0.05)
+    tasks.jobs.refresh = lambda ids: None
+    tasks.jobs.get_raw = lambda job: {**get(job), "state": "failed", "log": "CUDA out of memory"}
+    tasks.tick()
+    assert x["state"] == "failed" and "No ha cabido" in x["error"]["es"]
+
+
+def test_the_page_is_served_as_one_module(client):
+    r = client.get("/workshop/ui.js")
+    assert r.status_code == 200 and "javascript" in r.headers["content-type"] and "export function mount" in r.text
+    assert client.get("/workshop/ui.css").status_code == 200
+    assert client.get("/workshop/core.py").status_code == 404
+
+
+def test_a_return_waits_for_the_sparks_that_are_off(loaded, world, monkeypatch):
+    w = loaded.workshop
+    w.open()
+    finish(loaded)
+    now = [time.time()]
+    w.clock = lambda: now[0]
+    w.set_returns({"at": now[0] + 60})
+    node, off = type(loaded.cluster.node("spark2")), {"spark2"}
+    real = node.online
+    monkeypatch.setattr(node, "online", property(lambda self: self.id not in off and real.fget(self)))
+    now[0] += 61
+    w.tick()
+    assert w.operation["kind"] == "open" and w.data["returns"]["next_try"] and not w.data["returns"].get("tries")
+    assert w.outlook()["recipe"] == "glm53-tp3" and w.outlook()["modes"]["spark2"] == "offline" and not w.outlook()["changing"]
+    off.clear()
+    now[0] += 61
+    w.tick()
+    assert w.operation["kind"] == "close" and finish(loaded)["state"] == "done"
+    assert set(w.modes().values()) == {"model"} and w.data["returns"] is None
+
+
+def test_another_part_of_the_app_can_bring_the_model_back(loaded):
+    w = loaded.workshop
+    w.open()
+    finish(loaded)
+    assert set(w.modes().values()) == {"workshop"}
+    op = w.bring_back()
+    assert op["kind"] == "close" and op["why"] == "house" and finish(loaded)["state"] == "done"

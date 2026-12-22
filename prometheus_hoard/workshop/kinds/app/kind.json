@@ -1,0 +1,16 @@
+{
+  "order": 90, "status": "ready", "hidden": true,
+  "name": {"es": "Trabajo de una app", "en": "Work of an app"},
+  "gives": {"es": "Los ficheros que la app espera", "en": "The files the app expects"},
+  "inputs": {"min": 1, "max": 60, "label": {"es": "Código y ficheros", "en": "Code and files"}},
+  "params": [
+    {"id": "command", "name": {"es": "Orden", "en": "Command"}, "type": "json", "required": true},
+    {"id": "code", "name": {"es": "Paquete con el código", "en": "Code package"}, "type": "text", "default": "", "max_length": 200},
+    {"id": "models", "name": {"es": "Pesos", "en": "Weights"}, "type": "json", "default": null},
+    {"id": "packages", "name": {"es": "Paquetes de Python", "en": "Python packages"}, "type": "json", "default": null},
+    {"id": "env", "name": {"es": "Variables", "en": "Variables"}, "type": "json", "default": null},
+    {"id": "title", "name": {"es": "Título", "en": "Title"}, "type": "text", "default": "", "max_length": 120},
+    {"id": "needs", "name": {"es": "Lo que ocupa", "en": "What it takes"}, "type": "json", "default": null}
+  ],
+  "needs": {"gpu": true, "memory_gb": 16, "cores": 6, "env": "gpu"}
+}

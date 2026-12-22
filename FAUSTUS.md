@@ -15,3 +15,5 @@ Prometheus muestra el estado de las Sparks y sus servidores de modelos. Las herr
 - `family_related(uri)` busca elementos de otras aplicaciones a partir del título guardado de una Spark, receta o incidencia. Las fichas abren los resultados a través del Hub.
 
 - `incident_publish(incident_id)` envía la nota guardada a la memoria central como procedimiento. Devuelve su dirección y el estado de publicación. La dirección del procedimiento abre el detalle original.
+
+- **Taller**: `workshop_status` dice para qué es cada Spark ahora (modelo, taller o en camino), lo que hace y cuándo vuelve el modelo. Antes de `workshop_open` o `workshop_close`, `workshop_plan` cuenta quién usa el modelo, qué se para y cuánto tarda. `workshop_close` solo termina bien cuando el modelo ha contestado. `workshop_need_model` avisa de que hace falta mientras está descargado. `workshop_task_start` encarga trabajo pesado (`workshop_kinds` los enumera) y `workshop_task_get` lo sigue. Detalle en `docs/WORKSHOP.md`.

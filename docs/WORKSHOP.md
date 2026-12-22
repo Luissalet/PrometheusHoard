@@ -1,0 +1,66 @@
+# The workshop
+
+A Spark is for the language model or it is a workshop: free hands for agents that work over SSH and for heavy jobs. `prometheus_hoard/workshop/` moves it from one to the other and says, measured, which one it is now.
+
+## Modes
+
+`GET /api/workshop` (tool `workshop_status`) gives one `mode` per Spark:
+
+| Mode | How it is known |
+| --- | --- |
+| `model`, `loading`, `unloading` | a deployment holds it, or a server started elsewhere answers on it |
+| `workshop` | it was opened and no model is on it |
+| `preparing`, `closing` | the change under way includes it |
+| `free` | no model, and nobody opened it |
+| `offline` | it does not answer |
+
+`doing` lists what runs in its workshop folder (`workshop_dir`, `~/work`): agents that said so (`workshop_hold`), heavy jobs and anything else, read from the processes (`remote/workshop.py`): processor, memory, GPU, ports. Only processes that live in that folder are ever listed or stopped. A model server started inside a workshop is work, not the model of the house.
+
+## Opening and closing
+
+1. `workshop_plan {action: "open"}` says what is unloaded, who used it in the last minutes, how many requests are running, which Sparks are left without a model and which recipes fit on the rest (`rest`).
+2. `workshop_open {nodes, rest, returns, expected}` unloads, runs `workshop/assets/provision.sh` on every Spark (idempotent, with a version; everything goes in `~/work/tools`, without root) and leaves a doorbell on the model's port: a small server that answers `503` with `Retry-After` and when the model comes back, and counts who asked. A Spark that is not prepared yet takes the tools from one that is.
+3. `workshop_close {recipe, grace_s}` writes the notice (`~/work/.aviso.json`), waits while something is working, stops what is left in the folder, gives the memory back, loads the recipe and asks it a question. It is `done` only after an answer. Files, copies and results stay on disk.
+
+`returns` brings the model back by itself: `at` ("07:00"), `idle` with `idle_min`, or `demand` (as soon as a person needs it: `workshop_need_model`, or a request to the doorbell without `X-Hoard-Origin: background`). A return that fails is tried again three times, five minutes apart, and notified. A close cut by a restart of the app is taken up again.
+
+Loading a recipe from any other place works too: `Recipes.make_room` takes the doorbell off its port first.
+
+How long loading takes is learned from every load. Until there is one, `"load_s"` in `recipe.json` gives the first estimate.
+
+## Heavy jobs
+
+`workshop_task_start {kind, inputs, params, node}` queues one. It waits for a Spark that is a workshop and has room (one GPU job per Spark, memory and cores counted), its files are carried there, the kind is installed the first time and it runs as a detached job. Programs and weights that another Spark already has are brought from it. A job that did not fit in memory waits and tries again.
+
+Inputs: `{upload}` from `POST /api/workshop/files`, `"spark2:/path"`, a URL, or `{name, b64}`.
+
+| Kind | What it does | GPU |
+| --- | --- | --- |
+| `mesh` | 3D mesh with materials (GLB, STL) from a picture, with Vulcan's engine and TRELLIS.2 | yes |
+| `image` | pictures from a text or from reference pictures, FLUX.2 klein 4B | yes |
+| `transcribe` | text and subtitles, Whisper large-v3-turbo | yes |
+| `video` | H.264, H.265 or AV1 with the GPU's encoder | encoder |
+| `render` | picture, turntable or animation with Blender 4.0 (Ubuntu's build has no GPU support on ARM64: it uses the 20 cores) | no |
+| `slice` | G-code, time and grams with OrcaSlicer and its profiles | no |
+| `script` | a bash script with `$IN` and `$OUT` | if it says so |
+| `app` | the worker of an app, sent with its code (below) | if it says so |
+
+### A new kind
+
+A folder in `workshop/kinds/<id>/`:
+
+- `kind.json`: `name`, `gives`, `inputs {min, max, accept, label}`, `params` (`text`, `int`, `number`, `bool`, `choice`, `json`), `needs {gpu, memory_gb, cores, env}`, `install {gb, what}`, `shares` (folders of `tools/` another Spark can give). `status: "no"` with `why_not` for one that does not run here.
+- `run.py task.json`: `from taller import order`; `o.inputs`, `o.params`, `o.out`, `o.models`; `o.say(0.4, "es", "en")` as it goes; `o.done("es", "en", main=…, preview=…, figure=…)`.
+- `install.sh` when it needs programs or weights: `$T` is `~/work/tools`, `$PY` the environment's Python, `$K` the kind's files. The environment (`needs.env`) is a list in `kinds/_envs/`.
+
+### Work of another app
+
+An app sends its own worker through `hoard_link/workshop.py`: the same program it runs on the PC's GPU, its code as a package, its files and its arguments; the output folder comes back. `{python}`, `{code}`, `{in}`, `{out}` and `{models}` are replaced on the Spark. A line `@@{"progress": 0.4, "es": "…", "en": "…"}` on its output is its progress.
+
+## The page
+
+`workshop/ui/workshop.js` is one module without dependencies, served as it is at `/workshop/ui.js`: `mount(element, {lang, call, upload, link, parts})`. Prometheus and the Hub mount the same file, so both show the same thing. It needs the family theme on the page.
+
+## State
+
+`<data>/workshop.json` (Sparks opened, operation, return, holds, times learned) and `<data>/workshop-tasks.json`; uploads wait in `<data>/workshop/in` until they are carried. On the Spark: `~/work/.taller.json` (version and tools), `~/work/jobs/<task>/{in,out}`, `~/work/tools/kinds/<id>`.

@@ -78,6 +78,7 @@ class Recipes:
         self.state: dict[str, dict[str, Any]] = data.get("deployments", {}) if isinstance(data.get("deployments"), dict) else {}
         self._threads: dict[str, threading.Thread] = {}
         self._ops = threading.RLock()
+        self.make_room: Optional[Callable[[dict[str, Any]], None]] = None   # called when a load begins, before anything is copied
         self._owned_cache: dict[str, dict[str, Any]] = {}
         self._owned_inflight: set[str] = set()
         self._bg = ThreadPoolExecutor(max_workers=3, thread_name_prefix="health-bg")   # health.sh over SSH, off the panels' path
@@ -629,6 +630,8 @@ class Recipes:
                 if after.get("state") != "stopped":
                     raise SparkError("remote_failed", f"{other} did not stop ({after.get('message') or after.get('state')}); {r['title']} was not started.",
                                      hint="Look at its logs, stop it by hand and load again.")
+            if self.make_room:
+                self.make_room(r)
             remotes = {}
             for node_id in r["nodes"]:
                 self._set(name, step="copy", message=f"Copiando la receta a {node_id}")

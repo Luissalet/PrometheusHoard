@@ -125,6 +125,8 @@ class FakeWorld:
         self.kernel_log: dict[str, list[str]] = {}   # node -> `journalctl -k -o short-iso` lines the invented Spark has (the tests and the demo can add some)
         self.temps: dict[str, float] = {}            # node -> GPU temperature the invented Spark reports instead of the computed one
         self.throttled: set[str] = set()             # nodes whose GPU says it lowers its clocks because of heat
+        self.workshop: dict[str, dict[str, Any]] = {}   # node -> {state, uses, notice, bell}: what the invented workshop folders hold
+        self.mute = False                            # the invented model is up but does not answer the workshop's question
         self._streams = 0                            # streaming completions in flight, to slow the invented decode down
 
     recipe_source = None   # set by the app: a callable returning the recipes (name, port, nodes, served_model_name, max_model_len)
@@ -166,6 +168,13 @@ class FakeWorld:
                                              drafter=any(m["served"].startswith(d) for d in self.drafters), seed=m["port"])
         return 0, "connection refused"
 
+
+    def ask(self, base_url: str, model: str, question: str) -> dict[str, Any]:
+        """The answer of the invented model to the workshop's question."""
+        code, _ = self.http(base_url + "/models")
+        if code != 200 or self.mute:
+            return {"ok": False, "error": "no answer (demo)"}
+        return {"ok": True, "text": "listo", "seconds": 0.4}
 
     # ------------------------------------------------------------------ chat completions (the speed card)
     def speed_transport(self) -> Any:
@@ -666,6 +675,42 @@ class FakeTransport:
             return {**out, "ok": True, "container": cand, "via": "sudo", "lines": lines}
         return {**out, "error": "no_container"}
 
+    def _op_workshop(self, args: dict[str, Any]) -> Any:
+        """The workshop folder of an invented Spark: what runs in it is what the test or the demo put there."""
+        op, w = args.get("op", "look"), self.world
+        with w.lock:
+            d = w.workshop.setdefault(self.node_id, {"state": {}, "uses": [], "notice": None, "bell": {"up": False}})
+            busy = any(self.node_id in nodes for nodes in w.serving.values())
+            free = (121 - (98 if busy else 8)) * 1024**3
+            if op == "notice":
+                d["notice"] = args.get("notice")
+                return {"notice": d["notice"]}
+            if op == "stop":
+                names = set(args.get("names") or [])
+                gone = [u for u in d["uses"] if not names or u["name"] in names]
+                stuck = [u for u in gone if u.get("stuck")]
+                d["uses"] = [u for u in d["uses"] if u not in gone or u in stuck]
+                return {"stopped": sum(u["processes"] for u in gone if u not in stuck), "forced": 0, "names": sorted(u["name"] for u in gone), "available": free,
+                        "left": [{"pid": 7, "name": u["name"], "command": u["name"]} for u in stuck]}
+            if op == "free":
+                return {"available": w.free_after.get(self.node_id, free) if hasattr(w, "free_after") else free, "cache": True, "top": [{"rss": 9 * 10**9, "pid": 7, "command": "demo"}]}
+            if op == "bell_start":
+                d["bell"] = {"up": True, "port": args["port"], "asked": 0, "last": None, "who": {}, "message": args.get("message")}
+                return d["bell"]
+            if op == "bell_stop":
+                d["bell"] = {"up": False}
+                return d["bell"]
+            if op == "bell_message":
+                d["bell"]["message"] = args.get("message")
+                return d["bell"]
+            if op == "outputs":
+                base = self._sftp._p(f"{args['root'].replace('~', HOME, 1)}/jobs/{args['task']}")
+                files = [{"name": p.name, "path": self._remote(str(p)), "size": p.stat().st_size} for p in sorted((base / "out").glob("*")) if p.is_file()]
+                result = base / "result.json"
+                return {"files": files, "result": json.loads(result.read_text(encoding="utf-8")) if result.exists() else None}
+            return {"root": args["root"], "exists": bool(d["state"]), "state": d["state"], "uses": [dict(u) for u in d["uses"]], "copies": d.get("copies") or [],
+                    "disk": {"total": 4 * 10**12, "free": 37 * 10**11}, "notice": d["notice"], "bell": d["bell"], "available": free, "time": time.time()}
+
     def _op_jobs(self, args: dict[str, Any]) -> Any:
         op = args.get("op", "status")
         w = self.world
@@ -700,6 +745,11 @@ class FakeTransport:
             watched = sum(p.stat().st_size for p in local.rglob("*") if p.is_file()) if local.exists() else 0
             if job["state"] == "running":
                 watched = int(6144 * min(1.0, elapsed / w.job_s))
+        if "provision.sh" in job["cmd"] or "run_task.sh" in job["cmd"]:
+            share = min(1.0, elapsed / w.job_s)
+            log = f'@@{{"progress": {share:.2f}, "es": "Paso {int(share * 4) + 1} (demo)", "en": "Step {int(share * 4) + 1} (demo)"}}\n'
+            return {"id": job["id"], "pid": 1000, "rc": job["rc"], "state": "running" if job["state"] == "running" else ("done" if job["rc"] == 0 else "failed"),
+                    "log": log, "watched_bytes": watched, "started": job["start"]}
         log = f"$ {job['cmd'][:200]}\n" + ("done\n" if job["state"] != "running" else f"{int(100 * min(1, elapsed / w.job_s))}%\n")
         return {"id": job["id"], "pid": 1000, "rc": job["rc"], "state": "running" if job["state"] == "running" else ("done" if job["rc"] == 0 else "failed"),
                 "log": log, "watched_bytes": watched, "started": job["start"]}
@@ -733,6 +783,14 @@ class FakeTransport:
         if "apt-get install" in cmd:
             with self.world.lock:
                 self._desk()["installed"] = True
+        if "provision.sh" in cmd:
+            with self.world.lock:
+                self.world.workshop.setdefault(self.node_id, {"uses": [], "notice": None, "bell": {"up": False}})["state"] = {"version": env.get("TALLER_VERSION"), "tools": {"node": "v26"}}
+        if "run_task.sh" in cmd:
+            base = Path(self._local(cmd.split()[-1].strip("'").replace("~", HOME, 1)))
+            order = json.loads((base / "task.json").read_text(encoding="utf-8"))
+            (base / "out" / "resultado.txt").write_text(json.dumps(order["params"]), encoding="utf-8")
+            (base / "result.json").write_text(json.dumps({"summary": {"es": "Hecho (demo)", "en": "Done (demo)"}, "main": "resultado.txt"}), encoding="utf-8")
         recipe = env.get("PROM_RECIPE")
         if recipe and "start.sh" in cmd:
             with self.world.lock:

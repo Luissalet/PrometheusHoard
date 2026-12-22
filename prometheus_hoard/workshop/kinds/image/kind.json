@@ -1,0 +1,17 @@
+{
+  "order": 20, "status": "ready",
+  "name": {"es": "Imagen desde texto", "en": "Picture from text"},
+  "gives": {"es": "Imágenes PNG; con fotos de referencia, las modifica", "en": "PNG pictures; with reference pictures, it changes them"},
+  "inputs": {"min": 0, "max": 4, "accept": [".png", ".jpg", ".jpeg", ".webp"], "label": {"es": "Imágenes de referencia", "en": "Reference pictures"}},
+  "params": [
+    {"id": "prompt", "name": {"es": "Qué se ve", "en": "What it shows"}, "type": "text", "required": true, "lines": 4, "max_length": 4000},
+    {"id": "size", "name": {"es": "Formato", "en": "Format"}, "type": "choice", "default": "1024x1024", "choices": [
+      {"value": "1024x1024", "es": "Cuadrada", "en": "Square"}, {"value": "1360x768", "es": "Apaisada 16:9", "en": "Wide 16:9"}, {"value": "768x1360", "es": "Vertical 9:16", "en": "Tall 9:16"},
+      {"value": "1248x832", "es": "Apaisada 3:2", "en": "Wide 3:2"}, {"value": "832x1248", "es": "Vertical 2:3", "en": "Tall 2:3"}, {"value": "1536x1536", "es": "Cuadrada grande", "en": "Large square"}]},
+    {"id": "count", "name": {"es": "Cuántas", "en": "How many"}, "type": "int", "min": 1, "max": 16, "default": 2},
+    {"id": "seed", "name": {"es": "Semilla", "en": "Seed"}, "type": "int", "min": 0, "max": 2147483647, "default": null, "advanced": true}
+  ],
+  "needs": {"gpu": true, "memory_gb": 26, "cores": 4, "env": "gpu"},
+  "shares": ["models/image"],
+  "install": {"gb": 21.5, "what": {"es": "PyTorch y FLUX.2 klein 4B", "en": "PyTorch and FLUX.2 klein 4B"}}
+}

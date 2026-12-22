@@ -67,6 +67,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "show_system": False,            # the explorer starts at the home folder; true shows "/" too (read-only outside home)
     "trash_dir": "~/.prometheus-trash",
     "remote_dir": "~/sparks",        # where recipes and job logs are copied on each Spark
+    "workshop_dir": "~/work",        # the folder of each Spark where agents and heavy work live while it is a workshop
     "ssh_timeout_s": 8.0,
     "default_endpoint": "",          # recipe whose endpoint is advertised first to Faustus and the family
     "client_names": {},              # {address: name} for the clients seen in the servers' access logs
@@ -141,6 +142,14 @@ class Config:
         return self.data_dir / "history.sqlite3"
 
     @property
+    def workshop_path(self) -> Path:
+        return self.data_dir / "workshop.json"
+
+    @property
+    def tasks_path(self) -> Path:
+        return self.data_dir / "workshop-tasks.json"
+
+    @property
     def alerts_path(self) -> Path:
         return self.data_dir / "alerts.json"
 
@@ -209,6 +218,7 @@ class Settings:
             data["history_min"] = int(min(max(int(data["history_min"]), 5), 240))
             data["ssh_timeout_s"] = min(max(float(data["ssh_timeout_s"]), 2.0), 60.0)
             data["client_names"] = normalize_client_names(data["client_names"])
+            data["workshop_dir"] = normalize_workshop_dir(data["workshop_dir"])
             data["xid_watch"] = bool(data["xid_watch"])
             data["xid_notify"] = bool(data["xid_notify"])
             data["xid_interval_s"] = min(max(float(data["xid_interval_s"]), 15.0), 3600.0)
@@ -235,6 +245,14 @@ class Settings:
             self._data = data
             write_json_atomic(self.path, data)
             return copy.deepcopy(data)
+
+
+def normalize_workshop_dir(value: Any) -> str:
+    """A folder of its own inside the Spark user's home: closing the workshop stops whatever runs in it."""
+    text = str(value or "").strip().rstrip("/")
+    if not re.fullmatch(r"(~|/home/[^/\s]+)(/[A-Za-z0-9._-]+)+", text) or ".." in text.split("/"):
+        raise ValueError("workshop_dir must be a folder inside the home of the Spark user, such as ~/work")
+    return text
 
 
 def normalize_display(value: Any) -> str:

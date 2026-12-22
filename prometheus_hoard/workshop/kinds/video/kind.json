@@ -1,0 +1,18 @@
+{
+  "order": 30, "status": "ready",
+  "name": {"es": "Convertir o comprimir vídeo", "en": "Convert or compress video"},
+  "gives": {"es": "MP4 en H.264, H.265 o AV1", "en": "MP4 in H.264, H.265 or AV1"},
+  "inputs": {"min": 1, "max": 40, "accept": [".mp4", ".mkv", ".mov", ".webm", ".avi", ".m4v", ".ts", ".mts", ".gif", ".wmv", ".flv", ".mpg"], "label": {"es": "Vídeos", "en": "Videos"}},
+  "params": [
+    {"id": "codec", "name": {"es": "Formato", "en": "Format"}, "type": "choice", "default": "hevc", "choices": [
+      {"value": "hevc", "es": "H.265, la mitad de tamaño", "en": "H.265, half the size"}, {"value": "h264", "es": "H.264, se ve en todas partes", "en": "H.264, plays everywhere"}, {"value": "av1", "es": "AV1, el más pequeño", "en": "AV1, the smallest"}]},
+    {"id": "quality", "name": {"es": "Calidad", "en": "Quality"}, "type": "choice", "default": "normal", "choices": [
+      {"value": "high", "es": "Alta", "en": "High"}, {"value": "normal", "es": "Normal", "en": "Normal"}, {"value": "small", "es": "Fichero pequeño", "en": "Small file"}]},
+    {"id": "height", "name": {"es": "Alto", "en": "Height"}, "type": "choice", "default": 0, "choices": [
+      {"value": 0, "es": "El original", "en": "As it is"}, {"value": 2160, "es": "2160 (4K)", "en": "2160 (4K)"}, {"value": 1440, "es": "1440", "en": "1440"}, {"value": 1080, "es": "1080", "en": "1080"}, {"value": 720, "es": "720", "en": "720"}]},
+    {"id": "sound", "name": {"es": "Sonido", "en": "Sound"}, "type": "choice", "default": "keep", "choices": [
+      {"value": "keep", "es": "Conservarlo", "en": "Keep it"}, {"value": "none", "es": "Quitarlo", "en": "Remove it"}]}
+  ],
+  "needs": {"gpu": false, "memory_gb": 3, "cores": 6},
+  "install": {"gb": 0.2, "what": {"es": "ffmpeg con el codificador de la GPU", "en": "ffmpeg with the GPU encoder"}}
+}

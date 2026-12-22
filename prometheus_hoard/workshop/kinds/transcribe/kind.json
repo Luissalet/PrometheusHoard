@@ -1,0 +1,16 @@
+{
+  "order": 10, "status": "ready",
+  "name": {"es": "Transcribir audio o vídeo", "en": "Transcribe audio or video"},
+  "gives": {"es": "Texto, subtítulos y tiempos", "en": "Text, subtitles and timings"},
+  "inputs": {"min": 1, "max": 40, "accept": [".mp3", ".wav", ".m4a", ".flac", ".ogg", ".opus", ".aac", ".mp4", ".mkv", ".mov", ".webm", ".avi"], "label": {"es": "Audio o vídeo", "en": "Audio or video"}},
+  "params": [
+    {"id": "language", "name": {"es": "Idioma", "en": "Language"}, "type": "choice", "default": "", "choices": [
+      {"value": "", "es": "Detectar", "en": "Detect"}, {"value": "es", "es": "Español", "en": "Spanish"}, {"value": "en", "es": "Inglés", "en": "English"},
+      {"value": "fr", "es": "Francés", "en": "French"}, {"value": "de", "es": "Alemán", "en": "German"}, {"value": "it", "es": "Italiano", "en": "Italian"},
+      {"value": "pt", "es": "Portugués", "en": "Portuguese"}, {"value": "ca", "es": "Catalán", "en": "Catalan"}, {"value": "ja", "es": "Japonés", "en": "Japanese"}]},
+    {"id": "words", "name": {"es": "Tiempo de cada palabra", "en": "Time of every word"}, "type": "bool", "default": false}
+  ],
+  "needs": {"gpu": true, "memory_gb": 8, "cores": 4, "env": "gpu"},
+  "shares": ["models/transcribe"],
+  "install": {"gb": 7.3, "what": {"es": "PyTorch y Whisper large-v3-turbo", "en": "PyTorch and Whisper large-v3-turbo"}}
+}

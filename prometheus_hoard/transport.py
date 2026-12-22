@@ -19,7 +19,7 @@ import threading
 import time
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Optional, Protocol
+from typing import Any, Callable, Optional, Protocol
 
 from .errors import SparkError
 
@@ -224,6 +224,36 @@ class SshTransport:
                 with self._lock:
                     self._drop()
         raise AssertionError("unreachable")
+
+    def pipe_to(self, command: str, other: "SshTransport", into: str, *, seen: Optional[Callable[[int], None]] = None) -> int:
+        """What a command writes here is what another one reads there: how a folder goes from one Spark to the next through this app.
+        Returns the bytes carried."""
+        ends = []
+        try:
+            for transport, cmd in ((self, command), (other, into)):
+                channel = transport._client_alive().get_transport().open_session()
+                ends.append(channel)
+                channel.settimeout(120.0)
+                channel.exec_command(cmd)
+            source, sink = ends
+            total = 0
+            while chunk := source.recv(2**18):
+                sink.sendall(chunk)
+                total += len(chunk)
+                if seen:
+                    seen(total)
+            sink.shutdown_write()
+            codes = source.recv_exit_status(), sink.recv_exit_status()
+        except SparkError:
+            raise
+        except Exception as exc:  # noqa: BLE001 - whoever asked decides whether it matters
+            raise SparkError("unreachable", f"{self.node_id} → {other.node_id}: {type(exc).__name__}: {exc}") from exc
+        finally:
+            for channel in ends:
+                channel.close()
+        if any(codes):
+            raise SparkError("remote_failed", f"{self.node_id} → {other.node_id}: exit codes {codes}.")
+        return total
 
     def sftp(self) -> Any:
         with self._lock:

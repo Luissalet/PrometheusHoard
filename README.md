@@ -32,6 +32,10 @@ It is one app of the Hoard family. Run it on its own or from the Hoard Hub. It p
 - **Speed**: a measurement you start explicitly (it asks first) that runs at 1, 8, 16 and 64 concurrent streams with unique prompts and reports aggregate and per-stream tokens per second, first-token p50 and p95 and failed requests. The last 20 results per server are kept, and **Compare measurements** compares two saved cards level by level.
 - **Capacity**: the context the server accepts, the KV pool in tokens and what the recipe recorded as verified.
 
+**Workshop**
+- A Spark serves the model or it is a **workshop**: free hands for agents and heavy work. Turning into a workshop says who is using the model, unloads it and prepares the machine; going back warns, stops what is left, frees the memory, loads the same recipe and checks that it answers. It can come back by itself at a time, when the work is over or as soon as somebody asks for the model, and some Sparks can be a workshop while another model runs on the rest.
+- **Heavy jobs** in a queue, without an agent: 3D mesh from a picture, pictures, transcription, video with the GPU's encoder, Blender renders, slicing and your own scripts, with progress, files and cancel. Each kind installs itself the first time. See [workshop](docs/WORKSHOP.md).
+
 **Files and models**
 - **Files**: an explorer with every Spark as a drive: address bar, history, search, details and icon views, hidden files, preview of text, JSON, PDF, images, video and audio, in-place editing of text files, upload by drag and drop, download, new folder and file, rename, cut/copy/paste, properties and a trash per Spark with restore. The explorer limits ordinary file edits to the SSH user's home. Transfers to other Sparks use CX7 when available and the LAN otherwise.
 - **Models**: what is loaded now with its OpenAI-compatible URL; recipes with Load, Unload and Restart; models on each disk with size, architecture, quantisation and context; downloads from Hugging Face with optional file patterns and gated-model access configured in Settings; resumable rsync copies between Sparks over CX7 or the LAN, with an optional destination folder. Track job progress, filter by Spark and state, open details and logs, or cancel a running job.
@@ -49,24 +53,10 @@ It is one app of the Hoard family. Run it on its own or from the Hoard Hub. It p
 
 Use Python 3.11 or later.
 
-Windows:
-
-```powershell
-git clone https://github.com/Luissalet/PrometheusHoard.git
-cd PrometheusHoard
-python -m venv venv
-venv\Scripts\python -m pip install -r requirements.txt
-venv\Scripts\python -m prometheus_hoard   # http://127.0.0.1:5205
 ```
-
-Linux and macOS:
-
-```sh
-git clone https://github.com/Luissalet/PrometheusHoard.git
-cd PrometheusHoard
-python3 -m venv venv
-venv/bin/python -m pip install -r requirements.txt
-venv/bin/python -m prometheus_hoard   # http://127.0.0.1:5205
+python -m venv venv
+venv\Scripts\pip install -r requirements.txt
+venv\Scripts\python -m prometheus_hoard        # http://127.0.0.1:5205
 ```
 
 Open the URL printed at startup. The launcher listens on loopback by default and opens a browser with `--browser`. Use `--no-browser` or `HOARD_NO_BROWSER=1` to suppress opening it. The interface defaults to Spanish (Spain) and saves your choice of Spanish or English. You can install it from a supported browser.

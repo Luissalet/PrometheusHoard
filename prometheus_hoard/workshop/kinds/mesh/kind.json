@@ -1,0 +1,15 @@
+{
+  "order": 5, "status": "ready",
+  "name": {"es": "Malla 3D desde una imagen", "en": "3D mesh from a picture"},
+  "gives": {"es": "GLB con materiales y STL para imprimir", "en": "GLB with materials and STL to print"},
+  "inputs": {"min": 1, "max": 1, "accept": [".png", ".jpg", ".jpeg", ".webp"], "label": {"es": "Una imagen de la pieza entera", "en": "One picture of the whole piece"}},
+  "params": [
+    {"id": "resolution", "name": {"es": "Detalle", "en": "Detail"}, "type": "choice", "default": 1024, "choices": [
+      {"value": 512, "es": "Normal", "en": "Normal"}, {"value": 1024, "es": "Alto", "en": "High"}]},
+    {"id": "remove_background", "name": {"es": "Quitar un fondo liso", "en": "Remove a plain background"}, "type": "bool", "default": true},
+    {"id": "seed", "name": {"es": "Semilla", "en": "Seed"}, "type": "int", "min": 0, "max": 2147483647, "default": 42, "advanced": true}
+  ],
+  "needs": {"gpu": true, "memory_gb": 30, "cores": 6, "env": "gpu"},
+  "shares": ["models/mesh"],
+  "install": {"gb": 19.5, "what": {"es": "PyTorch, el motor de Vulcan y los pesos de TRELLIS.2", "en": "PyTorch, Vulcan's engine and the TRELLIS.2 weights"}}
+}

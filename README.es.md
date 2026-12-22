@@ -32,6 +32,10 @@ Es una app de la familia Hoard. Puedes abrirla por separado o desde el Hoard Hub
 - **Velocidad**: una medición que inicias de forma explícita (pide confirmación antes) y que se ejecuta con 1, 8, 16 y 64 flujos concurrentes con prompts únicos e informa de tokens por segundo agregados y por flujo, p50 y p95 del primer token y peticiones fallidas. Se conservan los últimos 20 resultados por servidor y **Comparar mediciones** compara dos tarjetas guardadas nivel a nivel.
 - **Capacidad**: el contexto que acepta el servidor, el pool KV en tokens y lo que la receta registró como verificado.
 
+**Taller**
+- Una Spark sirve el modelo o es un **taller**: manos libres para agentes y trabajo pesado. Pasar a taller dice quién está usando el modelo, lo descarga y prepara la máquina; volver avisa, para lo que quede, libera la memoria, carga la misma receta y comprueba que contesta. Puede volver sola a una hora, al acabar el trabajo o en cuanto alguien pida el modelo, y también puede haber taller en unas y otro modelo en las demás.
+- **Trabajos pesados** en cola, sin agente: malla 3D desde una imagen, imágenes, transcripción, vídeo con el codificador de la GPU, render con Blender, laminado y guiones propios, con su avance, sus ficheros y cancelar. La primera vez se instalan solos. Véase [taller](docs/WORKSHOP.md).
+
 **Archivos y modelos**
 - **Archivos**: un explorador con cada Spark como unidad: barra de direcciones, historial, búsqueda, vistas de detalles e iconos, archivos ocultos, vista previa de texto, JSON, PDF, imágenes, vídeo y audio, edición de archivos de texto, subida arrastrando, descarga, creación de carpetas y archivos, cambio de nombre, cortar/copiar/pegar, propiedades y una papelera por Spark con restauración. El explorador limita la edición de archivos a la carpeta personal del usuario SSH. Los envíos a otras Spark usan CX7 cuando está disponible y la LAN en los demás casos.
 - **Modelos**: lo que está cargado ahora con su URL compatible con OpenAI; recetas con Cargar, Descargar y Reiniciar; modelos de cada disco con tamaño, arquitectura, cuantización y contexto; descargas desde Hugging Face con patrones de archivos opcionales y acceso a modelos restringidos desde Ajustes; copias reanudables con rsync entre Spark por CX7 o por la LAN, con carpeta de destino opcional. Puedes seguir el progreso de los trabajos, filtrarlos por Spark y estado, abrir sus detalles y registros o cancelar un trabajo en curso.
@@ -49,24 +53,10 @@ Es una app de la familia Hoard. Puedes abrirla por separado o desde el Hoard Hub
 
 Usa Python 3.11 o posterior.
 
-Windows:
-
-```powershell
-git clone https://github.com/Luissalet/PrometheusHoard.git
-cd PrometheusHoard
-python -m venv venv
-venv\Scripts\python -m pip install -r requirements.txt
-venv\Scripts\python -m prometheus_hoard   # http://127.0.0.1:5205
 ```
-
-Linux y macOS:
-
-```sh
-git clone https://github.com/Luissalet/PrometheusHoard.git
-cd PrometheusHoard
-python3 -m venv venv
-venv/bin/python -m pip install -r requirements.txt
-venv/bin/python -m prometheus_hoard   # http://127.0.0.1:5205
+python -m venv venv
+venv\Scripts\pip install -r requirements.txt
+venv\Scripts\python -m prometheus_hoard        # http://127.0.0.1:5205
 ```
 
 Abre la URL que aparece al arrancar. El lanzador escucha en la dirección local por defecto y abre el navegador con `--browser`. Usa `--no-browser` o `HOARD_NO_BROWSER=1` para evitar que se abra. La interfaz se muestra inicialmente en castellano de España y guarda tu elección entre castellano e inglés. Puedes instalarla desde un navegador compatible.

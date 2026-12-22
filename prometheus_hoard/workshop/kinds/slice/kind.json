@@ -1,0 +1,18 @@
+{
+  "order": 45, "status": "ready",
+  "name": {"es": "Laminar para imprimir", "en": "Slice for printing"},
+  "gives": {"es": "G-code, tiempo y gramos", "en": "G-code, time and grams"},
+  "inputs": {"min": 1, "max": 12, "accept": [".3mf", ".stl", ".obj", ".step", ".stp", ".json"], "label": {"es": "La pieza, y tus perfiles exportados si los quieres", "en": "The part, and your exported profiles if you want them"}},
+  "params": [
+    {"id": "machine", "name": {"es": "Impresora", "en": "Printer"}, "type": "text", "default": "Creality K1 Max (0.4 nozzle)", "max_length": 120},
+    {"id": "process", "name": {"es": "Capa y calidad", "en": "Layer and quality"}, "type": "text", "default": "0.20mm Standard @Creality K1Max (0.4 nozzle)", "max_length": 120},
+    {"id": "filament", "name": {"es": "Filamento", "en": "Filament"}, "type": "text", "default": "", "max_length": 120, "hint": {"es": "Vacío: el PLA genérico de esa impresora", "en": "Empty: that printer's generic PLA"}},
+    {"id": "supports", "name": {"es": "Soportes", "en": "Supports"}, "type": "choice", "default": "profile", "choices": [
+      {"value": "profile", "es": "Lo que diga el perfil", "en": "As the profile says"}, {"value": "yes", "es": "Con soportes", "en": "With supports"}, {"value": "no", "es": "Sin soportes", "en": "Without supports"}]},
+    {"id": "orient", "name": {"es": "Buscar la mejor postura", "en": "Find the best position"}, "type": "bool", "default": false},
+    {"id": "infill", "name": {"es": "Relleno (%)", "en": "Infill (%)"}, "type": "int", "min": 0, "max": 100, "default": null, "advanced": true},
+    {"id": "scale", "name": {"es": "Escala", "en": "Scale"}, "type": "number", "min": 0.001, "max": 1000, "default": 1, "advanced": true}
+  ],
+  "needs": {"gpu": false, "memory_gb": 6, "cores": 8},
+  "install": {"gb": 0.8, "what": {"es": "OrcaSlicer 2.5.4 y sus perfiles", "en": "OrcaSlicer 2.5.4 and its profiles"}}
+}
