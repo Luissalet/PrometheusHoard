@@ -20,6 +20,7 @@ from .hoard_link.atomic import read_json, write_json_atomic
 from .hoard_link.tokens import read_or_create_token
 from .history import MetricsStore
 from .jobs import Jobs
+from .modelq import ModelQueue
 from .models import Models
 from .plans import Plans
 from .power import Power
@@ -101,6 +102,8 @@ class Services:
         self.house = House(self, config.house_path, **({"asker": self.world.quiz, "sleep": self.recipes.sleep, "sender": self.world.phone, "hub": None, "here": "spark-spark3"} if self.world is not None else {}))
         self.plans = Plans(self.cluster, self.recipes, config.data_dir / "plans.json", workshop=self.workshop, emit=self.emit,
                            notifier=None if self.world is not None else self._notify)
+        self.modelq = ModelQueue(config.modelq_path, self.model_state, self.settings, names=lambda: self.settings["client_names"],
+                                 emit=lambda kind, data: self.emit(f"model.{kind}", data), need=self._model_needed)
         self._bg: Optional[threading.Thread] = None
         self._stop = threading.Event()
 
@@ -118,6 +121,8 @@ class Services:
         self.xid.start()
         self.workshop.start()
         self.house.start()
+        if self.world is None:
+            self.modelq.start()
         self._stop.clear()
         self._bg = threading.Thread(target=self._housekeeping, name="prometheus-housekeeping", daemon=True)
         self._bg.start()
@@ -145,7 +150,7 @@ class Services:
 
     def stop(self) -> None:
         self._stop.set()
-        steps = (self.house.close, self.workshop.close_app, self.recovery.close, self.xid.stop, self.clients.stop, self.serving.stop,
+        steps = (self.modelq.stop, self.house.close, self.workshop.close_app, self.recovery.close, self.xid.stop, self.clients.stop, self.serving.stop,
                  self.cluster.stop, self.recipes.close, self.metrics.close)
         with ExitStack() as cleanup:
             for close in reversed(steps):
@@ -231,8 +236,39 @@ class Services:
         return node.metrics if node is not None and node.online else None
 
     def endpoint_catalog(self) -> dict[str, Any]:
-        """What Faustus and the family read: the servers running now, with the request router first for models it spreads."""
-        return self.router.catalog()
+        """What Faustus and the family read: the servers running now, with the request router first for models it spreads and the model
+        queue in front of the default chat model."""
+        return self.modelq.catalog(self.router.catalog())
+
+    # ------------------------------------------------------------------ the model behind the queue
+    def model_state(self) -> dict[str, Any]:
+        """The server the queue talks to now, or why there is none and when it is expected: ``{targets, why, back_at}``."""
+        cat = self.router.catalog()
+        first = (cat.get("chat") or {}).get("first")
+        chats = [e for e in cat["endpoints"] if (e.get("kind") or "chat") == "chat"]
+        chosen = next((e for e in chats if e["recipe"] == first), chats[0] if chats else None)
+        if chosen is not None:
+            engines = {e.get("engine") for e in chats if e["recipe"] in (chosen.get("replicas") or [])}
+            return {"targets": [{"key": chosen["recipe"], "base_url": str(chosen["base_url"]).rstrip("/"), "models": list(chosen.get("models") or []),
+                                 "engine": engines.pop() if chosen.get("router") and len(engines) == 1 else chosen.get("engine") or ""}], "why": "", "back_at": None}
+        now = time.time()
+        op = self.workshop._operation_view()
+        if op and op["state"] == "running" and op["kind"] == "close":
+            return {"targets": [], "why": "loading", "back_at": now + op["left_s"] if op.get("left_s") is not None else None}
+        returns = self.workshop._returns_view() or {}
+        back = returns.get("ready_at") or returns.get("at")
+        if op and op["state"] == "running":
+            return {"targets": [], "why": "unloaded", "back_at": back}
+        states = {d["state"]: d for d in self.recipes.deployments(check=False) if d.get("kind", "chat") == "chat"}
+        if "starting" in states:
+            took, _ = self.workshop._load_s(states["starting"]["recipe"])
+            return {"targets": [], "why": "loading", "back_at": (states["starting"].get("started") or now) + took if took else None}
+        return {"targets": [], "why": "down" if "running" in states or "unknown" in states else "unloaded", "back_at": back}
+
+    def _model_needed(self, app: str, task: str, person: bool) -> None:
+        """Somebody asked for the model while the Sparks are a workshop: it comes back if that was agreed."""
+        if self.model_state()["why"] == "unloaded":
+            self.workshop.need(app, task, person=person)
 
     def _node_name(self, node_id: str) -> str:
         node = self.cluster.nodes.get(node_id)
@@ -327,4 +363,5 @@ class Services:
 
     def health(self) -> dict[str, Any]:
         return {"nodes": {n.id: n.online for n in self.cluster.nodes.values()}, "demo": self.world is not None,
-                "running": [d["recipe"] for d in self.recipes.deployments(check=False) if d["state"] == "running"]}
+                "running": [d["recipe"] for d in self.recipes.deployments(check=False) if d["state"] == "running"],
+                "model_queue": {"listening": self.modelq.listening, "port": self.modelq.port or None, "error": self.modelq.error or None}}

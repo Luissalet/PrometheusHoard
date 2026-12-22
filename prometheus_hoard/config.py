@@ -109,7 +109,13 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "router_advertise": "auto",      # offer the request router (/router/v1) in the endpoint catalog: auto (models with 2+ replicas), always, never
     "router_extra": [],              # replicas that are not Spark recipes (a server on the PC): [{name, base_url, models, served}]
     "router_public_url": "",         # how other machines reach this app (http://host:5205); empty = the address of the default route
+    "queue_enabled": True,           # the model queue: one address in front of the default chat model, with classes, for the whole family
+    "queue_port": 8887,              # where it listens (on every address when the model runs on this machine, on 127.0.0.1 otherwise)
+    "queue_host": "",                # the address to listen on; empty = as above
+    "queue_public_url": "",          # how the others reach it; empty = the address of the model with that port
+    "queue_limits": {},              # {person, sight, sight_busy, around, alone}: how many of each at once; empty = the measured ones
 }
+QUEUE_LIMITS = ("person", "sight", "sight_busy", "around", "alone")
 
 
 @dataclass
@@ -164,6 +170,10 @@ class Config:
     @property
     def house_path(self) -> Path:
         return self.data_dir / "house.json"
+
+    @property
+    def modelq_path(self) -> Path:
+        return self.data_dir / "modelq.sqlite3"
 
     @property
     def workshop_path(self) -> Path:
@@ -267,6 +277,16 @@ class Settings:
             if url and not re.fullmatch(r"https?://[^\s/]+(/[^\s]*)?", url):
                 raise ValueError("router_public_url must look like http://host:5205")
             data["router_public_url"] = url
+            data["queue_enabled"] = bool(data["queue_enabled"])
+            data["queue_port"] = int(data["queue_port"])
+            if not 1024 <= data["queue_port"] <= 65535:
+                raise ValueError("queue_port must be between 1024 and 65535")
+            data["queue_host"] = str(data["queue_host"] or "").strip()
+            queue_url = str(data["queue_public_url"] or "").strip().rstrip("/")
+            if queue_url and not re.fullmatch(r"https?://[^\s/]+(/[^\s]*)?", queue_url):
+                raise ValueError("queue_public_url must look like http://host:8887/v1")
+            data["queue_public_url"] = queue_url
+            data["queue_limits"] = normalize_queue_limits(data["queue_limits"])
             self._data = data
             write_json_atomic(self.path, data)
             return copy.deepcopy(data)
@@ -380,6 +400,22 @@ def normalize_router_extra(raw: Any) -> list[dict[str, Any]]:
         seen.add(name.lower())
         out.append({"name": name, "base_url": url, "models": models[:20], "served": str(item.get("served") or "").strip()[:200]})
     return out[:20]
+
+
+def normalize_queue_limits(raw: Any) -> dict[str, int]:
+    if not isinstance(raw, dict):
+        raise ValueError("queue_limits must be an object {person, sight, sight_busy, around, alone}")
+    out: dict[str, int] = {}
+    for key, value in raw.items():
+        if key not in QUEUE_LIMITS:
+            raise ValueError(f"Unknown queue limit: {key} (use {', '.join(QUEUE_LIMITS)})")
+        if value in (None, ""):
+            continue
+        number = int(value)
+        if not 1 <= number <= 256:
+            raise ValueError(f"queue_limits.{key} must be between 1 and 256")
+        out[key] = number
+    return out
 
 
 def normalize_client_names(raw: Any) -> dict[str, str]:
