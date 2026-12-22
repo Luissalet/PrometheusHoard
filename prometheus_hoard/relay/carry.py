@@ -575,9 +575,11 @@ class Mover:
             subprocess.Popen([*self._up(a)], stdin=subprocess.DEVNULL, stdout=out, stderr=out, start_new_session=True)
         for _ in range(60):
             time.sleep(0.5)
-            url = self.raise_door().get("AuthURL")
-            if url:
-                return {"ok": True, "open": url}
+            said = self.raise_door()
+            if said.get("BackendState") == "Running":
+                return {"ok": True, "url": self.keep_door(said).get("url")}
+            if said.get("AuthURL"):
+                return {"ok": True, "open": said["AuthURL"]}
         return {"ok": False, "error": "no link came"}
 
     @staticmethod
