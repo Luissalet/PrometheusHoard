@@ -51,20 +51,20 @@ def test_a_file_arrives_at_a_spark(call, tmp_path):
 
 def test_a_recipe_change_waits_and_is_kept_in_part(client, agent, services):
     folder = services.recipes.folder / "qwen38-27b-1m"
-    raw = json.loads((folder / "recipe.json").read_text())
+    raw = json.loads((folder / "recipe.json").read_text(encoding="utf-8"))
     agent("recipe_write", {"recipe": "qwen38-27b-1m", "overwrite": True, "definition": {**raw, "memory_gb": 48, "description": "Para el día a día"},
-                           "scripts": {"start.sh": "#!/bin/bash\necho start $PROM_NODE --fast\n", "stop.sh": (folder / "stop.sh").read_text()}}, **{"X-Hoard-Mode": "propose", "X-Agent-Id": "prueba"})
-    assert json.loads((folder / "recipe.json").read_text()) == raw and "--fast" not in (folder / "start.sh").read_text()
+                           "scripts": {"start.sh": "#!/bin/bash\necho start $PROM_NODE --fast\n", "stop.sh": (folder / "stop.sh").read_text(encoding="utf-8")}}, **{"X-Hoard-Mode": "propose", "X-Agent-Id": "prueba"})
+    assert json.loads((folder / "recipe.json").read_text(encoding="utf-8")) == raw and "--fast" not in (folder / "start.sh").read_text(encoding="utf-8")
     p = client.get("/api/family/proposals", params={"uri": "hoard://prometheus/recipe/qwen38-27b-1m"}).json()["proposals"][0]
     p = client.get("/api/family/proposals/" + p["id"]).json()
     changes = {c["path"]: c["id"] for c in p.get("changes") or p["proposal"]["changes"]}
     assert "memory_gb" in changes and "description" in changes and any(k.startswith("scripts/start.sh") for k in changes)
     keep = [v for k, v in changes.items() if k != "description"]
     assert client.post(f"/api/family/proposals/{p.get('id') or p['proposal']['id']}/decide", json={"keep": keep, "discard": [changes["description"]]}).status_code == 200
-    after = json.loads((folder / "recipe.json").read_text())
-    assert after["memory_gb"] == 48 and "description" not in after and "--fast" in (folder / "start.sh").read_text()
+    after = json.loads((folder / "recipe.json").read_text(encoding="utf-8"))
+    assert after["memory_gb"] == 48 and "description" not in after and "--fast" in (folder / "start.sh").read_text(encoding="utf-8")
     assert client.post(f"/api/family/proposals/{p.get('id') or p['proposal']['id']}/undo", json={}).status_code == 200
-    assert json.loads((folder / "recipe.json").read_text()) == raw and "--fast" not in (folder / "start.sh").read_text()
+    assert json.loads((folder / "recipe.json").read_text(encoding="utf-8")) == raw and "--fast" not in (folder / "start.sh").read_text(encoding="utf-8")
 
 
 def test_loading_as_a_proposal_loads_nothing(agent, services):

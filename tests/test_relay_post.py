@@ -14,6 +14,9 @@ from pathlib import Path
 
 import pytest
 
+if os.name == "nt":
+    pytest.skip("the post runs on the Sparks: sh, signals and systemd", allow_module_level=True)
+
 RELAY = Path(__file__).resolve().parents[1] / "prometheus_hoard" / "relay"
 PORT = int(os.environ.get("RELAY_TEST_PORT") or 30840)
 OFF = 5.0
