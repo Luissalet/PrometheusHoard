@@ -135,7 +135,7 @@ export function mount(root, options = {}) {
       title = !on.length ? t("h_offline") : loaded.length ? loaded.map((x) => t("h_model", { m: short(x), n: which(st.sparks.filter((s) => s.mode === "model" && s.model.title === x).map((s) => s.id)) })).join(". ") : shop.length ? cap(t("h_shop", { n: which(shop) })) : t("h_free");
       if (held.length && m.uses) lines.push(`<p>${esc(uses(m))}</p>`);
       if (shop.length && held.length) lines.push(`<p>${esc(cap(t("h_shop", { n: which(shop) })))}</p>`);
-      if (shop.length || !held.length) lines.push(`<p>${esc(returns(st.returns))}. <button data-do="returns">${t("change")}</button></p>`);
+      if (shop.length || !held.length) lines.push(`<p>${esc(returns(st.returns))}. <button class="is-plain" data-do="returns">${t("change")}</button></p>`);
       const d = st.demand;
       if (d && !held.length) lines.push(`<p>${esc(d.count > 1 ? t("asked_n", { k: num(d.count), ago: ago(d.last) }) : t("asked", { who: d.by, ago: ago(d.last) }))}</p>`);
       const back = (m.recipe || (shop.length && st.recipes.some((r) => r.nodes.length))) && m.state !== "running" && on.length, more = on.some((s) => s.mode !== "workshop" && !s.reserved);
@@ -169,7 +169,7 @@ export function mount(root, options = {}) {
     const figures = [s.agents ? `<span>${t("agents", { k: num(s.agents), m: num(st.limits?.agents || 0) })}</span>` : "", s.gpu != null ? `<span>${t("gpu")} <em>${num(s.gpu)} %</em></span>` : "", s.temp_c != null ? `<span><em>${num(s.temp_c)}</em> °C</span>` : ""].join("");
     const level = s.guard?.level, heat = level === "cut" || level === "warm" ? `<span data-t="${level}">${t(level)}</span>` : "";
     const said = s.mode === "workshop" && s.since ? `${t("workshop")} ${since(s.since)}` : t(s.mode);
-    const extra = doing.length > 4 ? `<button class="tl-mas" data-do="wide" data-id="${esc(s.id)}" aria-expanded="${all}">${all ? t("less") : t("more_n", { k: doing.length - 4 })}</button>` : "";
+    const extra = doing.length > 4 ? `<button class="tl-mas is-plain" data-do="wide" data-id="${esc(s.id)}" aria-expanded="${all}">${all ? t("less") : t("more_n", { k: doing.length - 4 })}</button>` : "";
     return `<li class="tl-maq" data-k="${esc(s.id)}" data-hoard-thing="hoard://prometheus/spark/${esc(s.id)}" data-hoard-type="spark" data-hoard-title="${esc(s.name)}"><div class="tl-cab"><b>${esc(s.name)}</b><span>${esc(said)}</span>${heat}<div class="tl-cifras">${s.online ? figures : ""}</div></div>${bar}${rows ? `<ul class="tl-hace">${rows}</ul>` : s.mode === "workshop" ? `<div class="tl-hace"><span class="tl-nada">${t("nothing")}</span></div>` : ""}${extra}</li>`;
   }
 
@@ -180,7 +180,7 @@ export function mount(root, options = {}) {
     const going = x.state === "running" || x.state === "sending", shown = open.has(x.id);
     const when = going ? (x.ready_at && x.ready_at > st.now ? t("eta", { t: clock(x.ready_at) }) : x.seconds != null ? span(x.seconds) : "") : x.finished ? ago(x.finished) : "";
     const about = [say(x.kind_name), x.node_name, x.state === "done" && x.seconds != null ? span(x.seconds) : ""].filter(Boolean).join(", ");
-    return `<li class="tl-tra" data-k="${x.id}" data-s="${x.state}" data-hoard-thing="hoard://prometheus/workshop-task/${x.id}" data-hoard-type="task" data-hoard-title="${esc(x.title)}"><button data-do="detail" data-id="${x.id}" aria-expanded="${shown}">
+    return `<li class="tl-tra" data-k="${x.id}" data-s="${x.state}" data-hoard-thing="hoard://prometheus/workshop-task/${x.id}" data-hoard-type="task" data-hoard-title="${esc(x.title)}"><button class="is-plain" data-do="detail" data-id="${x.id}" aria-expanded="${shown}">
       <span class="tl-mini"${picture ? ` style="background-image:url('${esc(link(picture.view))}')"` : ""}>${picture ? "" : icon(x.kind)}</span><span><b>${esc(x.title)}</b><span>${esc(about)}</span></span>
       <span class="tl-va">${going ? `<div class="h-prog" role="progressbar" aria-valuenow="${Math.round((x.progress || 0) * 100)}" aria-valuemin="0" aria-valuemax="100" aria-label="${esc(x.title)}" style="--v:${x.progress || 0}"></div>` : ""}<span title="${esc(waiting(x))}">${esc(waiting(x))}</span></span><time>${esc(when)}</time></button>${shown ? details(x) : ""}</li>`;
   }
@@ -385,7 +385,7 @@ export function mount(root, options = {}) {
       return `<label class="tl-linea"><span>${name}</span><input class="h-campo" style="width:96px" inputmode="decimal" name="p_${p.id}" value="${esc(p.default ?? "")}"></label>`;
     };
     const plain = kind.params.filter((p) => !p.advanced).map(field).join(""), extra = kind.params.filter((p) => p.advanced).map(field).join("");
-    const where = `<label class="tl-linea"><span>${t("where")}</span><select class="h-sel" name="node"><option value="">${t("anywhere")}</option>${st.sparks.map((s) => `<option value="${esc(s.id)}">${esc(s.name)}</option>`).join("")}</select></label>`;
+    const where = `<label class="tl-linea"><span>${t("where")}</span><select class="h-sel" name="node"><option value="">${t("anywhere")}</option>${st.sparks.filter((s) => !s.reserved).map((s) => `<option value="${esc(s.id)}">${esc(s.name)}</option>`).join("")}</select></label>`;
     const drop = spec.max ? `<div class="tl-suelta"><span>${esc(say(spec.label))}</span><ul class="tl-subidos" hidden></ul><div class="tl-acc" style="align-items:center"><button type="button" class="h-btn" data-pick>${t("choose")}</button><small>${t("drop")}</small></div><input type="file" tabindex="-1" aria-hidden="true"${spec.max > 1 ? " multiple" : ""}${spec.accept ? ` accept="${spec.accept.join(",")}"` : ""}></div>` : "";
     const form = box("tl-lado", say(kind.name), `<div class="tl-form">${drop}${plain}<details class="tl-mas-op"><summary>${t("options")}</summary><div class="tl-form">${extra}${where}${spec.max ? `<label><span>${t("from_spark")}</span><textarea class="h-campo tl-mono" rows="2" name="paths" placeholder="${t("from_ph")}" spellcheck="false"></textarea></label>` : ""}</div></details>${kind.note ? `<small>${esc(say(kind.note))}</small>` : ""}</div>`,
       `<span data-time></span><button type="button" class="h-btn" data-do="new">${t("back")}</button><button class="h-btn h-btn-1">${t("start")}</button>`);
