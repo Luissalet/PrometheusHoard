@@ -214,13 +214,19 @@ CAUSES = (("memory", r"oom-kill|Out of memory|MemoryError|Killed process"), ("di
 
 
 def why(name):
-    """The last thing a service said before falling, and which of the known causes it is."""
-    _, out, _ = sh(["journalctl", "--user", "-u", name + ".service", "-n", "80", "--since", "-30min", "-o", "cat", "--no-pager", "-q"], 15)
-    lines = [ln.strip() for ln in out.splitlines() if ln.strip()]
-    text = "\n".join(lines)
+    """The last thing a service said before falling, and which of the known causes it is. Only its last run counts: what an earlier one died of may be mended."""
+    _, out, _ = sh(["journalctl", "--user", "-u", name + ".service", "-n", "120", "--since", "-30min", "-o", "cat", "--no-pager", "-q"], 15)
+    systemd = re.compile(rf"{re.escape(name)}\.service: |(Start|Stopp)(ed|ing) ")
+    runs = [[]]
+    for ln in (ln.strip() for ln in out.splitlines() if ln.strip()):
+        if ln.startswith("Started "):
+            runs.append([])
+        runs[-1].append(ln)
+    lines = next((r for r in reversed(runs) if any(not systemd.match(ln) or "exited" in ln or "Failed" in ln for ln in r)), [])
+    text, own = "\n".join(lines), [ln for ln in lines if not systemd.match(ln)]
     cause = next((c for c, rx in CAUSES if re.search(rx, text)), "")
-    telling = [ln for ln in lines if re.search(r"Error|error|Traceback|Failed|failed|exited|malformed|full", ln)]
-    return {"cause": cause, "last": (telling or lines or [""])[-1][:300]}
+    telling = [ln for part in (lines, own) for ln in part if re.search(r"Error|error|Traceback|Failed|failed|exited|malformed|full", ln)]      # what the app said, before what systemd says of it
+    return {"cause": cause, "last": (telling or own or lines or [""])[-1][:300]}
 
 
 # -------------------------------------------------------------------------------------------------------- the trip (see the Hub's travel_*.py)

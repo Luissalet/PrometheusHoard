@@ -31,7 +31,7 @@ When the Hub is back, it hears on the bus what happened meanwhile (`prometheus.h
 
 Every night the data of each app goes to another Spark, in pieces named by their SHA-256: only what changed travels. Databases are copied with SQLite's online copy, so the app keeps working. A copy counts after its proof: every database is rebuilt on the other Spark, opened, checked and counted against the original, and every new piece is read back. Seven nights are kept, and besides them the last one with nothing damaged.
 
-`house_restore` rebuilds and checks the data first, stops the app, changes the folders and starts it; if it does not answer, everything goes back. What there was stays beside it as `data.antes-<date>`. `house_boot_copy` starts the app with a copy in a network of its own, where it can reach nothing.
+`house_restore` rebuilds and checks the data first, stops the app, changes the folders and starts it; if it does not answer, everything goes back. What there was stays beside it as `data.antes-<date>`. `house_boot_copy` starts the app itself with a copy, with no network but its own loopback: in a network namespace or, where the system does not let a user make one, in an empty container that sees the programs of the Spark read only.
 
 ## The programs on each Spark
 

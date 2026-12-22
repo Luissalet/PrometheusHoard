@@ -398,39 +398,60 @@ def prove(a):
     return d["proof"]
 
 
-def alone():
-    """Whether a process here can be started with no way out: no address, no route, only its own loopback."""
+def alone(dest, name):
+    """How to start a process here with no way out, only its own loopback: a network namespace, or a container with nothing in it that sees
+    this machine's programs read only. None when neither can be had."""
     try:
-        return subprocess.run(["unshare", "-rn", "true"], capture_output=True, timeout=10).returncode == 0
+        if subprocess.run(["unshare", "-rn", "true"], capture_output=True, timeout=10).returncode == 0:
+            return ["unshare", "-rn"]
+        image = "prometheus-house-empty"
+        if subprocess.run(["docker", "image", "inspect", image], capture_output=True, timeout=30).returncode:
+            if subprocess.run("tar -c -T /dev/null | docker import - " + image, shell=True, capture_output=True, timeout=60).returncode:
+                return None
     except (OSError, subprocess.SubprocessError):
-        return False
+        return None
+    home = os.path.expanduser("~")
+    seen = [p for p in ("/usr", "/bin", "/lib", "/lib64", "/sbin", "/opt", "/etc/ld.so.cache", "/etc/passwd", "/etc/group", "/etc/ssl", "/etc/alternatives", "/etc/localtime", "/etc/mime.types", home) if os.path.exists(p)]
+    return ["docker", "run", "--rm", "--name", name, "--network", "none", "--user", f"{os.getuid()}:{os.getgid()}", "--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--tmpfs", "/tmp",
+            *[x for p in seen for x in ("-v", f"{p}:{p}:ro")], "-v", f"{dest}:{dest}", "-w", dest, "-e", "HOME=" + home, "-e", "PATH=" + os.environ.get("PATH", "/usr/bin:/bin"), image]
 
 
 def boot(a):
     """The app itself, started with what came back. It runs in a network of its own with nothing but loopback: it cannot read mail, send a
     message or call another app, however real its data is."""
     if not a.get("inside"):
-        if not alone():
-            return {"ok": None, "why": "network"}
         free = int(re.search(r"MemAvailable:\s+(\d+)", open("/proc/meminfo").read()).group(1)) * 1024
         if free < float(a.get("memory", 8e9)):
             return {"ok": None, "why": "memory", "available": free}
-        dest = os.path.join(os.path.expanduser(a["store"]), "boot-" + a["app"])
+        dest, name = os.path.join(os.path.expanduser(a["store"]), "boot-" + a["app"]), "prometheus-house-boot-" + a["app"]
+        how = alone(dest, name)
+        if not how:
+            return {"ok": None, "why": "network"}
         shutil.rmtree(dest, ignore_errors=True)
         try:
             rebuild({**a, "dest": dest})
-            r = subprocess.run(["unshare", "-rn", sys.executable, os.path.abspath(__file__), json.dumps({**a, "op": "boot", "inside": True, "dest": dest})],
+            r = subprocess.run([*how, sys.executable, os.path.abspath(__file__), json.dumps({**a, "op": "boot", "inside": True, "dest": dest})],
                                capture_output=True, text=True, timeout=float(a.get("seconds", 180)) + 60)
-            said = json.loads((r.stdout.strip().splitlines() or ["{}"])[-1] or "{}")
+            said = json.loads((r.stdout.strip().splitlines() or ["{}"])[-1] or "{}") or {"ok": None, "why": "start", "log": r.stderr[-600:]}
         finally:
+            if how[0] == "docker":                               # left behind if the time ran out
+                subprocess.run(["docker", "rm", "-f", name], capture_output=True, timeout=60)
             shutil.rmtree(dest, ignore_errors=True)
         path = os.path.join(os.path.expanduser(a["store"]), "lists", a["app"], a["stamp"] + ".json")
         d = load(path)
         d["proof"] = {**(d.get("proof") or {}), "boot": {**said, "at": time.time()}}
         dump(path, d)
         return said
-    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:      # the loopback of a new network is born off
-        fcntl.ioctl(s, 0x8914, struct.pack("16sh", b"lo", 1))         # SIOCSIFFLAGS, IFF_UP
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:  # the loopback of a new network is born off
+            fcntl.ioctl(s, 0x8914, struct.pack("16sh", b"lo", 1))     # SIOCSIFFLAGS, IFF_UP
+    except PermissionError:                                          # a container's is on already
+        pass
+    ways = open("/proc/net/route").read().splitlines()[1:]
+    if os.path.exists("/proc/net/ipv6_route"):
+        ways += [ln for ln in open("/proc/net/ipv6_route").read().splitlines() if ln.split()[-1] != "lo"]
+    if ways:                                                         # never with real data and a way out
+        return {"ok": None, "why": "network"}
     dest, port = a["dest"], int(a["port"])
     env = {**os.environ, "HOME": os.path.join(dest, ".home"), "HOARD_HUB_URL": "http://127.0.0.1:9", "HOARD_FAUSTUS_URL": "http://127.0.0.1:9", "FAUSTUS_SAFE_MODE": "1", "PYTHONUNBUFFERED": "1",
            "HOARD_NO_BROWSER": "1", **{k: v.replace(a["was"], dest) for k, v in (a.get("env") or {}).items()}}

@@ -211,3 +211,17 @@ def test_it_is_signed_and_a_phone_that_is_gone_is_told_apart():
     gone = webpush.tell({"vapid": vapid, "phones": [phone]}, {"title": "Hola"}, poster=lambda *a: 410)
     assert not gone["ok"] and gone["results"][0]["gone"]
     assert webpush.tell({"vapid": vapid, "phones": [phone]}, {"title": "Hola"}, poster=lambda *a: 0)["offline"]
+
+
+def test_only_the_last_run_of_a_service_says_why_it_fell(monkeypatch):
+    from prometheus_hoard.transport import remote_script
+    house = {}
+    monkeypatch.setattr("sys.argv", ["house"])
+    exec(remote_script("house").split("\ntry:\n    print(json.dumps(main()))")[0], house)
+    said = ["Started notas.service - Notas (Hoard Hub placement).", "sqlite3.DatabaseError: database disk image is malformed", "notas.service: Failed with result 'exit-code'.",
+            "Started notas.service - Notas (Hoard Hub placement).", "RuntimeError: a component is not there", "notas.service: Main process exited, code=exited, status=3/NOTIMPLEMENTED",
+            "notas.service: Failed with result 'exit-code'.", "Stopped notas.service - Notas (Hoard Hub placement).", "Started notas.service - Notas (Hoard Hub placement)."]
+    house["sh"] = lambda cmd, timeout=20: (0, "\n".join(said), "")
+    assert house["why"]("notas") == {"cause": "", "last": "RuntimeError: a component is not there"}
+    said[:] = said[:3]
+    assert house["why"]("notas")["cause"] == "damaged"
