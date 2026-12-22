@@ -134,7 +134,7 @@ def house(tmp_path):
     h = House(tmp_path)
     for n in "ABCD":
         h.up(n)
-    h.until(lambda: h.writing() == ["A"] and all((h.view(n).get("copy") or {}).get("at", 0) > time.time() - 2 for n in "BC") and all((h.view("A").get("flows") or {}).get(n, {}).get("kit") for n in "BC"))
+    h.until(lambda: h.writing() == ["A"] and all((h.view(n).get("copy") or {}).get("at", 0) > time.time() - 2 and (h.base / n / "relay" / "live" / "app" / "app.db").exists() for n in "BC") and all((h.view("A").get("flows") or {}).get(n, {}).get("kit") for n in "BC"))
     yield h
     for n in "ABCD":
         h.down(n)
@@ -257,3 +257,16 @@ def test_the_post_dies_and_comes_back_without_the_apps_noticing(house):
     assert json.loads((h.base / "B" / "relay" / "pids.json").read_text())["app"] == pid and h.writing() == ["B"]
     os.kill(pid, signal.SIGKILL)
     h.until(lambda: h.writing() == ["B"] and json.loads((h.base / "B" / "relay" / "pids.json").read_text())["app"] != pid, 15)
+
+
+def test_apps_taken_away_on_purpose_are_not_started_from_an_old_copy(house):
+    h = house
+    (h.base / "A" / "relay" / "unwanted").write_text("")
+    h.until(lambda: h.view("B")["term"]["holder"] == "-", 15)
+    assert h.cmd("A", "may-start", "app") == 0
+    h.down("A")
+    time.sleep(OFF * 2)
+    assert h.writing() == [] and h.view("B")["term"]["holder"] == "-"
+    (h.base / "A" / "relay" / "unwanted").unlink()
+    h.up("A", "2")
+    h.until(lambda: h.writing() == ["A"] and h.view("B")["term"]["holder"] == "A", 20)

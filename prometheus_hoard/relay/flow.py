@@ -34,7 +34,7 @@ STEP = 16 * CHUNK
 HEAD = struct.Struct(">cIQ")                     # kind, length of the JSON, length of the data
 MAGIC = b"SQLite format 3\x00"
 TICK_S = 10.0
-WALK_S = 30.0
+WALK_S = 20.0
 REST, REST_VITAL = 60.0, 12.0                    # a database that took 1 s to read is not read again for a minute; one that matters, for 12 seconds
 FREE_MIN = 20 * 10**9
 JOURNALS = ("-wal", "-journal")
@@ -379,7 +379,7 @@ class Sender:
         kind, said, _ = get(self.src)
         if kind != b"A" or said.get("seq") != self.seq:
             raise Cut(said.get("error") or "unexpected answer")
-        return {"seq": self.seq, "at": t0, "sent": sent, "files": len(rows), "gone": len(gone), "slow": slow, "late": len(self.source.late), "seconds": round(self.clock() - t0, 2)}
+        return {"seq": self.seq, "at": t0, "sent": sent, "files": len(rows), "gone": len(gone), "slow": slow, "has": len(self.has), "late": len(self.source.late), "seconds": round(self.clock() - t0, 2)}
 
 
 # ============================================================================================ where the copy lives

@@ -149,7 +149,7 @@ class Own:
         return out
 
     def wanted(self, app):
-        return True
+        return not os.path.exists(os.path.join(HERE, "unwanted"))
 
     def running(self, app):
         pid = (load("pids.json", {}) or {}).get(app["id"])

@@ -147,7 +147,7 @@ class Relay:
             return {"ok": True}
         with self._lock:
             now = self.status()
-            if now.get("holder") and now["holder"] != now.get("home_name"):
+            if now.get("holder") and now["holder"] not in ("-", now.get("home_name")):
                 raise SparkError("busy", f"{now['holder']} is in charge now: its work has to go back home first.", hint="relay_back")
             failed = {}
             for i in sorted(self.data["nodes"], key=lambda x: x != self.data["home"]):
@@ -201,6 +201,8 @@ class Relay:
         if not t:
             return {"es": "Ninguna Spark contesta al relevo.", "en": "No Spark answers the relay."}
         when = time.strftime("%H:%M", time.localtime(t["since"]))
+        if t["holder"] == "-":
+            return {"es": f"Faustus y Hermes no están en la {home}: el relevo descansa.", "en": f"Faustus and Hermes are not on {home}: the relay rests."}
         if t["holder"] != home:
             if t.get("failed"):
                 return {"es": f"La {t['holder']} intentó seguir y no pudo.", "en": f"{t['holder']} tried to go on and could not."}

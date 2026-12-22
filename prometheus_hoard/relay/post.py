@@ -41,6 +41,7 @@ from ground import HERE, Own, Units, ask, boot_id, clock, full, healthy, knock, 
 
 CRON = "# prometheus-relay"
 LOOK_S = 5.0
+NOBODY = "-"                                     # the apps were taken out of here on purpose (to the PC): nobody goes on with an old copy
 REST_S = 900.0                                   # how long the one in charge waits, stopped, for home to finish bringing the work back
 HEALTH_S = 300.0
 
@@ -68,6 +69,7 @@ class Post:
         self.flows: dict[str, dict] = {}
         self.told = load("told.json", {}) or {}
         self.doored, self.doorman = -1e9, None
+        self.wanted, self.wanted_at = True, -1e9
         self.mover = mover or Mover(self)
         self.pool = ThreadPoolExecutor(16)
         self.stopping = threading.Event()
@@ -244,12 +246,15 @@ class Post:
     # ------------------------------------------------------------------ on a Spark that can carry on
     def usable(self):
         c = self.copy()
-        return c if c and all(os.path.isdir(os.path.join(HERE, "live", a["id"])) for a in self.apps) else None
+        return c if c and all(os.path.isfile(os.path.join(HERE, "live", a["id"], v)) for a in self.apps for v in a.get("vital") or []) and os.path.isdir(os.path.join(HERE, "live", self.apps[0]["id"])) else None
 
     def stand(self):
         t = self.term
         if t["holder"] == self.me:
             return self.carry_on()
+        if t["holder"] == NOBODY:
+            self.intent = None
+            return None
         for a in self.apps:                       # another one is in charge: nothing of this may be running here
             if self.hands.running(a):
                 self.hands.stop(a)
@@ -390,6 +395,17 @@ class Post:
         return ""
 
     def at_home(self):
+        if self.mono() - self.wanted_at > 6 * self.look_s:
+            self.wanted_at, before = self.mono(), self.wanted
+            self.wanted = any(self.hands.wanted(a) for a in self.apps)
+            mine, now = self.term["holder"] == self.me and self.cleared, {"holder": self.me, "since": self.wall(), "served": True}
+            if mine and not self.wanted and not before:       # their services were disabled: they live in the PC again
+                self.mover.stop_flows()
+                self.write({**now, "n": self.term["n"] + 1, "holder": NOBODY, "why": "taken away"})
+            elif self.term["holder"] == NOBODY and self.wanted:
+                self.write({**now, "n": self.term["n"] + 1, "why": "brought here"})
+        if self.term["holder"] == NOBODY:
+            return None
         if self.term["holder"] != self.me:
             return self.away()
         if not self.cleared:
@@ -626,6 +642,8 @@ def may_start(conf, wait=45.0):
     if not conf or not load("armed.json"):
         return 0
     term, me = load("term.json") or {"n": 0, "holder": conf["me"]}, conf["me"]
+    if term["holder"] == NOBODY:
+        return 0
     if term["holder"] != me:
         print(f"{term['holder']} is in charge since {clock(term['since'])}")
         return 1
@@ -641,7 +659,7 @@ def may_start(conf, wait=45.0):
             said = [v["term"] for v in pool.map(lambda x: ask(*x), others) if v]
         if said:
             best = max(said, key=lambda t: t["n"])
-            if best["n"] > term["n"] or (best["n"] == term["n"] and best["holder"] != me):
+            if best["holder"] not in (me, NOBODY) and best["n"] >= term["n"]:
                 print(f"{best['holder']} is in charge since {clock(best['since'])}")
                 return 1
             return 0

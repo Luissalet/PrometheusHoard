@@ -151,16 +151,17 @@ class Mover:
         there.stdout.close()
         errors.close()
         self.procs[name] = [here, there]
-        ok = False
+        ok = full_copy = False
         try:
             for line in here.stderr:
                 with contextlib.suppress(ValueError):
                     said = json.loads(line)
                     if "seq" in said:
                         ok = True
+                        full_copy = full_copy or said["has"] > 0
                         row.update(at=said["at"], sent=said["sent"], late=said["late"], seconds=said["seconds"], error="")
                         armed = load("armed.json", {}) or {}
-                        if name not in armed:
+                        if name not in armed and full_copy:
                             save("armed.json", {**armed, name: said["at"]})
                     elif said.get("cut"):
                         row["error"] = said["cut"]
