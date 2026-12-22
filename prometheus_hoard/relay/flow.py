@@ -36,6 +36,7 @@ MAGIC = b"SQLite format 3\x00"
 TICK_S = 10.0
 WALK_S = 20.0
 REST, REST_VITAL = 60.0, 12.0                    # a database that took 1 s to read is not read again for a minute; one that matters, for 12 seconds
+LOCK_S = 3.0                                     # the longest a writer is made to wait: an app gives up after five seconds
 FREE_MIN = 20 * 10**9
 JOURNALS = ("-wal", "-journal")
 NEVER = ["*.tmp", "*.tmp.*", "*.lock", "*.pid", "*.sock", "*-shm", "__pycache__", "*.pyc", "*.antes-*", "*.placement-tmp"]
@@ -156,6 +157,7 @@ class Source:
         self.links: dict[str, str] = {}
         self.walked = -1e9
         self.took = 0.0
+        self.until = float("inf")
 
     def full(self, p: str) -> str:
         app, _, rel = p.partition("/")
@@ -219,6 +221,8 @@ class Source:
         st = os.fstat(fd)
         emit(p, None, None)
         for i, data in blocks(fd, st.st_size):
+            if time.monotonic() > self.until:
+                raise Moved()
             emit(p, i, data)
         return {"size": st.st_size, "mode": stat.S_IMODE(st.st_mode), "mtime": st.st_mtime_ns}
 
@@ -265,6 +269,7 @@ class Source:
                 try:
                     if db and (busy or turn > 1) and not alone:      # it does not stop: its writers wait while it is read
                         with pinned(paths[0]):
+                            self.until = float("inf") if busy else time.monotonic() + LOCK_S      # with a WAL nobody waits for this
                             out = {names[0]: self._file(names[0], emit, there.get(names[0]))}
                             row = self._journal(names[1], emit)
                             if row:
@@ -281,11 +286,13 @@ class Source:
                     alone = True
                 except (Moved, FileNotFoundError):
                     pass
+                self.until = float("inf")
                 self._close()
                 void(names)
                 time.sleep(0.2 * (turn + 1))
             raise Moved(names[0])
         finally:
+            self.until = float("inf")
             self._close()
 
     def _close(self) -> None:
