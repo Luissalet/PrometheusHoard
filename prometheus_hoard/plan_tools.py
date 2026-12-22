@@ -33,7 +33,7 @@ class PlanChangeArgs(PlanArgs):
 
 
 PLAN_TOOLS = [
-    Tool("plans_list", "What will happen at a time: models that load or unload, Sparks that turn into a workshop (kind open). Lo programado.\n"
+    Tool("plans_list", "What happens at a set time: models that load or unload, workshops that open (kind open). Lo programado.\n"
          "state: scheduled, loading, unloading, opening, done, failed, cancelled. error says why a step is waiting; it is tried again each minute.\n"
          "Sinónimos: programación, a qué hora se carga, temporizador", PlansArgs, ann(read_only=True), lambda s, a: {"plans": s.plans.list(ended=a.ended)}),
     Tool("deploy_at", "Load or unload a model at a time, also with this app restarted meanwhile. Programar un modelo.\n"
