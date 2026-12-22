@@ -95,6 +95,7 @@ def test_after_three_tries_one_notice_with_its_button(house, step, world, call):
     assert world.home["mended"].count(("spark3", "restart", "hermes")) == 3
     assert len(world.pushes) == 1
     push = world.pushes[0]
+    assert "y aún no ha vuelto" in house.status()["log"][0]["text"]["es"]
     assert push["title"] == "Hermes no funciona" and push["kind"] == "house" and push["actions"][0]["title"] == "Reiniciar" and "hacer=restart" in push["actions"][0]["url"]
     world.home.pop("stubborn")
     note = house.status()["notices"][0]

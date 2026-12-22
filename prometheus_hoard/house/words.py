@@ -39,10 +39,25 @@ def pick(text: Any, lang: str) -> str:
     return text.get(lang) or text.get("es") or "" if isinstance(text, dict) else str(text or "")
 
 
+def going_on(h: dict[str, Any], at: Text, name: str) -> Text:
+    """The same while it lasts."""
+    hung = h.get("how") in ("hung", "silent")
+    es, en = {"cut": ("Se fue la luz {at} y aún no ha vuelto todo", "The power went out {at} and not everything is back yet"), "spark": ("La {name} se apagó {at} y sigue apagada", "{name} went off {at} and is still off"),
+              "model": ("El modelo se quedó colgado {at} y aún no ha vuelto" if hung else "El modelo dejó de contestar {at} y aún no ha vuelto", "The model hung {at} and is not back yet" if hung else "The model stopped answering {at} and is not back yet"),
+              "queue": ("La cola del modelo se atascó {at} y aún no ha vuelto", "The queue of the model got stuck {at} and is not back yet"),
+              "app": ("{name} se colgó {at} y aún no ha vuelto" if hung else "{name} se cayó {at} y aún no ha vuelto", "{name} hung {at} and is not back yet" if hung else "{name} fell {at} and is not back yet"),
+              "heat": ("La {name} se calentó {at} y el modelo descansa", "{name} got hot {at} and the model is resting"), "net": ("Internet se fue {at} y no ha vuelto", "The internet went out {at} and is not back"),
+              "door": ("La dirección privada falló {at} y aún no ha vuelto", "The private address failed {at} and is not back yet"), "disk": ("La {name} se está quedando sin disco", "{name} is running out of disk"),
+              "memory": ("La {name} anda justa de memoria", "{name} is short of memory"), "copy": ("La copia falló {at}", "The copy failed {at}")}.get(h["kind"], ("{name} falló {at} y sigue así", "{name} failed {at} and it goes on"))
+    return t(es.format(at=at["es"], name=name or h["kind"]), en.format(at=at["en"], name=name or h["kind"]))
+
+
 # ------------------------------------------------------------------ what went wrong and was put right, one clause each for the daily line
 def happened(h: dict[str, Any], now: float) -> Text:
     at, kind, name = hour(h["t"], now), h["kind"], h.get("name") or ""
-    took = span((h.get("ended") or now) - h["t"])
+    if not h.get("ended"):
+        return going_on(h, at, name)
+    took = span(h["ended"] - h["t"])
     if kind == "cut":
         return t(f"Se fue la luz {at['es']} y en {took} todo había vuelto", f"The power went out {at['en']} and everything was back in {took}")
     if kind == "spark":
@@ -66,7 +81,9 @@ def happened(h: dict[str, Any], now: float) -> Text:
     if kind == "door":
         return t(f"La dirección privada falló {at['es']} y volvió en {took}", f"The private address failed {at['en']} and was back in {took}")
     if kind == "disk":
-        return t(f"La {name} se quedaba sin disco y se liberaron {gb(h.get('freed') or 0)}", f"{name} was running out of disk and {gb(h.get('freed') or 0)} were freed")
+        if not h.get("freed"):
+            return t(f"La {name} se quedaba sin disco {at['es']} y ya hay sitio", f"{name} was running out of disk {at['en']} and there is room again")
+        return t(f"La {name} se quedaba sin disco y se liberaron {gb(h['freed'])}", f"{name} was running out of disk and {gb(h['freed'])} were freed")
     if kind == "memory":
         return t(f"La {name} andaba justa de memoria {at['es']} y se recuperó", f"{name} was short of memory {at['en']} and recovered")
     if kind == "copy":
