@@ -42,14 +42,14 @@ export function mount(root, { lang = "es", call, query } = {}) {
     const r = await fetch("/api/ui/call", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name, arguments: args }) });
     const d = await r.json().catch(() => ({}));
     if (!r.ok) throw Object.assign(new Error(d.error || `HTTP ${r.status}`), d);
-    return d;
+    return r.headers.get("X-Prometheus-Kept") ? { ...d, kept: true } : d;      // with no network the page's worker answers with the last reading
   });
 
   async function refresh() {
     clearTimeout(timer);
     try {
       st = await run("house_status");
-      error = ""; offline = null;
+      error = ""; offline = st.kept || Date.now() / 1000 - st.now > 90 ? st.now : null;
       try { localStorage.setItem(KEEP, JSON.stringify(st)); } catch { /* a private window keeps nothing */ }
     } catch (e) {
       if (!st) { try { st = JSON.parse(localStorage.getItem(KEEP) || "null"); } catch { st = null; } }
