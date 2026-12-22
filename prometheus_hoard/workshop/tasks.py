@@ -194,10 +194,13 @@ class Tasks:
         needs = self._needs(task)
         nodes = self._open_nodes(task["want"])
         if not nodes:
+            op = self.workshop.operation
+            if op and op["state"] == "running" and op["kind"] == "open" and (not task["want"] or task["want"] in op["nodes"]):
+                return None, text(f"Preparando {', '.join(op['names'])}", f"Getting {', '.join(op['names'])} ready")
             if task["want"]:
                 name = self.cluster.node(task["want"]).conf["name"]
                 return None, text(f"Espera a que {name} esté en taller", f"Waiting for {name} to be a workshop")
-            return None, text("Espera a que haya una Spark en taller", "Waiting for a Spark to be a workshop")
+            return None, text("Espera a que haya una Spark libre", "Waiting for a Spark to be free")
         reasons, fit = [], []
         for node in nodes:
             name = node.conf["name"]
@@ -242,6 +245,8 @@ class Tasks:
                 if task["state"] != "queued":
                     continue
                 node, why = self.place(task)
+                if node is None and not self._open_nodes(task["want"]) and self.workshop.lend(task["want"]):
+                    node, why = self.place(task)
                 if node is None:
                     changed = changed or task["waiting"] != why
                     task["waiting"] = why

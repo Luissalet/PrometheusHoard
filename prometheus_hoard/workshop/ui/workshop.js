@@ -3,15 +3,15 @@
 // `call(tool, args)` runs a tool of Prometheus; `upload(file, onProgress)` leaves a file for a task; `link(url)` gives the address of an output.
 // Without them it talks to the Prometheus that served this file. No dependencies and no build: the Hub loads this same file.
 const ES = {
-  model: "modelo", loading: "cargando el modelo", unloading: "descargando el modelo", workshop: "taller", preparing: "preparándose", closing: "volviendo al modelo", free: "libre", offline: "apagada",
-  h_model: "{m} está cargado en {n}", h_shop: "{n} en taller", h_free: "El modelo está descargado", h_offline: "Ninguna Spark contesta", h_open: "Pasando {n} a taller", h_close: "Cargando {m}",
+  model: "modelo", loading: "cargando el modelo", unloading: "descargando el modelo", workshop: "taller", preparing: "preparándose", closing: "volviendo al modelo", free: "libre", loose: "sin modelo", offline: "apagada",
+  h_model: "{m} está cargado en {n}", h_shop: "{n} en taller", h_free: "El modelo está descargado", h_loose: "Sin modelo. Se está trabajando en {n}", also_loose: "También se está trabajando en {n}", h_offline: "Ninguna Spark contesta", h_open: "Pasando {n} a taller", h_close: "Cargando {m}",
   all_2: "las dos", all_3: "las tres", all_4: "las cuatro", all_n: "las {k}", and: " y ", nobody: "Nadie lo ha usado en los últimos diez minutos", using: "Contesta {r} peticiones ahora", using1: "Contesta 1 petición ahora", queued: ", {w} en cola", used: "{who} lo ha usado {ago}",
   back_at: "El modelo vuelve a las {t}", back_ready: "El modelo vuelve a las {t} y contesta hacia las {u}", back_idle: "El modelo vuelve cuando lleve {k} min sin trabajo", back_demand: "El modelo vuelve en cuanto alguien lo pida", back_none: "El modelo vuelve cuando tú digas",
   or: " o ", back_or_idle: "cuando lleve {k} min sin trabajo", back_or_demand: "en cuanto alguien lo pida", change: "Cambiar", asked: "{who} lo ha pedido {ago}", asked_n: "Lo han pedido {k} veces, la última {ago}",
-  open: "Pasar a taller", close: "Volver al modelo", more: "Más máquinas", cancel: "Cancelar", left: "Quedan {t}", late: "Tarda más que otras veces", try_again: "Volver a intentarlo",
+  open: "Pasar a taller", close: "Volver al modelo", reload: "Volver a cargar el modelo", more: "Más máquinas", cancel: "Cancelar", left: "Quedan {t}", late: "Tarda más que otras veces", try_again: "Volver a intentarlo",
   f_open: "No se ha podido abrir el taller", f_close: "El modelo no ha vuelto", f_cancel_close: "La vuelta al modelo se ha cancelado", next_try: "Se intenta otra vez a las {t}",
   free_gb: "{g} libres", rest: "sistema", rest_model: "modelo", mem: "{a} de {b}", gpu: "GPU", since: "desde las {t}", since_day: "desde el {t}", more_n: "{k} más", less: "Menos", agents: "{k} de {m} agentes", warm: "frenada por calor", cut: "en pausa por calor, sigue al enfriarse", not_this: "{n} no: {w}", nothing: "Sin nada en marcha",
-  tasks: "Trabajos", new_task: "Nuevo trabajo", no_tasks: "Aún no hay trabajos", no_open: "Los trabajos esperan a que haya una Spark en taller",
+  tasks: "Trabajos", new_task: "Nuevo trabajo", no_tasks: "Aún no hay trabajos", no_open: "Los trabajos esperan a que haya una Spark libre",
   queued_s: "En cola", sending: "Enviando", running: "En marcha", done: "Hecho", failed: "Ha fallado", cancelled: "Cancelado", retry: "Repetir", remove: "Eliminar", stop: "Cancelar", ago: "hace {t}", now_s: "ahora mismo", eta: "acaba hacia las {t}",
   removed: "Eliminado", sent: "En cola", ask_remove: "Se borra también su carpeta en {n}. ¿Eliminar?",
   drop: "o arrastra hasta aquí", choose: "Elegir", from_spark: "O una ruta de una Spark, una por línea", from_ph: "spark2:~/work/pieza.glb", where: "Dónde", anywhere: "La primera que pueda", options: "Más opciones", start: "Empezar", back: "Atrás", kinds: "Qué hay que hacer", ready_in: "Listo en {n}", first: "La primera vez instala {g}", missing: "Falta: {w}", up: "Subiendo",
@@ -20,15 +20,15 @@ const ES = {
   sec: "{k} s", min: "{k} min", hour: "{h} h {m} min", hour0: "{h} h", err: "Prometheus no contesta", retry_c: "Reintentar", shut: "Cerrar", loading_p: "Leyendo las máquinas", unloads: "Se descarga {m}", moved: "Ha cambiado lo que está cargado. Míralo otra vez.",
 };
 const EN = {
-  model: "model", loading: "loading the model", unloading: "unloading the model", workshop: "workshop", preparing: "getting ready", closing: "back to the model", free: "free", offline: "off",
-  h_model: "{m} is loaded on {n}", h_shop: "{n} as a workshop", h_free: "The model is unloaded", h_offline: "No Spark answers", h_open: "Turning {n} into a workshop", h_close: "Loading {m}",
+  model: "model", loading: "loading the model", unloading: "unloading the model", workshop: "workshop", preparing: "getting ready", closing: "back to the model", free: "free", loose: "no model", offline: "off",
+  h_model: "{m} is loaded on {n}", h_shop: "{n} as a workshop", h_free: "The model is unloaded", h_loose: "No model. Work is going on in {n}", also_loose: "Work is also going on in {n}", h_offline: "No Spark answers", h_open: "Turning {n} into a workshop", h_close: "Loading {m}",
   all_2: "both", all_3: "all three", all_4: "all four", all_n: "all {k}", and: " and ", nobody: "Nobody has used it in the last ten minutes", using: "Answering {r} requests now", using1: "Answering 1 request now", queued: ", {w} queued", used: "{who} used it {ago}",
   back_at: "The model comes back at {t}", back_ready: "The model comes back at {t} and answers around {u}", back_idle: "The model comes back after {k} min without work", back_demand: "The model comes back as soon as somebody needs it", back_none: "The model comes back when you say so",
   or: " or ", back_or_idle: "after {k} min without work", back_or_demand: "as soon as somebody needs it", change: "Change", asked: "{who} asked for it {ago}", asked_n: "Asked for {k} times, last {ago}",
-  open: "Turn into a workshop", close: "Back to the model", more: "More machines", cancel: "Cancel", left: "{t} left", late: "Taking longer than usual", try_again: "Try again",
+  open: "Turn into a workshop", close: "Back to the model", reload: "Load the model again", more: "More machines", cancel: "Cancel", left: "{t} left", late: "Taking longer than usual", try_again: "Try again",
   f_open: "The workshop could not be opened", f_close: "The model did not come back", f_cancel_close: "The way back to the model was cancelled", next_try: "Next try at {t}",
   free_gb: "{g} free", rest: "system", rest_model: "model", mem: "{a} of {b}", gpu: "GPU", since: "since {t}", since_day: "since {t}", more_n: "{k} more", less: "Less", agents: "{k} of {m} agents", warm: "slowed down by heat", cut: "paused by heat, goes on when it cools", not_this: "{n} no: {w}", nothing: "Nothing running",
-  tasks: "Heavy work", new_task: "New task", no_tasks: "No tasks yet", no_open: "Tasks wait until a Spark is a workshop",
+  tasks: "Heavy work", new_task: "New task", no_tasks: "No tasks yet", no_open: "Tasks wait until a Spark is free",
   queued_s: "Queued", sending: "Sending", running: "Running", done: "Done", failed: "Failed", cancelled: "Cancelled", retry: "Repeat", remove: "Delete", stop: "Cancel", ago: "{t} ago", now_s: "just now", eta: "ends around {t}",
   removed: "Deleted", sent: "Queued", ask_remove: "Its folder on {n} is deleted too. Delete?",
   drop: "or drag here", choose: "Choose", from_spark: "Or a path on a Spark, one per line", from_ph: "spark2:~/work/part.glb", where: "Where", anywhere: "The first that can", options: "More options", start: "Start", back: "Back", kinds: "What has to be done", ready_in: "Ready on {n}", first: "The first time it installs {g}", missing: "Missing: {w}", up: "Uploading",
@@ -122,7 +122,7 @@ export function mount(root, options = {}) {
   function command() {
     const op = st.operation, going = op?.state === "running", m = st.model;
     const by = (...modes) => st.sparks.filter((s) => modes.includes(s.mode)).map((s) => s.id);
-    const shop = by("workshop"), held = by("model"), on = st.sparks.filter((s) => s.mode !== "offline");
+    const shop = by("workshop"), held = by("model"), loose = st.sparks.filter((s) => s.mode === "free" && s.working).map((s) => s.id), on = st.sparks.filter((s) => s.mode !== "offline");
     let title, lines = [], keys = "", notice = "";
     if (going) {
       title = op.kind === "open" ? t("h_open", { n: which(op.nodes) }) : t("h_close", { m: short(op.title || m.title) });
@@ -133,15 +133,16 @@ export function mount(root, options = {}) {
         <ol class="tl-pasos">${op.steps.map((s) => `<li data-s="${s.state}">${esc(say(s.name))}${s.state === "done" && s.seconds >= 1 ? ` <span>${span(s.seconds)}</span>` : ""}</li>`).join("")}</ol></div>`);
     } else {
       const loaded = [...new Set(st.sparks.filter((s) => s.mode === "model").map((s) => s.model.title))];
-      title = !on.length ? t("h_offline") : loaded.length ? loaded.map((x) => t("h_model", { m: short(x), n: which(st.sparks.filter((s) => s.mode === "model" && s.model.title === x).map((s) => s.id)) })).join(". ") : shop.length ? cap(t("h_shop", { n: which(shop) })) : t("h_free");
+      title = !on.length ? t("h_offline") : loaded.length ? loaded.map((x) => t("h_model", { m: short(x), n: which(st.sparks.filter((s) => s.mode === "model" && s.model.title === x).map((s) => s.id)) })).join(". ") : shop.length ? cap(t("h_shop", { n: which(shop) })) : loose.length ? t("h_loose", { n: which(loose) }) : t("h_free");
       if (held.length && m.uses) lines.push(`<p>${esc(uses(m))}</p>`);
+      if (loose.length && (shop.length || held.length)) lines.push(`<p>${esc(t("also_loose", { n: which(loose) }))}</p>`);
       if (shop.length && held.length) lines.push(`<p>${esc(cap(t("h_shop", { n: which(shop) })))}</p>`);
       if (shop.length || !held.length) lines.push(`<p>${esc(returns(st.returns))}. <button class="is-plain" data-do="returns">${t("change")}</button></p>`);
       for (const p of st.scheduled || []) lines.push(`<p>${esc(cap(soon(p)))}${p.error ? `. ${esc(p.error)}` : ""}. <button class="is-plain" data-do="unplan" data-id="${p.id}">${t("cancel")}</button></p>`);
       const d = st.demand;
       if (d && !held.length) lines.push(`<p>${esc(d.count > 1 ? t("asked_n", { k: num(d.count), ago: ago(d.last) }) : t("asked", { who: d.by, ago: ago(d.last) }))}</p>`);
       const back = (m.recipe || (shop.length && st.recipes.some((r) => r.nodes.length))) && m.state !== "running" && on.length, more = on.some((s) => s.mode !== "workshop" && !s.reserved);
-      keys = (more ? `<button class="h-btn${back ? "" : " h-btn-1"}" data-do="open">${shop.length ? t("more") : t("open")}</button>` : "") + (back ? `<button class="h-btn h-btn-1" data-do="close">${t("close")}</button>` : "");
+      keys = (more ? `<button class="h-btn${back ? "" : " h-btn-1"}" data-do="open">${shop.length ? t("more") : t("open")}</button>` : "") + (back ? `<button class="h-btn h-btn-1" data-do="close">${t(shop.length ? "close" : "reload")}</button>` : "");
       if (op && (op.state === "failed" || op.state === "interrupted" || (op.state === "cancelled" && op.kind === "close")) && closed !== op.id) {
         const next = st.returns?.next_try;
         notice = `<div class="h-aviso" role="alert"><span class="h-crece"><b>${op.state === "cancelled" ? t("f_cancel_close") : op.kind === "open" ? t("f_open") : t("f_close")}</b>${op.error ? `. ${esc(say(op.error))}` : ""}${next ? `. ${t("next_try", { t: clock(next) })}` : ""}</span><button class="h-btn h-btn-0 h-btn-s" data-do="again">${t("try_again")}</button><button class="h-btn h-btn-0 h-btn-s" data-do="hush" data-id="${op.id}">${t("shut")}</button></div>`;
@@ -170,7 +171,7 @@ export function mount(root, options = {}) {
     }).join("");
     const figures = [s.agents ? `<span>${t("agents", { k: num(s.agents), m: num(st.limits?.agents || 0) })}</span>` : "", s.gpu != null ? `<span>${t("gpu")} <em>${num(s.gpu)} %</em></span>` : "", s.temp_c != null ? `<span><em>${num(s.temp_c)}</em> °C</span>` : ""].join("");
     const level = s.guard?.level, heat = level === "cut" || level === "warm" ? `<span data-t="${level}">${t(level)}</span>` : "";
-    const said = s.mode === "workshop" && s.since ? `${t("workshop")} ${since(s.since)}` : t(s.mode);
+    const said = s.mode === "workshop" && s.since ? `${t("workshop")} ${since(s.since)}` : t(s.mode === "free" && s.working ? "loose" : s.mode);
     const extra = doing.length > 4 ? `<button class="tl-mas is-plain" data-do="wide" data-id="${esc(s.id)}" aria-expanded="${all}">${all ? t("less") : t("more_n", { k: doing.length - 4 })}</button>` : "";
     return `<li class="tl-maq" data-k="${esc(s.id)}" data-hoard-thing="hoard://prometheus/spark/${esc(s.id)}" data-hoard-type="spark" data-hoard-title="${esc(s.name)}"><div class="tl-cab"><b>${esc(s.name)}</b><span>${esc(said)}</span>${heat}<div class="tl-cifras">${s.online ? figures : ""}</div></div>${bar}${rows ? `<ul class="tl-hace">${rows}</ul>` : s.mode === "workshop" ? `<div class="tl-hace"><span class="tl-nada">${t("nothing")}</span></div>` : ""}${extra}</li>`;
   }
@@ -197,7 +198,7 @@ export function mount(root, options = {}) {
   }
   function tasks() {
     const w = st.tasks || { active: [], recent: [] }, rows = [...w.active.filter((x) => x.state !== "queued"), ...w.active.filter((x) => x.state === "queued"), ...w.recent];
-    const idle = w.active.some((x) => x.state === "queued") && !st.sparks.some((s) => s.mode === "workshop");
+    const idle = w.active.some((x) => x.state === "queued") && !st.sparks.some((s) => s.mode === "workshop" || (s.mode === "free" && !s.reserved));
     return `<div class="tl-sec"><h2>${t("tasks")}</h2><button class="h-btn" data-do="new">${t("new_task")}</button></div>${idle ? `<div class="h-aviso"><span class="h-crece">${t("no_open")}</span></div>` : ""}${rows.length ? `<ul>${rows.map(task).join("")}</ul>` : `<div class="h-vacio"><b>${t("no_tasks")}</b></div>`}`;
   }
 

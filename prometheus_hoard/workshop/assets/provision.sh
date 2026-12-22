@@ -48,7 +48,7 @@ say 0.60 "Navegador de pruebas" "Test browser"
 "$T/qa/bin/python" -c "import playwright, pytest, httpx, PIL, numpy" 2>/dev/null || uv pip install -q -p "$T/qa/bin/python" playwright pytest httpx pillow numpy || fail "the test tools were not installed"
 "$T/qa/bin/playwright" install chromium >/dev/null 2>&1 || fail "the test browser was not downloaded"
 
-cat > "$T/bin/pesado" <<'X'
+cat > "$T/bin/.pesado.new" <<'X'
 #!/bin/bash
 # pesado COMMAND...  waits its turn (a few at once on each machine) and runs it: builds, type checks, long test runs, installs.
 N=${PESADO_N:-4}; D=${TMPDIR:-/tmp}/../tools/.pesado; mkdir -p "$D"; D=$(cd "$D" && pwd)
@@ -67,7 +67,8 @@ while :; do
   sleep 1
 done
 X
-chmod +x "$T/bin/pesado"
+# In one step, because somebody may be running it; and one that was made by hand stays.
+if [ ! -f "$T/bin/pesado" ] || grep -q 'waits its turn (a few at once on each machine)' "$T/bin/pesado"; then chmod +x "$T/bin/.pesado.new" && mv "$T/bin/.pesado.new" "$T/bin/pesado"; else rm -f "$T/bin/.pesado.new"; fi
 
 say 0.90 "Entorno" "Environment"
 cat > "$W/.env.sh.new" <<X
@@ -79,7 +80,7 @@ export HOARD_FAUSTUS_URL=http://127.0.0.1:9 HOARD_HUB_URL=http://127.0.0.1:9
 true
 X
 if [ -f "$W/env.sh" ] && ! grep -q 'Written by Prometheus' "$W/env.sh" && [ ! -f "$W/env.local.sh" ]; then
-  grep -E '^export GIT_' "$W/env.sh" > "$W/env.local.sh" || rm -f "$W/env.local.sh"      # what a hand-made workshop had set for its commits
+  grep -v '^export W=' "$W/env.sh" > "$W/env.local.sh" || rm -f "$W/env.local.sh"         # what a hand-made workshop had set goes on as it was for whoever is working there
 fi
 mv "$W/.env.sh.new" "$W/env.sh"
 . "$W/env.sh"

@@ -350,6 +350,7 @@ class Services:
         for n in nodes:
             n["deployments"] = by_node.get(n["id"], [])
             n["mode"] = shop["modes"].get(n["id"], "")
+            n["working"] = shop["working"].get(n["id"], [])                            # who works on a Spark without a model that nobody made a workshop
             n["reserved"] = self.workshop.reserved(self.cluster.node(n["id"]))         # why it never becomes a workshop, or None
         online = [n for n in nodes if n["online"]]
         mem_total = sum(n["memory"]["total"] for n in online)

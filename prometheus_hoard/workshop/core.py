@@ -309,6 +309,10 @@ class Workshop:
                 out.append({"kind": u["kind"], "name": u["name"], "what": (u["commands"] or [""])[0], "since": u["started"], "progress": None, **figures(u)})
         return out
 
+    def at_work(self, node_id: str) -> list[dict[str, Any]]:
+        """Of what a Spark is doing, what would be cut: whoever said so, tasks, and what takes a core or the GPU. The rest waits for somebody."""
+        return [d for d in self._doing(node_id) if d["kind"] in ("agent", "task") or (d.get("cpu") or 0) >= QUIET_CPU or (d.get("gpu_mb") or 0) > 0]
+
     def status(self) -> dict[str, Any]:
         self.touch()
         self.cluster.touch()
@@ -329,7 +333,7 @@ class Workshop:
                 "memory": {"used": mem.get("used"), "total": mem.get("total"), "available": mem.get("available")},
                 "cpu": (m.get("cpu") or {}).get("percent"), "gpu": gpu.get("util"), "temp_c": gpu.get("temp_c"), "power_w": gpu.get("power_w"),
                 "model": {"recipe": h["recipe"], "title": h["title"], "role": "head" if h.get("head") == node.id else "worker"} if h else None,
-                "reserved": self.reserved(node), "agents": len(self.agents(node.id)), "guard": self._guard_view(seen),
+                "reserved": self.reserved(node), "agents": len(self.agents(node.id)), "working": len(self.at_work(node.id)), "guard": self._guard_view(seen),
                 "doing": self._doing(node.id), "copies": len(seen.get("copies") or []), "disk": seen.get("disk"),
                 "ready": {"there": bool(seen.get("exists")), "version": state.get("version") or "", "current": state.get("version") == VERSION,
                           "tools": state.get("tools") or {}} if seen else None,
@@ -495,7 +499,7 @@ class Workshop:
             if old:                                      # what stops is said from the machine, also on one that nobody opened from here
                 self.look(old)
             for n in ids:
-                rows = [d for d in self._doing(n) if d["kind"] in ("agent", "task") or (d.get("cpu") or 0) >= QUIET_CPU or (d.get("gpu_mb") or 0) > 0]
+                rows = self.at_work(n)
                 quiet = len(self._doing(n)) - len(rows)
                 if rows or quiet:
                     out["stops"].append({"node": n, "name": out["names"][n], "working": rows, "quiet": quiet})
@@ -688,7 +692,7 @@ class Workshop:
         """Of these Sparks, the ones that are a workshop with something under way, and what it is."""
         modes, out = self.modes(), {}
         for n in nodes:
-            busy = [d["name"] for d in self._doing(n) if d["kind"] in ("agent", "task") or (d.get("cpu") or 0) >= QUIET_CPU or (d.get("gpu_mb") or 0) > 0] if modes.get(n) == "workshop" else []
+            busy = [d["name"] for d in self.at_work(n)] if modes.get(n) == "workshop" else []
             if busy:
                 out[n] = busy
         return out
@@ -869,7 +873,7 @@ class Workshop:
                 try:
                     while self.clock() < until:
                         self._check_cancel()
-                        left = [d for n in ids for d in self._doing(n) if d["kind"] in ("agent", "task") or (d.get("cpu") or 0) >= QUIET_CPU or (d.get("gpu_mb") or 0) > 0]
+                        left = [d for n in ids for d in self.at_work(n)]
                         if not left:
                             break
                         self._step("warn", text(f"{'Queda' if len(left) == 1 else 'Quedan'} {len(left)} en marcha", f"{len(left)} still running"))
@@ -1111,8 +1115,31 @@ class Workshop:
 
     def outlook(self) -> dict[str, Any]:
         """What another part of this app needs before touching the model: ``modes``, ``changing``, the ``recipe`` that has to come back and ``returns``."""
+        op, modes, self._asked = self.operation, self.modes(), time.monotonic()
+        return {"modes": modes, "changing": bool(op and op["state"] == "running"), "recipe": self.return_recipe(), "returns": self._returns_view(),
+                "working": {n: [d["name"] for d in self.at_work(n)] for n, mode in modes.items() if mode == "free"}}
+
+    def lend(self, want: str = "") -> bool:
+        """Work arrives and no Spark is a workshop. One without a model becomes it by itself: nothing has to be unloaded, so there is nobody to ask."""
         op = self.operation
-        return {"modes": self.modes(), "changing": bool(op and op["state"] == "running"), "recipe": self.return_recipe(), "returns": self._returns_view()}
+        if op and op["state"] == "running" or self.clock() < getattr(self, "_lend_again", 0.0):
+            return False
+        modes = self.modes()
+        free = [n for n in self.cluster.enabled() if n.online and modes.get(n.id) == "free" and not self.reserved(n) and (not want or n.id == want)]
+        if not free:
+            return False
+        self._lend_again = self.clock() + 300
+
+        def room(n: Any) -> tuple[float, float]:
+            m = n.metrics or {}
+            return -((m.get("gpu") or {}).get("util") or 0), (m.get("memory") or {}).get("available") or 0
+
+        try:
+            self.open([max(free, key=room).id], by="task")
+        except SparkError as exc:
+            log.info("workshop lend: %s", exc.message)
+            return False
+        return True
 
     def bring_back(self, why: str = "house") -> dict[str, Any]:
         """The return to the model now, as if its time had come: the same warnings, checks and later tries."""
@@ -1160,7 +1187,8 @@ class Workshop:
         opened = self._any_open()
         running = bool(self.operation and self.operation["state"] == "running")
         every = WATCHED_S if watched or running else IDLE_LOOK_S
-        if (watched or opened or running) and now - getattr(self, "_looked", 0.0) >= every:
+        loose = time.monotonic() - getattr(self, "_asked", -1e9) < 60 and "free" in self.modes().values()      # the first page says who works where there is no model
+        if (watched or opened or running or loose) and now - getattr(self, "_looked", 0.0) >= every:
             self._looked = now
             self.look()
         if self.tasks:

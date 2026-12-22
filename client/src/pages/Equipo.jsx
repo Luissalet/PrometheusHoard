@@ -11,6 +11,7 @@ import { servingHref, recipeHref } from "../components/DeploymentOptions.jsx";
 import { useDeploy } from "../components/deploy.jsx";
 import { openDialog } from "../components/dialogs.js";
 import { alertLine } from "../components/alerts.js";
+import { eventText } from "../event-text.js";
 import PlanList from "../components/Plans.jsx";
 import FabricPairs from "../components/FabricPairs.jsx";
 import Incidents, { incidentHref } from "../components/Incidents.jsx";
@@ -90,7 +91,7 @@ export default function Equipo({ query }) {
           <ul className="eq-lista">
             {news.map((e, i) => (
               <li key={`${e.t}-${i}`} className="row-item">
-                <span className="min-w-0 flex-1 trunc">{eventText(e, t, ov)}</span>
+                <span className="min-w-0 flex-1 trunc">{eventText(e, t, ov, lang)}</span>
                 <span className="help shrink-0">{rel(e.t, lang)}</span>
               </li>
             ))}
@@ -182,7 +183,9 @@ function SparkRow({ node: n, samples, narrow }) {
   const go = (page) => () => { window.location.hash = `#/${page}/${id}`; };
   const models = (n.deployments || []).filter((d) => d.state !== "failed").map((d) => shortName(d.title));
   const shop = ["workshop", "preparing", "closing"].includes(n.mode);
-  const sub = shop ? t(`mode_${n.mode}`) : models.length ? models.join(", ") : n.online ? t("free") : ps.label;
+  const work = n.working || [];
+  const idle = work.length ? t(work.length > 1 ? "no_model_work_n" : "no_model_work", { who: work[0], k: work.length - 1 }) : (n.gpu?.util || 0) >= 10 ? t("no_model_gpu") : t("free");
+  const sub = shop ? t(`mode_${n.mode}`) : models.length ? models.join(", ") : n.online ? idle : ps.label;
   const items = [
     ...(n.reserved && !shop ? [] : [{ label: t(shop ? "to_model" : "to_workshop"), icon: ICONS.wrench, disabled: !!kept || !n.online, onClick: () => { window.location.hash = shop ? "#/taller?go=close" : `#/taller?go=open&nodes=${id}`; } }]),
     { label: t("nav_history"), icon: ICONS.activity, onClick: go("historial") },
@@ -223,13 +226,4 @@ function SparkRow({ node: n, samples, narrow }) {
       <span className="sk-mas"><MenuButton items={items} align="right" label={t("more_of", { name: n.name })} className="btn btn-ghost btn-icon"><Icon d={ICONS.more} size={18} strokeWidth={2.6} /></MenuButton></span>
     </li>
   );
-}
-
-export function eventText(e, t, ov) {
-  const name = (ov?.nodes || []).find((n) => n.id === e.node)?.name || e.name || e.node || "";
-  const recipe = shortName((ov?.deployments || []).find((d) => d.recipe === e.recipe)?.title) || e.recipe || "";
-  const key = e.type === "workshop.changed" ? "ev_workshop_failed" : `ev_${e.type.replace(/\./g, "_")}`;
-  const sparks = (e.nodes || []).map((id) => (ov?.nodes || []).find((n) => n.id === id)?.name || id).join(", ");
-  const text = t(key, { name: name || sparks, title: e.recipe ? shortName(e.title) : e.title || "", recipe: recipe || sparks, target: e.name || e.target || "" });
-  return text === key ? `${e.type} ${name || recipe || e.title || ""}` : text;
 }

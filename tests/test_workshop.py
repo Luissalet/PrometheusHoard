@@ -377,7 +377,7 @@ def test_a_task_waits_for_a_workshop_and_then_runs(loaded, client, call, tmp_pat
     loaded.tasks.kinds = kind(tmp_path)
     up = client.post("/api/workshop/files", files=[("files", ("nota rara?.txt", io.BytesIO(b"hola"), "text/plain"))]).json()["files"][0]
     t = call("workshop_task_start", {"kind": "eco", "inputs": [up["upload"]], "params": {"words": "5"}, "title": "Prueba"})
-    assert t["state"] == "queued" and "Spark en taller" in t["waiting"]["es"] and t["params"] == {"words": 5, "tone": "a"}
+    assert t["state"] == "queued" and "Spark libre" in t["waiting"]["es"] and t["params"] == {"words": 5, "tone": "a"}
     call("workshop_open", {"nodes": ["spark2"]})
     finish(loaded)
     deadline = time.time() + 15
@@ -391,6 +391,37 @@ def test_a_task_waits_for_a_workshop_and_then_runs(loaded, client, call, tmp_pat
     assert loaded.tasks.installed["spark2"] == [f"eco:{loaded.tasks.kinds.get('eco')['version']}"]
     call("workshop_task_remove", {"task": t["id"]})
     assert call("workshop_tasks")["tasks"] == []
+
+
+def test_a_spark_without_a_model_takes_a_task_by_itself(two, call, tmp_path, world):
+    two.tasks.kinds = kind(tmp_path)
+    t = call("workshop_task_start", {"kind": "eco", "params": {"words": "5"}, "title": "Sola"})
+    two.tasks.tick()
+    assert two.workshop.operation["nodes"] == ["spark2"] and not two.workshop.operation.get("unloads")
+    finish(two)
+    deadline = time.time() + 15
+    while time.time() < deadline and t["state"] not in ("done", "failed"):
+        time.sleep(0.05)
+        two.tasks.tick()
+        t = two.tasks.get(t["id"])
+    assert t["state"] == "done" and t["node"] == "spark2", t
+    assert modes(two) == {"spark1": "model", "spark2": "workshop", "spark3": "model"}
+
+
+def test_a_reserved_spark_is_never_lent(two, call, tmp_path):
+    two.workshop.reserved = lambda node: True
+    assert two.workshop.lend() is False and two.workshop.operation is None
+
+
+def test_who_works_without_a_model_is_told_on_the_first_page(two, call, world):
+    world.workshop["spark2"]["uses"] = [
+        {"kind": "copy", "name": "atlas", "processes": 3, "cpu": 240.0, "rss": 2**30, "gpu_mb": 0, "ports": [], "started": 1.0, "commands": ["pytest"]},
+        {"kind": "copy", "name": "quieta", "processes": 1, "cpu": 0.0, "rss": 2**20, "gpu_mb": 0, "ports": [], "started": 1.0, "commands": ["sleep"]}]
+    two.overview()                                       # asked for: the next look goes in
+    two.workshop.tick()
+    row = next(n for n in two.overview()["nodes"] if n["id"] == "spark2")
+    assert row["mode"] == "free" and row["working"] == ["atlas"]
+    assert next(s for s in two.workshop.status()["sparks"] if s["id"] == "spark2")["working"] == 1
 
 
 def test_one_task_at_a_time_on_each_gpu(loaded, call, tmp_path, world):
