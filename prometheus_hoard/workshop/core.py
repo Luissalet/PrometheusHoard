@@ -491,6 +491,9 @@ class Workshop:
             offline = [out["names"][n] for n in ids if not self.cluster.node(n).online]
             out["blockers"] = [text(f"{', '.join(offline)} no contesta", f"{', '.join(offline)} does not answer")] if offline else []
             out.update(recipe=name, title=r["title"], stops=[])
+            old = [n for n in ids if self.cluster.node(n).online and self.clock() - ((self.seen.get(n) or {}).get("read") or 0) > 20]
+            if old:                                      # what stops is said from the machine, also on one that nobody opened from here
+                self.look(old)
             for n in ids:
                 rows = [d for d in self._doing(n) if d["kind"] in ("agent", "task") or (d.get("cpu") or 0) >= QUIET_CPU or (d.get("gpu_mb") or 0) > 0]
                 quiet = len(self._doing(n)) - len(rows)

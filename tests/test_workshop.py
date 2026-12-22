@@ -69,6 +69,16 @@ def test_plan_tells_who_uses_the_model_and_changes_nothing(loaded, call, world):
     assert len(world.jobs) == before and modes(loaded)["spark1"] == "model"
 
 
+def test_what_stops_is_read_from_a_machine_nobody_opened_from_here(loaded, call, world):
+    w = loaded.workshop
+    w.look()
+    for n in w.seen.values():                                    # the page was open a while ago; since then somebody works there by hand
+        n["read"] -= 60
+    world.workshop["spark2"]["uses"] = [{"kind": "copy", "name": "hub-ana", "processes": 3, "cpu": 180.0, "rss": 10**9, "gpu_mb": 0, "ports": [], "started": time.time(), "commands": ["pytest"]}]
+    plan = call("workshop_plan", {"action": "close", "recipe": "glm53-tp3"})
+    assert [(x["node"], [d["name"] for d in x["working"]]) for x in plan["stops"]] == [("spark2", ["hub-ana"])] and plan["grace_s"] == 120
+
+
 def test_open_unloads_prepares_and_leaves_the_doorbell(loaded, call, world):
     call("workshop_open", {"expected": ["glm53-tp3"], "by": "test"})
     op = finish(loaded)
