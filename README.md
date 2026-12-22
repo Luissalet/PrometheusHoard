@@ -41,10 +41,6 @@ It is one app of the Hoard family. Run it on its own or from the Hoard Hub. It p
 - Any recipe loads or unloads when you say (07:00, in two hours, a given day), optionally unloading first whatever uses those Sparks. If they are a workshop it warns and closes it first. The time can be moved or cancelled.
 - It is saved and goes on after the app restarts. What cannot be done yet (a Spark that is off, memory still in use) is tried again every minute for 45 minutes; then you are told and it stays on the first page with Retry.
 
-**On the phone**
-- Four destinations at the bottom (Sparks, Workshop, Models, Serving) and the rest in the menu. Dialogs come up from the bottom, within reach of the thumb. What the watch could not mend is the first thing on the first page. Install it from the browser; it travels compressed.
-- With no network it opens with the last reading and says what time it is from. Actions on the Sparks are off until the network returns: none is kept for later.
-
 **Files and models**
 - **Files**: an explorer with every Spark as a drive: address bar, history, search, details and icon views, hidden files, preview of text, JSON, PDF, images, video and audio, in-place editing of text files, upload by drag and drop, download, new folder and file, rename, cut/copy/paste, properties and a trash per Spark with restore. The explorer limits ordinary file edits to the SSH user's home. Transfers to other Sparks use CX7 when available and the LAN otherwise.
 - **Models**: what is loaded now with its OpenAI-compatible URL; recipes with Load, Unload and Restart; models on each disk with size, architecture, quantisation and context; downloads from Hugging Face with optional file patterns and gated-model access configured in Settings; resumable rsync copies between Sparks over CX7 or the LAN, with an optional destination folder. Track job progress, filter by Spark and state, open details and logs, or cancel a running job.

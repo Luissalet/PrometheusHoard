@@ -41,10 +41,6 @@ Es una app de la familia Hoard. Puedes abrirla por separado o desde el Hoard Hub
 - Cualquier receta se carga o se descarga cuando digas («07:00», dentro de dos horas, un día concreto), con la opción de descargar antes lo que use esas Sparks. Si son taller, primero avisa y lo cierra. Se puede cambiar la hora o cancelar.
 - Se guarda y sigue tras reiniciar la app. Lo que no se puede hacer todavía (una Spark apagada, memoria aún ocupada) se reintenta cada minuto durante 45 minutos; después se avisa y queda en la portada con Reintentar.
 
-**En el móvil**
-- Cuatro destinos abajo (Sparks, Taller, Modelos, Sirviendo) y el resto en el menú. Los diálogos salen desde abajo, al alcance del pulgar. Lo que la vigilancia no ha podido arreglar sale lo primero en la portada. Se instala desde el navegador y viaja comprimida.
-- Sin red se abre con la última lectura y dice de qué hora es. Las acciones sobre las Sparks quedan desactivadas hasta que vuelve: ninguna se guarda para después.
-
 **Archivos y modelos**
 - **Archivos**: un explorador con cada Spark como unidad: barra de direcciones, historial, búsqueda, vistas de detalles e iconos, archivos ocultos, vista previa de texto, JSON, PDF, imágenes, vídeo y audio, edición de archivos de texto, subida arrastrando, descarga, creación de carpetas y archivos, cambio de nombre, cortar/copiar/pegar, propiedades y una papelera por Spark con restauración. El explorador limita la edición de archivos a la carpeta personal del usuario SSH. Los envíos a otras Spark usan CX7 cuando está disponible y la LAN en los demás casos.
 - **Modelos**: lo que está cargado ahora con su URL compatible con OpenAI; recetas con Cargar, Descargar y Reiniciar; modelos de cada disco con tamaño, arquitectura, cuantización y contexto; descargas desde Hugging Face con patrones de archivos opcionales y acceso a modelos restringidos desde Ajustes; copias reanudables con rsync entre Spark por CX7 o por la LAN, con carpeta de destino opcional. Puedes seguir el progreso de los trabajos, filtrarlos por Spark y estado, abrir sus detalles y registros o cancelar un trabajo en curso.
