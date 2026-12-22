@@ -279,8 +279,8 @@ class Post:
         gone = self.gone(self.home) if empty else min(self.gone(target), self.gone(self.home))
         if target != self.home and not empty and gone >= off_s:
             self.why = "the one in charge is off and its work is not here"
-            return self.tell(f"both-{t['n']}", (f"También se ha apagado la {target}", f"Tenía lo escrito desde las {clock(t['since'])}. No sigo desde otra para no partir tus datos en dos: hay que encender la {target} o la {self.home}."),
-                             (f"{target} is off too", f"It had what was written since {clock(t['since'])}. Nobody carries on elsewhere so your data is not split in two: switch on {target} or {self.home}."))
+            return self.tell(f"both-{t['n']}", (f"Tampoco contesta la {target}", f"Tenía lo escrito desde las {clock(t['since'])}. No sigo desde otra para no partir tus datos en dos: hay que encender la {target} o la {self.home}."),
+                             (f"{target} does not answer either", f"It had what was written since {clock(t['since'])}. Nobody carries on elsewhere so your data is not split in two: switch on {target} or {self.home}."))
         first = [n for n, d in self.nodes.items() if d["role"] == "stand" and d["order"] < self.order_of(self.me) and not (empty and n == target)]
         need = off_s + sum(off_s * (0.3 if self.fresh(n) else 0.05) for n in first)
         if gone < need:
@@ -381,13 +381,13 @@ class Post:
         name = (load("trip.json", {}) or {}).get("name") if self.trip_up else ""
         hub = f"{name}:{self.conf['trip']['port']}" if name else ""
         lost = max(0.0, t.get("gone_at", t["since"]) - t.get("until", t["since"]))
-        es = [f"Con todo hasta las {clock(t['until'])}." if t.get("until") else "", "" if planned else f"Falta encender la {src} con su botón; hasta entonces no hay modelo.",
+        es = [f"Con todo hasta las {clock(t['until'])}." if t.get("until") else "", "" if planned else f"Hay que encender la {src} con su botón; hasta entonces no hay modelo.",
               "" if (t.get("door") or {}).get("ok") else "Desde fuera de casa aún no se puede abrir.", f"El Hub, en {hub}." if hub else ""]
         en = [f"With everything up to {clock(t['until'])}." if t.get("until") else "", "" if planned else f"{src} still needs its button pressed; there is no model until then.",
               "" if (t.get("door") or {}).get("ok") else "It cannot be opened from outside home yet.", f"The Hub, at {hub}." if hub else ""]
         self.log(f"carrying on; what may be missing: {lost:.0f} s")
-        self.tell(f"carry-{t['n']}", (f"{names} siguen en la {self.me}" if planned else f"La {src} se ha apagado. {names} siguen en la {self.me}", " ".join(x for x in es if x)),
-                  (f"{names_en} go on in {self.me}" if planned else f"{src} is off. {names_en} go on in {self.me}", " ".join(x for x in en if x)), (t.get("door") or {}).get("url") or "")
+        self.tell(f"carry-{t['n']}", (f"{names} siguen en la {self.me}" if planned else f"La {src} no contesta. {names} siguen en la {self.me}", " ".join(x for x in es if x)),
+                  (f"{names_en} go on in {self.me}" if planned else f"{src} does not answer. {names_en} go on in {self.me}", " ".join(x for x in en if x)), (t.get("door") or {}).get("url") or "")
 
     def carry_on(self):
         t = self.term
@@ -630,10 +630,10 @@ class Post:
                 self.log(f"turn: {type(exc).__name__}: {exc}"[:300])
             # From here it is measured for how long nobody saw this machine: only while somebody does, and only while it is clear.
             if t0 - stamped >= self.look_s and self.cleared and self.peers():
-                stamped = t0
+                stamped, ago = t0, min(self.mono() - self.heard[n] for n in self.heard)
                 with contextlib.suppress(OSError):
                     with open(os.path.join(HERE, "alive.tmp"), "w", encoding="ascii") as fh:
-                        json.dump({"at": self.wall()}, fh)
+                        json.dump({"at": self.wall() - ago}, fh)
                     os.replace(os.path.join(HERE, "alive.tmp"), os.path.join(HERE, "alive.json"))
             self.stopping.wait(max(0.1, self.look_s - (time.monotonic() - t0)))
         self.mover.stop_flows()

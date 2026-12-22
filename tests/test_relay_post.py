@@ -209,7 +209,7 @@ def test_home_goes_off_another_goes_on_and_home_brings_back_everything_even_its_
     h.until(lambda: (h.view("B").get("term") or {}).get("ready"))
     lost = before - set(h.rows("B"))
     assert "last-words" in lost and len(lost) < 40           # 20 rows a second: less than two seconds of work
-    assert [x[0] for x in h.phone()] == ["B"] and "La A se ha apagado. Faustus siguen en la B" in h.phone()[0][1]["title"]
+    assert [x[0] for x in h.phone()] == ["B"] and "La A no contesta. Faustus siguen en la B" in h.phone()[0][1]["title"]
     assert h.view("C")["term"]["holder"] == h.view("D")["term"]["holder"] == "B"
     h.up("A", "2")                                           # home comes back: it does not touch anything
     time.sleep(3)
@@ -270,6 +270,30 @@ def test_in_doubt_nothing_moves(house):
     h.up("B", "2")
     time.sleep(OFF * 2)
     assert h.writing() == ["A"] and h.view("B")["term"]["n"] == 1 and "cut off" in h.view("B")["why"]
+
+
+def test_home_cut_off_from_everybody_stops_before_the_others_start_and_stays_stopped(house):
+    """It is on and writing, but it sees nobody and has no way out."""
+    h, post = house, house.base / "A" / "relay" / "post.py"
+    h.down("A")
+    post.write_text(post.read_text().replace("out=way_out", "out=lambda: False"))
+    h.up("A", "2")
+    h.until(lambda: h.writing() == ["A"] and h.cmd("A", "may-start", "app") == 0)
+    time.sleep(1)
+    for n in "BCD":
+        h.down(n)
+    t0 = time.time()
+    h.until(lambda: h.writing() == [], OFF * 2)
+    assert OFF * 0.6 < time.time() - t0 < OFF
+    end = time.time() + OFF
+    while time.time() < end:
+        assert h.writing() == [] and not (post.parent / "cleared.json").exists()
+        time.sleep(0.1)
+    assert h.view("A")["phase"] == "asking" and post.with_name("post.log").read_text().count("stepping aside") == 1
+    for n in "BCD":
+        h.up(n)
+    h.until(lambda: h.writing() == ["A"], 20)
+    assert h.view("A")["term"]["n"] == 1
 
 
 def test_moving_on_purpose_loses_nothing_and_what_cannot_start_goes_back(house):
