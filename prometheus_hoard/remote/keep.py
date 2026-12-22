@@ -81,12 +81,22 @@ def note(**row):
 
 
 # ----------------------------------------------------------------------------------------------- where the data is
-def copy_db(src, dst):
-    """SQLite's online copy: whole and coherent with the app open and writing."""
-    a = sqlite3.connect(f"file:{src}?mode=ro", uri=True, timeout=60)
+class Held(Exception):
+    """A database that the program using it never lets go of, as a browser does with those of its profile."""
+
+
+def copy_db(src, dst, wait=20.0):
+    """SQLite's online copy: whole and coherent with the app open and writing. ``Held`` when nobody lets it be read in ``wait`` seconds:
+    left to itself, SQLite would ask again for ever."""
+    a = sqlite3.connect(f"file:{src}?mode=ro", uri=True, timeout=min(wait, 5.0))
     b = sqlite3.connect(dst)
+    until = time.monotonic() + wait
+
+    def turn(status, _left, _total):
+        if status in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED) and time.monotonic() >= until:
+            raise Held(src)
     try:
-        a.backup(b)
+        a.backup(b, progress=turn, sleep=0.1)
         b.execute("PRAGMA journal_mode=DELETE")
     finally:
         a.close()
@@ -121,6 +131,7 @@ def scan(a):
     shutil.rmtree(stage, ignore_errors=True)
     os.makedirs(stage, mode=0o700)
     files, links, folders, dbs, bad = [], [], [], {}, []
+    held = set()                                            # folders with a database that nobody lets go of: the ones beside it are asked only once
     for base in a.get("parts") or ["."]:
         top = os.path.normpath(os.path.join(root, base))
         shut = lambda exc: bad.append({"p": os.path.relpath(exc.filename or top, root), "error": f"{type(exc).__name__}: {exc}"[:200]})  # noqa: E731 - a folder that cannot be opened is said, not passed over
@@ -151,7 +162,11 @@ def scan(a):
                     if st.st_size and is_db(full):
                         name = str(len(dbs)) + ".db"
                         try:
-                            copy_db(full, os.path.join(stage, name))
+                            copy_db(full, os.path.join(stage, name), 0.2 if here in held else float(a.get("wait", 20)))
+                        except Held:                            # its bytes as they are now: a browser mends its own on opening
+                            held.add(here)
+                            row["held"] = True
+                            os.unlink(os.path.join(stage, name))
                         except sqlite3.DatabaseError as exc:    # damaged or not SQLite after all: its bytes go as they are, and it is said
                             bad.append({"p": rel, "error": str(exc)[:200]})
                         else:
