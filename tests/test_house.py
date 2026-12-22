@@ -436,4 +436,11 @@ def test_what_is_left_on_each_spark(house, step, world, call, services, monkeypa
     assert sent["spark1"]["cool.json"]["ceiling_mhz"] == 2000 and sent["spark2"]["cool.json"]["ceiling_mhz"] == 2200
     assert [sent[n]["lookout.json"]["role"] for n in ("spark3", "spark1", "spark2")] == ["near", "far", "far"]
     assert [sent[n]["lookout.json"]["order"] for n in ("spark1", "spark2")] == [1, 2] and sent["spark1"]["lookout.json"]["hosts"]
+    call("settings_set", {"house_brake": False})
+    left.clear()
+    res = call("house_install")
+    assert res["ok"] and res["brakes"] == [] and len(res["lookouts"]) == 3 and all(any("cool.py --off" in c for c, _ in left[n]) for n in left)
+    assert next(r for r in house.ready()["rows"] if r["id"] == "brake")["ok"] is None
+    call("settings_set", {"house_brake": True})
+    assert call("house_install")["brakes"] == ["spark1", "spark2", "spark3"]
     assert call("house_uninstall") == {"ok": True} and house.data["lookouts"] == [] and any("--off" in c for c, _ in left["spark2"])

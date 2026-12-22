@@ -369,6 +369,7 @@ class SettingsSetArgs(BaseModel):
     house_copy_at: Optional[str] = Field(None, description="Time of the copy, HH:MM.")
     house_copy_to: Optional[str] = Field(None, description="Spark id that keeps the copies; empty for the one with most room.")
     house_copy_keep: Optional[int] = Field(None, description="Nights kept (1 to 60).")
+    house_brake: Optional[bool] = Field(None, description="The brake against heat inside each Spark; house_install puts it or takes it out.")
     house_copy_skip: Optional[list[str]] = Field(None, description="More names of files and folders to leave out of the copy (patterns such as *.mp4).")
     house_report: Optional[str] = Field(None, description="The line of the day on the phone: away, always or never.")
     house_report_at: Optional[str] = Field(None, description="Time of that line, HH:MM.")

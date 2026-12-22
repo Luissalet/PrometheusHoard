@@ -62,9 +62,12 @@ class Views:
         cools = {n.id: (self.looks.get(n.id) or {}).get("cool") or {} for n in self.nodes()}
         bare = [self.name(k) for k, c in cools.items() if not c.get("alive")]
         weak = [self.name(k) for k, c in cools.items() if c.get("alive") and c.get("clocks") is False]
-        add("brake", not bare and not weak, t(f"Sin freno contra el calor: {join(bare, 'es')}" if bare else f"El freno no puede bajar el reloj en {join(weak, 'es')}" if weak else "Todas frenan antes de apagarse por calor",
-                                              f"No brake against heat: {join(bare, 'en')}" if bare else f"The brake cannot lower the clock on {join(weak, 'en')}" if weak else "All of them slow down before the heat turns them off"),
-            t("Ponerlo", "Install it") if bare else None, "install" if bare else "")
+        if not self.opt("brake"):
+            add("brake", None, t("El freno contra el calor está apagado", "The brake against heat is switched off"), t("Se enciende en Ajustes", "It is switched on in Settings"))
+        else:
+            add("brake", not bare and not weak, t(f"Sin freno contra el calor: {join(bare, 'es')}" if bare else f"El freno no puede bajar el reloj en {join(weak, 'es')}" if weak else "Todas frenan antes de apagarse por calor",
+                                                  f"No brake against heat: {join(bare, 'en')}" if bare else f"The brake cannot lower the clock on {join(weak, 'en')}" if weak else "All of them slow down before the heat turns them off"),
+                t("Ponerlo", "Install it") if bare else None, "install" if bare else "")
         tight = [v["name"] for k, v in self.data["troubles"].items() if k.startswith("disk:") and v.get("open")]
         add("disk", not tight, t("Hay disco de sobra" if not tight else f"Poco disco en {join(tight, 'es')}", "Plenty of disk" if not tight else f"Little disk on {join(tight, 'en')}"))
         left = [r for r in rows if r["ok"] is False]

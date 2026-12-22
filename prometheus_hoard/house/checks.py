@@ -313,7 +313,7 @@ class Checks:
         if last.get("to") and last["to"] > told.get(node_id, self.data["since"]) and last["to"] - last["from"] > 60:
             told[node_id] = last["to"]
             self.write("brake", f"brake:{node_id}", name, last["from"], ended=last["to"], peak=last.get("peak_c"), minor=last["to"] - last["from"] < 1800)
-        self.observe(f"brake:{node_id}", not cool["alive"], now, kind="brake-off", name=name, confirm=3, quiet=True, repair=lambda: self.install([node_id], lookouts=False))
+        self.observe(f"brake:{node_id}", not cool["alive"] and self.opt("brake"), now, kind="brake-off", name=name, confirm=3, quiet=True, repair=lambda: self.install([node_id], lookouts=False))
 
     def _heat(self, now: float) -> None:
         """The brake holds the clocks inside each Spark. When even that is not enough, the model rests; a machine that goes off from heat does not come back by itself."""

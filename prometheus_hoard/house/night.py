@@ -220,12 +220,17 @@ class Night:
             raise SparkError("remote_failed", f"{node.conf['name']}: {name} could not be installed.", hint=(res.err or res.out)[-200:])
 
     def install(self, nodes: Optional[list[str]] = None, *, lookouts: bool = True) -> dict[str, Any]:
-        """The brake on every Spark, one lookout beside this app and one on each of two others. Asking again only refreshes them."""
+        """The brake on every Spark (unless it is switched off in the settings), one lookout beside this app and one on each of two others. Asking again only refreshes them."""
         here, failed = self.here(), {}
         chosen = [self.s.cluster.node(n) for n in nodes] if nodes else [n for n in self.nodes() if n.online]
         caps = self.opt("gpu_cap")
         for node in chosen:
             try:
+                if not self.opt("brake"):
+                    if node.id in self.data["brakes"]:
+                        node.transport.run(f"cd {PLACE} && python3 cool.py --off; rm -f cool.json", timeout=60)
+                        self.data["brakes"].remove(node.id)
+                    continue
                 self._leave(node, "cool.py", (FOLDER / "cool.py").read_text(encoding="utf-8"))
                 self._leave(node, "cool.json", json.dumps({"ceiling_mhz": caps.get(node.id) or self.s.settings["workshop_gpu_mhz"] or None, "work": self.s.settings["workshop_dir"],
                                                                "guard": self.s.settings["remote_dir"].rstrip("/") + "/workshop/guard.json"}))

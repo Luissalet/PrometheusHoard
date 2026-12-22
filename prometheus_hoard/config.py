@@ -97,6 +97,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "house_mode": "auto",            # away or home; auto: away without the Hub of the PC for two hours, or on a trip
     "house_lang": "es",              # language of what is sent to the phone: es, en
     "house_ask_min": 10,             # minutes between two questions to the model
+    "house_brake": True,             # a small program in each Spark lowers its clocks before the heat turns it off (needs sudo without a password)
     "house_copy": True,              # copy every night the data of the apps that live on a Spark to another one, and prove it can be restored
     "house_copy_at": "04:30",
     "house_copy_to": "",             # the Spark that keeps the copies; empty = the one with most room
@@ -297,7 +298,7 @@ def normalize_house(data: dict[str, Any], ids: list[str], changes: dict[str, Any
         data["house_copy_to"] = ""
     if "house_gpu_cap" not in changes:
         data["house_gpu_cap"] = {k: v for k, v in data["house_gpu_cap"].items() if k in ids}
-    for key in ("house_watch", "house_copy"):
+    for key in ("house_watch", "house_brake", "house_copy"):
         data[key] = bool(data[key])
     for key, choices in (("house_mode", ("auto", "away", "home")), ("house_report", ("away", "always", "never")), ("house_lang", ("es", "en"))):
         if data[key] not in choices:
