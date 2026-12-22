@@ -368,6 +368,8 @@ class House(Checks, Serving, Night, Views):
             return [self.s.power.act(n, "wake") for n in a["nodes"]]
         if what == "reload":
             return self.reload(a.get("recipe") or (self.data.get("wanted") or {}).get("recipe") or self.s.workshop.return_recipe())
+        if what == "queue":
+            return self._mend_queue()
         if what == "leave":
             want, self.data["wanted"] = self.data.get("wanted"), None
             self.forget("model")

@@ -198,6 +198,23 @@ def test_a_model_that_does_not_come_back_ends_in_one_notice(house, step, model, 
     assert world.pushes[0]["title"] == "El modelo no vuelve" and [a["action"] for a in world.pushes[0]["actions"]] == ["reload", "leave"]
 
 
+def test_a_queue_that_hangs_is_restarted_and_then_the_app(house, step, model, world, services, monkeypatch):
+    """The model answers and the address everybody takes to it does not: that is another trouble, with its own cure."""
+    from types import SimpleNamespace
+    did, stuck, quiz = [], [True], world.quiz
+    monkeypatch.setattr(services, "modelq", SimpleNamespace(listening=True, port=8887, error="", start=lambda: did.append("start"), stop=lambda: did.append("stop"), wait_up=lambda t: True,
+                                                            catalog=services.modelq.catalog))
+    house.doctor.asker = lambda url, name, headers=None: quiz(url, name) if not headers else {"kind": "silent", "error": "no word"} if stuck[0] else {"kind": "ok"}
+    step(14)
+    assert did == ["stop", "start"] and world.home["mended"][-1] == ("spark3", "restart", "prometheus")
+    assert not any(r.get("tries") for r in house.data["log"] if r["kind"] == "model") and "model" not in house.data["troubles"]
+    step(6)
+    assert [p["title"] for p in world.pushes] == ["Las apps no llegan al modelo"] and "Reiniciar la cola" == world.pushes[0]["actions"][0]["title"]
+    stuck[0] = False
+    step(4)
+    assert house.status()["notices"] == [] and ("queue", True) in kinds(house) and "atascó" in house.line()["text"]["es"]
+
+
 def test_a_busy_model_is_not_a_hung_one(world):
     page = {"gen": 0}
 

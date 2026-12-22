@@ -52,6 +52,8 @@ def happened(h: dict[str, Any], now: float) -> Text:
     if kind == "model":
         what = {"garbage": t("empezó a escribir sin sentido", "started writing nonsense"), "silent": t("se quedó colgado", "hung")}.get(h.get("how") or "", t("dejó de contestar", "stopped answering"))
         return t(f"El modelo {what['es']} {at['es']} y se volvió a cargar", f"The model {what['en']} {at['en']} and was loaded again")
+    if kind == "queue":
+        return t(f"La cola del modelo se atascó {at['es']} y volvió en {took}", f"The queue of the model got stuck {at['en']} and was back in {took}")
     if kind == "app":
         what = t("se colgó", "hung") if h.get("how") == "hung" else t("se cayó", "fell")
         return t(f"{name} {what['es']} {at['es']} y volvió en {took}", f"{name} {what['en']} {at['en']} and was back in {took}")

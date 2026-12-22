@@ -52,7 +52,8 @@ def judge(said: str, thought: str, expected: str) -> str:
     return "wrong"
 
 
-def ask(base_url: str, model: str, *, rng: Any = random, transport: Any = None, first_s: float = FIRST_TOKEN_S, whole_s: float = WHOLE_S) -> dict[str, Any]:
+def ask(base_url: str, model: str, *, rng: Any = random, transport: Any = None, first_s: float = FIRST_TOKEN_S, whole_s: float = WHOLE_S,
+        headers: Optional[dict[str, str]] = None) -> dict[str, Any]:
     """One question, read as it comes: ``{kind, text, first_s, seconds, tokens, error}``."""
     import httpx
 
@@ -63,7 +64,7 @@ def ask(base_url: str, model: str, *, rng: Any = random, transport: Any = None, 
                                 "seconds": round(time.monotonic() - t0, 2), "tokens": count, "expected": expected, **more}
     try:
         with httpx.Client(timeout=httpx.Timeout(first_s, connect=5.0), transport=transport) as client:
-            with client.stream("POST", base_url.rstrip("/") + "/chat/completions",
+            with client.stream("POST", base_url.rstrip("/") + "/chat/completions", headers=headers,
                                json={"model": model, "messages": [{"role": "user", "content": text}], "max_tokens": TOKENS, "temperature": 0, "stream": True,
                                      "chat_template_kwargs": {"thinking": False, "enable_thinking": False}}) as r:
                 if r.status_code != 200:

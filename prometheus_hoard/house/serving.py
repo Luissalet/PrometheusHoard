@@ -14,6 +14,7 @@ from .words import t
 log = logging.getLogger("prometheus.house")
 MODEL_WAITS = (0.0, 900.0, 2700.0)
 REST_S, REST_MAX_S = 480.0, 2400.0
+THROUGH_QUEUE = {"X-Hoard-App": "prometheus", "X-Hoard-For": "house-check", "X-Hoard-Class": "sight", "X-Hoard-Fresh": "1", "X-Hoard-Wait": "20"}
 
 
 class Serving:
@@ -67,20 +68,56 @@ class Serving:
             self.data["resting"] = None
             self.observe("model", True, now, kind="model", name=name, confirm=1, how="silent", waits=MODEL_WAITS, repair=lambda: self.reload(name), tell=lambda tr: self._model_words(tr, name))
             return
-        if now - self._ask_at < (60.0 if "model" in self.data["troubles"] else 60.0 * self.opt("ask_min")) or "ask" in self._busy:
+        if now - self._ask_at < (60.0 if {"model", "queue"} & self.data["troubles"].keys() else 60.0 * self.opt("ask_min")) or "ask" in self._busy:
             return
         self._ask_at, self._busy["ask"] = now, {"since": now}
 
         def work() -> None:
             try:
                 r = self.s.recipes.load(name)
-                self.answer(name, self.doctor.look(self.s.recipes.base_url(r) + r["api_path"], r["served_model_name"]))
+                seen = self.doctor.look(self.s.recipes.base_url(r) + r["api_path"], r["served_model_name"])
+                self.answer(name, seen)
+                if seen["state"] == "ok":
+                    self._queue(name, r["served_model_name"])
             except Exception as exc:  # noqa: BLE001
                 log.warning("house: asking the model: %s", exc)
             finally:
                 self._busy.pop("ask", None)
 
         threading.Thread(target=work, name="house-ask", daemon=True).start()
+
+    def _queue(self, recipe: str, model: str) -> None:
+        """The model works; now the way everybody takes to it. Asked as something on screen, so that background work does not hold it back."""
+        q, first = self.s.modelq, (self.s.router.catalog().get("chat") or {}).get("first")
+        if not self.s.settings["queue_enabled"] or first != recipe or (self.s.world is not None and not q.listening):
+            return self.forget("queue")
+        address, got = f"http://127.0.0.1:{q.port or self.s.settings['queue_port']}/v1", {}
+        for i in range(2):
+            if i:
+                self.sleep(10.0)
+            got = self.doctor.asker(address, model, headers=THROUGH_QUEUE)
+            if got["kind"] in ("ok", "wrong"):                    # whether it adds up well has just been seen
+                break
+        self.observe("queue", got["kind"] not in ("ok", "wrong"), self.clock(), kind="queue", detail=q.error or str(got.get("error") or ""), confirm=1, good=1, waits=(0.0, 120.0), settle_s=120.0,
+                     repair=self._mend_queue, tell=lambda tr: {
+                         "title": t("Las apps no llegan al modelo", "The apps do not reach the model"),
+                         "body": t(f"El modelo contesta, pero su cola no. {tr.get('detail') or ''}".strip(), f"The model answers, but its queue does not. {tr.get('detail') or ''}".strip()),
+                         "actions": [{"id": "queue", "label": t("Reiniciar la cola", "Restart the queue"), "do": "queue", "args": {}}]})
+
+    def _mend_queue(self) -> dict[str, Any]:
+        """The queue alone, which loses nothing else; when its thread does not even let go, or that was not enough, the whole app by its service."""
+        q, here = self.s.modelq, self.here()
+        self._ask_at = 0.0
+        if (self.data["troubles"].get("queue") or {}).get("tries", 1) <= 1 or not here:
+            old = getattr(q, "_thread", None)
+            q.stop()
+            if old is None or not old.is_alive():
+                q.start()
+                return {"ok": q.wait_up(15.0) and not q.error, "error": q.error}
+            if not here:
+                return {"ok": False, "error": "its thread is blocked: Prometheus has to be restarted"}
+        self._save()
+        return self.helper(here, "mend", what="restart", unit="prometheus", timeout=130)
 
     def answer(self, name: str, seen: dict[str, Any]) -> None:
         now = self.clock()
