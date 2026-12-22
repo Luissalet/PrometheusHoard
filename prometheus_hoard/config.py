@@ -67,6 +67,14 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "show_system": False,            # the explorer starts at the home folder; true shows "/" too (read-only outside home)
     "trash_dir": "~/.prometheus-trash",
     "remote_dir": "~/sparks",        # where recipes and job logs are copied on each Spark
+    # Limits of a Spark while it is a workshop: the GPU and every core at full at once shut these machines down by heat.
+    "workshop_cores": 9,             # cores for everything the person's user runs there
+    "workshop_cores_gpu": 4,         # the same while its GPU works: one or the other at full, never both
+    "workshop_agents_max": 16,       # agents at once on one Spark
+    "workshop_cut_c": 82.0,          # GPU temperature at which its GPU jobs are paused until it cools; a DGX Spark's GPU is rated up to 83
+    "workshop_board_cut_c": 97.0,    # the same for the hottest sensor of the board, which shuts the machine down at 105
+    "workshop_gpu_mhz": 2200,        # ceiling of the GPU clock (0 = as it is)
+    "workshop_reserved": ["auto"],   # Sparks that are never a workshop; auto: the one where this app runs, with the services of the house
     "workshop_dir": "~/work",        # the folder of each Spark where agents and heavy work live while it is a workshop
     "ssh_timeout_s": 8.0,
     "default_endpoint": "",          # recipe whose endpoint is advertised first to Faustus and the family

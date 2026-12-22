@@ -166,7 +166,7 @@ def look():
     except OSError:
         disk = None
     return {"root": ROOT, "exists": env, "state": load(STATE) or {}, "uses": uses, "copies": copies, "disk": disk,
-            "notice": load(NOTICE), "bell": bell_state(), "available": available(), "time": time.time()}
+            "notice": load(NOTICE), "bell": bell_state(), "guard": guard_state(), "available": available(), "time": time.time()}
 
 
 def _mtime(path):
@@ -235,6 +235,56 @@ def free():
                 top.append((int(stat[21]) * PAGE, int(entry), words(argv)))
     top.sort(reverse=True)
     return {"available": available(), "cache": all(done), "top": [{"rss": r, "pid": p, "command": c} for r, p, c in top[:5]]}
+
+
+def gpu_cap():
+    """Hold the GPU clock under a ceiling, or let it go (``mhz`` 0). It lasts until the next restart of the machine."""
+    mhz = int(ARGS.get("mhz") or 0)
+    res = subprocess.run(["sudo", "-n", "nvidia-smi", *(["-lgc", f"0,{mhz}"] if mhz else ["-rgc"])], capture_output=True, text=True, timeout=20)
+    return {"ok": res.returncode == 0, "mhz": mhz, "said": (res.stdout + res.stderr).strip()[-200:]}
+
+
+# ------------------------------------------------------------------------------------------------ the guard against the heat
+UNIT, GUARD = "taller-guard", os.path.join(BELL, "guard.json")
+
+
+def guard_state():
+    data = load(GUARD) or {}
+    return {**data, "up": bool(data) and time.time() - float(data.get("at") or 0) < 15}
+
+
+def guard_stop():
+    res = subprocess.run(["sudo", "-n", "systemctl", "stop", UNIT], capture_output=True, text=True, timeout=30)
+    end = time.time() + 8
+    while time.time() < end and os.path.exists(GUARD) and guard_state()["up"]:
+        time.sleep(0.2)
+    return {"up": False, "ok": res.returncode in (0, 5)}
+
+
+def cores_now():
+    """The limit of cores the person's processes have now; None when there is none."""
+    text = subprocess.run(["systemctl", "show", f"user-{os.getuid()}.slice", "-p", "CPUQuotaPerSecUSec"], capture_output=True, text=True, timeout=10).stdout.strip()
+    m = re.search(r"=(?:(\d+)min)?\s*(?:([\d.]+)s)?\s*(?:([\d.]+)ms)?$", text)
+    return (int(m[1] or 0) * 60 + float(m[2] or 0) + float(m[3] or 0) / 1000 or None) if m else None
+
+
+def guard_start():
+    """``guard.py`` as a service of the system: it lives outside the cores it hands out, and comes back if it dies."""
+    guard_stop()
+    os.makedirs(BELL, exist_ok=True)
+    code, conf = os.path.join(BELL, "guard.py"), os.path.join(BELL, "guard-config.json")
+    with open(code, "w", encoding="utf-8") as fh:
+        fh.write(ARGS["code"])
+    with open(conf, "w", encoding="utf-8") as fh:
+        json.dump({**ARGS["config"], "root": ROOT, "state": GUARD, "uid": os.getuid(), "had": cores_now()}, fh)
+    res = subprocess.run(["sudo", "-n", "systemd-run", f"--unit={UNIT}", "--collect", "-p", "Restart=always", "-p", "RestartSec=2", "/usr/bin/python3", code, conf],
+                         capture_output=True, text=True, timeout=30)
+    end = time.time() + 12
+    while res.returncode == 0 and time.time() < end:
+        if guard_state()["up"]:
+            return guard_state()
+        time.sleep(0.3)
+    return {"up": False, "error": (res.stderr or res.stdout or "it did not start").strip()[-300:]}
 
 
 # ------------------------------------------------------------------------------------------------ the doorbell
@@ -306,7 +356,7 @@ def outputs():
     return {"files": files[:400], "result": load(os.path.join(ROOT, "jobs", ARGS["task"], "result.json"))}
 
 
-OPS = {"look": look, "stop": stop, "free": free, "notice": notice, "outputs": outputs, "bell_start": bell_start, "bell_stop": bell_stop,
+OPS = {"look": look, "stop": stop, "free": free, "notice": notice, "outputs": outputs, "gpu_cap": gpu_cap, "guard_start": guard_start, "guard_stop": guard_stop, "bell_start": bell_start, "bell_stop": bell_stop,
        "bell_message": bell_message}
 try:
     print(json.dumps(OPS[ARGS.get("op", "look")]()))

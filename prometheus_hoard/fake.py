@@ -703,13 +703,23 @@ class FakeTransport:
             if op == "bell_message":
                 d["bell"]["message"] = args.get("message")
                 return d["bell"]
+            if op == "guard_start":
+                d["guard"] = {"up": True, "level": "ok", "cores": args["config"]["cores"], "of": 20, "gpu_c": 45.0, "board_c": 50.0, "gpu_busy": False, "cuts": 0, "last_cut": None, "paused": []}
+                return d["guard"]
+            if op == "guard_stop":
+                d["guard"] = {"up": False}
+                return d["guard"]
+            if op == "gpu_cap":
+                d["gpu_mhz"] = args.get("mhz")
+                return {"ok": True, "mhz": args.get("mhz")}
             if op == "outputs":
                 base = self._sftp._p(f"{args['root'].replace('~', HOME, 1)}/jobs/{args['task']}")
                 files = [{"name": p.name, "path": self._remote(str(p)), "size": p.stat().st_size} for p in sorted((base / "out").glob("*")) if p.is_file()]
                 result = base / "result.json"
                 return {"files": files, "result": json.loads(result.read_text(encoding="utf-8")) if result.exists() else None}
             return {"root": args["root"], "exists": bool(d["state"]), "state": d["state"], "uses": [dict(u) for u in d["uses"]], "copies": d.get("copies") or [],
-                    "disk": {"total": 4 * 10**12, "free": 37 * 10**11}, "notice": d["notice"], "bell": d["bell"], "available": free, "time": time.time()}
+                    "disk": {"total": 4 * 10**12, "free": 37 * 10**11}, "notice": d["notice"], "bell": d["bell"],
+                    "guard": d.get("guard") or {"up": False}, "available": free, "time": time.time()}
 
     def _op_jobs(self, args: dict[str, Any]) -> Any:
         op = args.get("op", "status")

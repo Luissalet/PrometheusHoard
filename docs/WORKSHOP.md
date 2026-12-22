@@ -28,6 +28,22 @@ Loading a recipe from any other place works too: `Recipes.make_room` takes the d
 
 How long loading takes is learned from every load. Until there is one, `"load_s"` in `recipe.json` gives the first estimate.
 
+## Limits
+
+A Spark with its GPU and every core at full shuts itself down by heat, so a workshop has limits. They are settings and end when the model comes back.
+
+| Setting | Value | What it does |
+| --- | --- | --- |
+| `workshop_cores` | 9 | cores for everything the person's user runs there (`CPUQuota` of its slice) |
+| `workshop_cores_gpu` | 4 | the same while the GPU works, or when it is getting warm |
+| `workshop_cut_c` | 82 °C | the GPU jobs of the workshop are paused (nothing is lost) and two cores are left until it is 8 degrees cooler |
+| `workshop_board_cut_c` | 97 °C | the same for the hottest sensor of the board: at 105 the machine shuts itself down |
+| `workshop_gpu_mhz` | 2200 | ceiling of the GPU clock; 0 leaves it alone |
+| `workshop_agents_max` | 16 | agents at once on one Spark; `workshop_hold` refuses the next one and says where there is room |
+| `workshop_reserved` | `auto` | Sparks never offered: the one where this app runs, with the services of the house |
+
+`remote/guard.py` keeps the first three on the Spark itself, as a service of the system, so they hold with this app closed. The queue adds its part: a GPU job and a heavy one on the processor never share a Spark, and nothing begins on a hot one. Commands that are heavy on the processor go behind `pesado` (on the path of the workshop), which lets a few run at once and queues the rest.
+
 ## Heavy jobs
 
 `workshop_task_start {kind, inputs, params, node}` queues one. It waits for a Spark that is a workshop and has room (one GPU job per Spark, memory and cores counted), its files are carried there, the kind is installed the first time and it runs as a detached job. Programs and weights that another Spark already has are brought from it. A job that did not fit in memory waits and tries again.

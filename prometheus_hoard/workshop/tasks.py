@@ -29,7 +29,7 @@ from .kinds import Kinds
 log = logging.getLogger("prometheus.workshop.tasks")
 FINAL = ("done", "failed", "cancelled")
 KEEP = 300
-CORES, SPARE_GB = 18, 6.0
+HEAVY, SPARE_GB = 8, 6.0       # cores from which a job counts as heavy on the processor
 UPLOAD_LIMIT = 40 * 2**30
 NO_ROOM = re.compile(r"out of memory|OutOfMemory|MemoryAllocation|Cannot allocate memory", re.I)
 ROOM_TRIES, ROOM_WAIT_S = 3, 90.0       # memory is shared with whatever else runs on the Spark: a task that did not fit waits and tries again
@@ -202,11 +202,21 @@ class Tasks:
             gpu_task = next((t for t in here if self._needs(t)["gpu"]), None)
             free = ((node.metrics or {}).get("memory") or {}).get("available") or 0
             promised = sum(self._needs(t)["memory_gb"] for t in here if self.clock() - (t["started"] or self.clock()) < 90) * 1e9     # they have not taken it yet
-            if needs["gpu"] and gpu_task:
+            gpu = (node.metrics or {}).get("gpu") or {}
+            heat, cores = gpu.get("temp_c") or 0, self.cluster.settings["workshop_cores"]
+            guard = (self.workshop.seen.get(node.id) or {}).get("guard") or {}
+            heavy = next((t for t in here if not self._needs(t)["gpu"] and self._needs(t)["cores"] >= HEAVY), None)
+            if heat >= self.cluster.settings["workshop_cut_c"] - 6 or guard.get("up") and guard.get("level") == "cut":
+                reasons.append(text(f"{name}: está a {heat:.0f} °C, espera a que se enfríe", f"{name}: it is at {heat:.0f} °C, waiting for it to cool"))
+            elif needs["gpu"] and heavy:                      # the GPU or the cores at full, never both: that is what shuts these machines down
+                reasons.append(text(f"{name}: los núcleos están con «{heavy['title']}»", f"{name}: its cores are on “{heavy['title']}”"))
+            elif not needs["gpu"] and needs["cores"] >= HEAVY and (gpu_task or (gpu.get("util") or 0) >= 40):
+                reasons.append(text(f"{name}: la GPU está trabajando y no se junta con otro trabajo pesado", f"{name}: its GPU is working and is not joined by another heavy job"))
+            elif needs["gpu"] and gpu_task:
                 reasons.append(text(f"{name}: la GPU está con «{gpu_task['title']}»", f"{name}: its GPU is on “{gpu_task['title']}”"))
             elif free - promised < (needs["memory_gb"] + SPARE_GB) * 1e9:
                 reasons.append(text(f"{name}: faltan {(needs['memory_gb'] + SPARE_GB) - (free - promised) / 1e9:.0f} GB de memoria libre", f"{name}: {(needs['memory_gb'] + SPARE_GB) - (free - promised) / 1e9:.0f} GB of free memory short"))
-            elif sum(self._needs(t)["cores"] for t in here) + needs["cores"] > CORES and here:
+            elif sum(self._needs(t)["cores"] for t in here) + needs["cores"] > cores and here:
                 reasons.append(text(f"{name}: sin núcleos libres", f"{name}: no cores left"))
             else:
                 others_gpu = sum(u.get("gpu_mb") or 0 for u in (self.workshop.seen.get(node.id) or {}).get("uses") or [] if u["kind"] != "task")

@@ -18,6 +18,7 @@ from __future__ import annotations
 import logging
 import math
 import posixpath
+import socket
 import statistics
 import threading
 import time
@@ -65,6 +66,7 @@ class Workshop:
         self.cluster, self.recipes, self.jobs, self.serving, self.clients = cluster, recipes, jobs, serving, clients
         self.path, self.emit, self.notify, self.clock, self.sleep = Path(path), emit, notify, clock, sleep
         self.ask = ask or ask_model
+        self.host = "" if ask else socket.gethostname()  # where this app runs (the invented cluster is nowhere)
         self.tasks: Any = None                          # set by Services: the heavy work queue lives beside this
         self._lock = threading.RLock()
         self._thread: Optional[threading.Thread] = None
@@ -75,7 +77,7 @@ class Workshop:
         self.seen: dict[str, dict[str, Any]] = {}       # last reading of each Spark's folder
         recipes.make_room = self._make_room
         raw = read_json(self.path, default={}) or {}
-        self.data: dict[str, Any] = {"nodes": {}, "operation": None, "returns": None, "holds": {}, "times": {}, "history": [], "previous": "", "demand": None,
+        self.data: dict[str, Any] = {"nodes": {}, "operation": None, "returns": None, "holds": {}, "times": {}, "history": [], "previous": "", "demand": None, "capped": {},
                                      "bell": None, "quiet_since": None, "learned": {}}
         if isinstance(raw, dict):
             self.data.update({k: v for k, v in raw.items() if k in self.data})
@@ -248,6 +250,10 @@ class Workshop:
     def hold(self, key: str, *, node: str, who: str, what: str = "", until: Optional[float] = None, ttl_s: float = HOLD_TTL_S, kind: str = "agent",
              progress: Optional[float] = None, url: str = "") -> dict[str, Any]:
         node_id = self.cluster.node(node).id
+        if kind == "agent" and key not in self.data["holds"] and len(self.agents(node_id)) >= self.cluster.settings["workshop_agents_max"]:
+            room = [n.conf["name"] for n in self.cluster.enabled() if self.data["nodes"].get(n.id, {}).get("open") and len(self.agents(n.id)) < self.cluster.settings["workshop_agents_max"]]
+            raise SparkError("busy", f"{self.cluster.node(node).conf['name']} already has {self.cluster.settings['workshop_agents_max']} agents.",
+                             hint=f"There is room on {', '.join(room)}." if room else "Wait until one ends.", room=room)
         with self._lock:
             old = self.data["holds"].get(key) or {}
             row = {"key": key, "node": node_id, "who": who[:80], "what": what[:300], "kind": kind, "since": old.get("since") or self.clock(),
@@ -255,6 +261,9 @@ class Workshop:
             self.data["holds"][key] = row
             self._save()
         return dict(row)
+
+    def agents(self, node_id: str) -> list[dict[str, Any]]:
+        return [h for h in self.holds(node_id) if h["kind"] == "agent"]
 
     def let_go(self, key: str) -> bool:
         with self._lock:
@@ -319,6 +328,7 @@ class Workshop:
                 "memory": {"used": mem.get("used"), "total": mem.get("total"), "available": mem.get("available")},
                 "cpu": (m.get("cpu") or {}).get("percent"), "gpu": gpu.get("util"), "temp_c": gpu.get("temp_c"), "power_w": gpu.get("power_w"),
                 "model": {"recipe": h["recipe"], "title": h["title"], "role": "head" if h.get("head") == node.id else "worker"} if h else None,
+                "reserved": self.reserved(node), "agents": len(self.agents(node.id)), "guard": self._guard_view(seen),
                 "doing": self._doing(node.id), "copies": len(seen.get("copies") or []), "disk": seen.get("disk"),
                 "ready": {"there": bool(seen.get("exists")), "version": state.get("version") or "", "current": state.get("version") == VERSION,
                           "tools": state.get("tools") or {}} if seen else None,
@@ -333,11 +343,18 @@ class Workshop:
         out = {
             "ok": True, "now": self.clock(), "mode": overall, "sparks": sparks, "operation": op, "returns": self._returns_view(),
             "model": self._model_view(deps, holder, target, load_s, source), "holds": self.holds(), "demand": self.data["demand"],
+            "limits": {"agents": self.cluster.settings["workshop_agents_max"], "cores": self.cluster.settings["workshop_cores"], "cores_gpu": self.cluster.settings["workshop_cores_gpu"],
+                       "cut_c": self.cluster.settings["workshop_cut_c"]},
             "recipes": self._recipe_choices(deps), "history": self.data["history"][-12:][::-1], "version": VERSION,
         }
         if self.tasks:
             out["tasks"] = self.tasks.overview()
         return out
+
+    @staticmethod
+    def _guard_view(seen: dict[str, Any]) -> Optional[dict[str, Any]]:
+        g = seen.get("guard") or {}
+        return {**{k: g.get(k) for k in ("level", "cores", "of", "gpu_c", "board_c", "gpu_busy", "cuts", "last_cut")}, "paused": len(g.get("paused") or [])} if g.get("up") else None
 
     def _model_view(self, deps: list[dict[str, Any]], holder: dict[str, dict[str, Any]], target: str, load_s: Optional[float], source: str) -> dict[str, Any]:
         d = next((d for d in deps if d["recipe"] == target), None)
@@ -400,8 +417,17 @@ class Workshop:
         return names[0] if len(names) == 1 else ""
 
     # ------------------------------------------------------------------ plans: said before doing
+    def reserved(self, node: Any) -> Optional[dict[str, str]]:
+        """Why a Spark is never a workshop, or None. The one that carries the house's own services does not take heavy work."""
+        wanted = [str(x).strip().lower() for x in self.cluster.settings["workshop_reserved"] or []]
+        if node.id.lower() in wanted or node.conf["name"].lower() in wanted:
+            return text("reservada", "reserved")
+        if "auto" in wanted and self.host and (node.metrics or {}).get("hostname") == self.host:
+            return text("lleva Prometheus y los servicios de la casa", "carries Prometheus and the services of the house")
+        return None
+
     def _nodes(self, nodes: Optional[list[str]]) -> list[str]:
-        ids = [self.cluster.node(n).id for n in nodes] if nodes else [n.id for n in self.cluster.enabled()]
+        ids = [self.cluster.node(n).id for n in nodes] if nodes else [n.id for n in self.cluster.enabled() if not self.reserved(n)]
         return list(dict.fromkeys(ids))
 
     def plan(self, action: str, nodes: Optional[list[str]] = None, *, recipe: str = "", rest: str = "", grace_s: Optional[float] = None) -> dict[str, Any]:
@@ -416,6 +442,10 @@ class Workshop:
         if offline:
             out["blockers"].append(text(f"{', '.join(offline)} no contesta", f"{', '.join(offline)} does not answer"))
         if action == "open":
+            for n in ids:
+                why = self.reserved(self.cluster.node(n))
+                if why:
+                    out["blockers"].append({k: f"{out['names'][n]}: {why[k]}" for k in why})
             if any(n not in self.seen for n in ids):
                 self.look(ids)
             affected = {h["recipe"]: h for n, h in holder.items() if n in ids}
@@ -656,8 +686,45 @@ class Workshop:
                             self.jobs.cancel(j)
                     raise
                 self.sleep(1.5)
+        self._protect(ids)
         self._remember_time(key, self.clock() - started)
         self._step("prepare", text("Listas", "Ready"), done=True)
+
+    def _protect(self, ids: list[str]) -> None:
+        """The limits of a workshop on each Spark: the GPU clock and the guard that shares out the cores and pauses before the heat."""
+        s = self.cluster.settings
+        self._cap_gpu(ids)
+        config = {"cores": s["workshop_cores"], "cores_gpu": s["workshop_cores_gpu"], "cut_c": s["workshop_cut_c"], "board_cut_c": s["workshop_board_cut_c"]}
+        code = (REMOTE_DIR / "guard.py").read_text(encoding="utf-8")
+        for n, res in (self._everywhere(ids, "guard_start", timeout=60, code=code, config=config) if ids else {}).items():
+            self._note(f"{n}: " + (f"{s['workshop_cores']} núcleos, {s['workshop_cores_gpu']} con la GPU en marcha, pausa a {s['workshop_cut_c']:.0f} °C" if res.get("up") else f"sin freno de calor: {res.get('error')}"))
+
+    def _unprotect(self, ids: list[str]) -> None:
+        self._cap_gpu(ids, release=True)
+        self._everywhere(ids, "guard_stop", timeout=60)
+
+    def _keep_protected(self) -> None:
+        """A Spark that restarted while it was a workshop lost its limits: they are put back."""
+        if self.clock() - getattr(self, "_protected", 0.0) < 60:
+            return
+        lost = [n for n, v in self.data["nodes"].items() if v.get("open") and n in self.cluster.nodes and self.cluster.node(n).online
+                and self.clock() - ((self.seen.get(n) or {}).get("read") or 0) < 60 and not ((self.seen.get(n) or {}).get("guard") or {}).get("up")]
+        if lost:
+            self._protected = self.clock()
+            for n in lost:
+                self.data["capped"].pop(n, None)
+            self._protect(lost)
+
+    def _cap_gpu(self, ids: list[str], *, release: bool = False) -> None:
+        """Heavy jobs run with a ceiling on the GPU clock; the model gets it back as it was."""
+        mhz = 0 if release else int(self.cluster.settings["workshop_gpu_mhz"] or 0)
+        capped = self.data["capped"]
+        ids = [n for n in ids if capped.get(n)] if release else [n for n in ids if mhz and capped.get(n) != mhz]
+        for n, res in (self._everywhere(ids, "gpu_cap", mhz=mhz) if ids else {}).items():
+            if res.get("ok"):
+                capped[n] = mhz
+            self._note(f"{n}: reloj de la GPU {f'hasta {mhz} MHz' if mhz else 'sin tope'}" + ("" if res.get("ok") else f" no: {res.get('said') or res.get('error')}"))
+        self._save()
 
     def borrow(self, node: Any, paths: list[str], sources: list[str], tell: Optional[Callable[[str, int, int], None]] = None) -> list[str]:
         """Bring what another Spark already has in its ``tools`` instead of downloading it again: the house's network is faster than the street's.
@@ -735,13 +802,13 @@ class Workshop:
                         left = [d for n in ids for d in self._doing(n) if d["kind"] in ("agent", "task") or (d.get("cpu") or 0) >= QUIET_CPU or (d.get("gpu_mb") or 0) > 0]
                         if not left:
                             break
-                        self._step("warn", text(f"Quedan {len(left)} en marcha", f"{len(left)} still running"))
+                        self._step("warn", text(f"{'Queda' if len(left) == 1 else 'Quedan'} {len(left)} en marcha", f"{len(left)} still running"))
                         self.sleep(3.0)
                         self.look(ids)
                 except Stopped:
                     self._everywhere(ids, "notice")
                     raise
-                self._step("warn", done=True)
+                self._step("warn", text("Avisados", "Warned"), done=True)
             self._check_cancel()
             self._step("stop")
             if self.tasks:
@@ -753,6 +820,7 @@ class Workshop:
             count = sum(r.get("stopped") or 0 for r in stopped.values())
             self._step("stop", text(f"{count} procesos parados" if count else "No quedaba nada", f"{count} processes stopped" if count else "Nothing was left"), done=True)
             self._everywhere(ids, "notice")
+            self._unprotect(ids)
             self._bell_off()
             self._unload_leftovers(name, ids)
             self._free(name, ids, plan["names"])
@@ -1017,6 +1085,7 @@ class Workshop:
             return
         if running:
             return
+        self._keep_protected()
         last = self.operation
         r = self.data["returns"]
         if last and last["kind"] == "close" and last["state"] == "failed" and last.get("why") not in ("person", None) and not last.get("told"):

@@ -48,6 +48,27 @@ say 0.60 "Navegador de pruebas" "Test browser"
 "$T/qa/bin/python" -c "import playwright, pytest, httpx, PIL, numpy" 2>/dev/null || uv pip install -q -p "$T/qa/bin/python" playwright pytest httpx pillow numpy || fail "the test tools were not installed"
 "$T/qa/bin/playwright" install chromium >/dev/null 2>&1 || fail "the test browser was not downloaded"
 
+cat > "$T/bin/pesado" <<'X'
+#!/bin/bash
+# pesado COMMAND...  waits its turn (a few at once on each machine) and runs it: builds, type checks, long test runs, installs.
+N=${PESADO_N:-4}; D=${TMPDIR:-/tmp}/../tools/.pesado; mkdir -p "$D"; D=$(cd "$D" && pwd)
+[ $# -eq 0 ] && { for i in $(seq "$N"); do printf '%s: ' "$i"; cat "$D/$i.who" 2>/dev/null || echo; done; exit; }
+t=$SECONDS
+while :; do
+  for i in $(seq "$N"); do
+    exec 9>"$D/$i"
+    if flock -n 9; then
+      echo "$(date +%H:%M) $(basename "$PWD") ${*:1:4}" > "$D/$i.who"
+      w=$((SECONDS - t)); [ $w -gt 5 ] && echo "[pesado: waited $w s]" >&2
+      nice -n 5 "$@" 9>&-; r=$?; echo > "$D/$i.who"; exit $r
+    fi
+    exec 9>&-
+  done
+  sleep 1
+done
+X
+chmod +x "$T/bin/pesado"
+
 say 0.90 "Entorno" "Environment"
 cat > "$W/.env.sh.new" <<X
 # Written by Prometheus (workshop). Your own additions go in env.local.sh, which this file reads at the end.

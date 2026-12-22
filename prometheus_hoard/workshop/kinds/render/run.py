@@ -36,10 +36,10 @@ for line in proc.stdout:
             es, en = (f"Fotograma {min(done + 1, total)} de {total}", f"Frame {min(done + 1, total)} of {total}") if total > 1 else ("Calculando la luz", "Working out the light")
             o.say(0.06 + 0.9 * share, es, en, eta_s=(last - begun) * (1 - share) / share)
     if line and not line.startswith("Fra:"):
-        tail = (tail + [line])[-15:]
+        tail = (tail + [line])[-40:]
 if proc.wait() or not any(t.startswith("RENDERED") for t in tail):
-    reason = next((t for t in reversed(tail) if "rror" in t), tail[-1] if tail else "")
-    raise SystemExit("ERROR: " + reason.replace("ERROR: ", ""))
+    reason = next((t for t in tail if re.match(r"(ERROR|\w+(Error|Exception)): ", t.strip())), None) or next((t for t in reversed(tail) if "rror" in t), tail[-1] if tail else "")
+    raise SystemExit("ERROR: " + reason.strip().replace("ERROR: ", ""))
 spent = time.time() - begun
 if what == "still":
     o.done(f"Imagen de {width}×{height} en {spent:.0f} s", f"{width}×{height} picture in {spent:.0f} s", main=still.name, preview=still.name, spent_s=round(spent, 1))

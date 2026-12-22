@@ -318,6 +318,13 @@ class SettingsSetArgs(BaseModel):
     show_system: Optional[bool] = None
     trash_dir: Optional[str] = None
     remote_dir: Optional[str] = None
+    workshop_cores: Optional[int] = Field(None, ge=2, le=512, description="Cores for the person's processes on a Spark while it is a workshop.")
+    workshop_cores_gpu: Optional[int] = Field(None, ge=1, le=512, description="The same while its GPU is working.")
+    workshop_agents_max: Optional[int] = Field(None, ge=1, le=200, description="Agents at once on one Spark of the workshop.")
+    workshop_cut_c: Optional[float] = Field(None, ge=60, le=92, description="GPU temperature at which the workshop pauses its GPU jobs until it cools.")
+    workshop_board_cut_c: Optional[float] = Field(None, ge=70, le=102, description="The same for the hottest sensor of the board.")
+    workshop_reserved: Optional[list[str]] = Field(None, description="Sparks never offered as a workshop. auto = the one where this app runs.")
+    workshop_gpu_mhz: Optional[int] = Field(None, ge=0, le=4000, description="Ceiling of the GPU clock while a Spark is a workshop (2200 by default, 0 leaves it as it is).")
     workshop_dir: Optional[str] = Field(None, description="Folder of each Spark where agents and heavy work live in workshop mode (~/work). Closing it stops whatever runs inside.")
     ssh_timeout_s: Optional[float] = None
     default_endpoint: Optional[str] = None

@@ -5,8 +5,11 @@ import os
 import sys
 
 import addon_utils
+import bmesh
 import bpy
-from mathutils import Vector
+
+sys.path += [p for p in (os.environ.get("TALLER_BLENDER_PY"), "/usr/lib/python3/dist-packages") if p and os.path.isdir(p) and p not in sys.path]
+from mathutils import Vector  # noqa: E402
 
 spec = json.load(open(sys.argv[sys.argv.index("--") + 1], encoding="utf-8"))
 addon_utils.enable("cycles")
@@ -36,6 +39,35 @@ if not meshes:
     raise SystemExit("ERROR: there is nothing to render in " + os.path.basename(path))
 
 
+def tidy(o):
+    """A mesh whose normals disagree with its faces, or a triangle soup, comes out with black specks: it is joined and they are worked out again."""
+    import numpy as np
+
+    me = o.data
+    if not me.has_custom_normals or len(me.polygons) < 100:
+        return
+    me.calc_normals_split()
+    of_corner, of_face, begin = np.empty(len(me.loops) * 3, np.float32), np.empty(len(me.polygons) * 3, np.float32), np.empty(len(me.polygons), np.int32)
+    me.loops.foreach_get("normal", of_corner)
+    me.polygons.foreach_get("normal", of_face)
+    me.polygons.foreach_get("loop_start", begin)
+    against = (np.einsum("ij,ij->i", of_corner.reshape(-1, 3)[begin], of_face.reshape(-1, 3)) < 0).mean()
+    if against < 0.01:
+        return
+    bpy.ops.object.select_all(action="DESELECT")
+    bpy.context.view_layer.objects.active = o
+    o.select_set(True)
+    bpy.ops.mesh.customdata_custom_splitnormals_clear()
+    bm = bmesh.new()
+    bm.from_mesh(me)
+    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=max(me.vertices[0].co.length, 1e-3) * 1e-5)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    for f in bm.faces:
+        f.smooth = True
+    bm.to_mesh(me)
+    bm.free()
+
+
 def material(name, colour, rough=0.55):
     m = bpy.data.materials.new(name)
     m.use_nodes = True
@@ -59,6 +91,9 @@ def aim(o, target):
     c.target, c.track_axis, c.up_axis = target, "TRACK_NEGATIVE_Z", "UP_Y"
 
 
+if ext != ".blend":
+    for o in meshes:
+        tidy(o)
 if spec["clay"] or ext in (".stl", ".ply"):
     clay = material("clay", (0.62, 0.58, 0.53))
     for o in meshes:

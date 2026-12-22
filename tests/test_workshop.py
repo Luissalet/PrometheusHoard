@@ -1,6 +1,10 @@
 """The workshop: opening and closing against the invented cluster, coming back by itself, and the heavy work queue."""
 
 import io
+import json
+import os
+import subprocess
+import sys
 import time
 
 import pytest
@@ -439,3 +443,122 @@ def test_another_part_of_the_app_can_bring_the_model_back(loaded):
     assert set(w.modes().values()) == {"workshop"}
     op = w.bring_back()
     assert op["kind"] == "close" and op["why"] == "house" and finish(loaded)["state"] == "done"
+
+
+def test_the_gpu_clock_has_a_ceiling_only_while_it_is_a_workshop(loaded, world):
+    w = loaded.workshop
+    w.open(["spark1"])
+    finish(loaded)
+    assert w.data["capped"] == {"spark1": 2200} and any("2200 MHz" in ln for ln in w.operation["log"])
+    w.close()
+    assert finish(loaded)["state"] == "done" and w.data["capped"] == {"spark1": 0}
+    loaded.settings.update({"workshop_gpu_mhz": 0})
+    w.open(["spark1"])
+    finish(loaded)
+    assert w.data["capped"] == {"spark1": 0}
+
+
+def test_the_gpu_or_the_cores_at_full_never_both_and_nothing_when_hot(loaded, call, tmp_path, world):
+    w, tasks = loaded.workshop, loaded.tasks
+    tasks.kinds = kind(tmp_path)
+    w.open(["spark1"])
+    finish(loaded)
+    node, job = loaded.cluster.node("spark1"), lambda **needs: {"kind": "eco", "params": {"needs": needs}, "want": "spark1"}
+    assert tasks.place(job(gpu=True))[0] is node and tasks.place(job(cores=9))[0] is node
+    tasks.tasks["x"] = {**job(gpu=True), "id": "x", "title": "Malla", "node": "spark1", "state": "running", "started": time.time(), "created": time.time(), "inputs": []}
+    assert "GPU está trabajando" in tasks.place(job(cores=9))[1]["es"] and tasks.place(job(cores=2))[0] is node      # something light does fit
+    tasks.tasks["x"]["params"]["needs"] = {"gpu": False, "cores": 9}
+    assert "los núcleos están con «Malla»" in tasks.place(job(gpu=True, cores=1))[1]["es"]
+    tasks.tasks.clear()
+    node.metrics["gpu"]["temp_c"] = 91
+    assert "91 °C" in tasks.place(job(cores=1))[1]["es"]
+
+
+def test_sixteen_agents_on_a_spark_and_not_one_more(loaded, call):
+    w = loaded.workshop
+    w.open(["spark1", "spark2"])
+    finish(loaded)
+    for i in range(16):
+        call("workshop_hold", {"key": f"c{i}", "node": "spark1", "who": f"a{i}"})
+    call("workshop_hold", {"key": "c3", "node": "spark1", "who": "a3", "progress": 0.5})                    # whoever is already there renews
+    with pytest.raises(SparkError) as err:
+        w.hold("c16", node="spark1", who="otro")
+    assert err.value.code == "busy" and err.value.details["room"] == ["Spark2"]
+    spark = next(x for x in w.status()["sparks"] if x["id"] == "spark1")
+    assert spark["agents"] == 16 and spark["guard"]["cores"] == 9
+
+
+def test_the_machine_that_carries_the_house_is_not_offered(loaded, call):
+    w = loaded.workshop
+    w.host = loaded.cluster.node("spark3").metrics.setdefault("hostname", "spark3")
+    plan = call("workshop_plan", {"action": "open"})
+    assert plan["nodes"] == ["spark1", "spark2"] and "servicios de la casa" in w.status()["sparks"][2]["reserved"]["es"]
+    with pytest.raises(SparkError, match="Spark3"):
+        w.open(["spark2", "spark3"])
+    loaded.settings.update({"workshop_reserved": []})
+    assert call("workshop_plan", {"action": "open"})["nodes"] == ["spark1", "spark2", "spark3"]
+
+
+def test_a_spark_that_restarted_gets_its_limits_back(loaded, world):
+    w = loaded.workshop
+    w.open(["spark1"])
+    finish(loaded)
+    w.look()
+    world.workshop["spark1"]["guard"] = {"up": False}
+    w.look()
+    w.tick()
+    w.look()
+    assert w.seen["spark1"]["guard"]["up"]
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="it reads /proc")
+def test_the_guard_pauses_the_gpu_jobs_before_the_heat_and_shares_out_the_cores(tmp_path):
+    root, bin_ = tmp_path / "work", tmp_path / "bin"
+    (root / "jobs").mkdir(parents=True)
+    bin_.mkdir()
+    job = subprocess.Popen(["sleep", "60"], cwd=root / "jobs")
+    other = subprocess.Popen(["sleep", "60"], cwd="/")                       # on the same GPU, but not of the workshop
+    (bin_ / "nvidia-smi").write_text(f'#!/bin/bash\ncase "$1" in *compute*) echo {job.pid}; echo {other.pid};; *) cat {tmp_path}/gpu;; esac\n')
+    (bin_ / "systemctl").write_text(f'#!/bin/bash\necho "$4" >> {tmp_path}/quota\n')
+    for f in bin_.iterdir():
+        f.chmod(0o755)
+    (tmp_path / "gpu").write_text("60, 0, 200")
+    (tmp_path / "conf.json").write_text(json.dumps({"root": str(root), "state": str(tmp_path / "state.json"), "uid": os.getuid(), "cores": 9, "cores_gpu": 4, "cut_c": 84, "board_cut_c": 500, "had": 7.5}))
+    guard = subprocess.Popen([sys.executable, "prometheus_hoard/remote/guard.py", str(tmp_path / "conf.json")], env={**os.environ, "PATH": f"{bin_}:{os.environ['PATH']}"})
+
+    def until(what, seconds=15):
+        end = time.time() + seconds
+        while time.time() < end:
+            try:
+                state = json.loads((tmp_path / "state.json").read_text())
+                if what(state):
+                    return state
+            except (OSError, ValueError):
+                pass
+            time.sleep(0.1)
+        raise AssertionError((tmp_path / "state.json").read_text())
+
+    def stopped(pid):
+        return open(f"/proc/{pid}/stat").read().rsplit(")", 1)[1].split()[0] == "T"
+
+    try:
+        until(lambda s: s["cores"] == 9 and s["level"] == "ok")
+        (tmp_path / "gpu").write_text("70, 96, 2100")
+        until(lambda s: s["cores"] == 4 and s["gpu_busy"])
+        (tmp_path / "gpu").write_text("85, 96, 2100")
+        assert until(lambda s: s["level"] == "cut" and s["paused"])["paused"] == [job.pid]
+        assert stopped(job.pid) and not stopped(other.pid)
+        (tmp_path / "gpu").write_text("79, 0, 200")
+        time.sleep(2.5)
+        assert stopped(job.pid)                                              # not cool yet
+        (tmp_path / "gpu").write_text("70, 0, 200")
+        assert until(lambda s: s["level"] == "ok" and not s["paused"])["cores"] == 2          # the cores come back when it has held
+        assert not stopped(job.pid)
+    finally:
+        guard.terminate()
+        guard.wait(10)
+        job.kill()
+        other.kill()
+    quotas = (tmp_path / "quota").read_text().split()
+    assert quotas[:3] == ["CPUQuota=900%", "CPUQuota=400%", "CPUQuota=200%"] and quotas[-1] == "CPUQuota=750%"      # ended: the cores as they were
+    assert not (tmp_path / "state.json").exists()

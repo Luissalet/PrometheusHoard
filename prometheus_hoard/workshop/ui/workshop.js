@@ -10,7 +10,7 @@ const ES = {
   or: " o ", back_or_idle: "cuando lleve {k} min sin trabajo", back_or_demand: "en cuanto alguien lo pida", change: "Cambiar", asked: "{who} lo ha pedido {ago}", asked_n: "Lo han pedido {k} veces, la última {ago}",
   open: "Pasar a taller", close: "Volver al modelo", more: "Más máquinas", cancel: "Cancelar", left: "Quedan {t}", late: "Tarda más que otras veces", try_again: "Volver a intentarlo",
   f_open: "No se ha podido abrir el taller", f_close: "El modelo no ha vuelto", f_cancel_close: "La vuelta al modelo se ha cancelado", next_try: "Se intenta otra vez a las {t}",
-  free_gb: "{g} libres", rest: "sistema", rest_model: "modelo", mem: "{a} de {b}", gpu: "GPU", since: "desde las {t}", since_day: "desde el {t}", more_n: "{k} más", less: "Menos", nothing: "Sin nada en marcha",
+  free_gb: "{g} libres", rest: "sistema", rest_model: "modelo", mem: "{a} de {b}", gpu: "GPU", since: "desde las {t}", since_day: "desde el {t}", more_n: "{k} más", less: "Menos", agents: "{k} de {m} agentes", warm: "frenada por calor", cut: "en pausa por calor, sigue al enfriarse", not_this: "{n} no: {w}", nothing: "Sin nada en marcha",
   tasks: "Trabajos", new_task: "Nuevo trabajo", no_tasks: "Aún no hay trabajos", no_open: "Los trabajos esperan a que haya una Spark en taller",
   queued_s: "En cola", sending: "Enviando", running: "En marcha", done: "Hecho", failed: "Ha fallado", cancelled: "Cancelado", retry: "Repetir", remove: "Eliminar", stop: "Cancelar", ago: "hace {t}", now_s: "ahora mismo", eta: "acaba hacia las {t}",
   removed: "Eliminado", sent: "En cola", ask_remove: "Se borra también su carpeta en {n}. ¿Eliminar?",
@@ -27,7 +27,7 @@ const EN = {
   or: " or ", back_or_idle: "after {k} min without work", back_or_demand: "as soon as somebody needs it", change: "Change", asked: "{who} asked for it {ago}", asked_n: "Asked for {k} times, last {ago}",
   open: "Turn into a workshop", close: "Back to the model", more: "More machines", cancel: "Cancel", left: "{t} left", late: "Taking longer than usual", try_again: "Try again",
   f_open: "The workshop could not be opened", f_close: "The model did not come back", f_cancel_close: "The way back to the model was cancelled", next_try: "Next try at {t}",
-  free_gb: "{g} free", rest: "system", rest_model: "model", mem: "{a} of {b}", gpu: "GPU", since: "since {t}", since_day: "since {t}", more_n: "{k} more", less: "Less", nothing: "Nothing running",
+  free_gb: "{g} free", rest: "system", rest_model: "model", mem: "{a} of {b}", gpu: "GPU", since: "since {t}", since_day: "since {t}", more_n: "{k} more", less: "Less", agents: "{k} of {m} agents", warm: "slowed down by heat", cut: "paused by heat, goes on when it cools", not_this: "{n} no: {w}", nothing: "Nothing running",
   tasks: "Heavy work", new_task: "New task", no_tasks: "No tasks yet", no_open: "Tasks wait until a Spark is a workshop",
   queued_s: "Queued", sending: "Sending", running: "Running", done: "Done", failed: "Failed", cancelled: "Cancelled", retry: "Repeat", remove: "Delete", stop: "Cancel", ago: "{t} ago", now_s: "just now", eta: "ends around {t}",
   removed: "Deleted", sent: "Queued", ask_remove: "Its folder on {n} is deleted too. Delete?",
@@ -138,7 +138,7 @@ export function mount(root, options = {}) {
       if (shop.length || !held.length) lines.push(`<p>${esc(returns(st.returns))}. <button data-do="returns">${t("change")}</button></p>`);
       const d = st.demand;
       if (d && !held.length) lines.push(`<p>${esc(d.count > 1 ? t("asked_n", { k: num(d.count), ago: ago(d.last) }) : t("asked", { who: d.by, ago: ago(d.last) }))}</p>`);
-      const back = m.recipe && m.state !== "running" && on.length, more = on.length > shop.length;
+      const back = m.recipe && m.state !== "running" && on.length, more = on.some((s) => s.mode !== "workshop" && !s.reserved);
       keys = (more ? `<button class="h-btn${back ? "" : " h-btn-1"}" data-do="open">${shop.length ? t("more") : t("open")}</button>` : "") + (back ? `<button class="h-btn h-btn-1" data-do="close">${t("close")}</button>` : "");
       if (op && (op.state === "failed" || op.state === "interrupted" || (op.state === "cancelled" && op.kind === "close")) && closed !== op.id) {
         const next = st.returns?.next_try;
@@ -166,10 +166,11 @@ export function mount(root, options = {}) {
       const what = say(d.what) || "", p = d.progress;
       return `<li data-k="${esc(d.kind + d.name + (d.id || ""))}"><b title="${esc(d.name)}">${d.url ? `<a href="${esc(d.url)}" target="_blank" rel="noopener">${esc(d.name)}</a>` : esc(d.name)}</b><span title="${esc((d.commands || []).join("\n") || what)}">${esc(what)}</span>${p != null ? `<div class="h-prog" style="--v:${p}"></div>` : "<i></i>"}<small>${weight(d) ? gb(weight(d)) : ""}</small></li>`;
     }).join("");
-    const figures = [s.gpu != null ? `<span>${t("gpu")} <em>${num(s.gpu)} %</em></span>` : "", s.temp_c != null ? `<span><em>${num(s.temp_c)}</em> °C</span>` : ""].join("");
+    const figures = [s.agents ? `<span>${t("agents", { k: num(s.agents), m: num(st.limits?.agents || 0) })}</span>` : "", s.gpu != null ? `<span>${t("gpu")} <em>${num(s.gpu)} %</em></span>` : "", s.temp_c != null ? `<span><em>${num(s.temp_c)}</em> °C</span>` : ""].join("");
+    const level = s.guard?.level, heat = level === "cut" || level === "warm" ? `<span data-t="${level}">${t(level)}</span>` : "";
     const said = s.mode === "workshop" && s.since ? `${t("workshop")} ${since(s.since)}` : t(s.mode);
     const extra = doing.length > 4 ? `<button class="tl-mas" data-do="wide" data-id="${esc(s.id)}" aria-expanded="${all}">${all ? t("less") : t("more_n", { k: doing.length - 4 })}</button>` : "";
-    return `<li class="tl-maq" data-k="${esc(s.id)}" data-hoard-thing="hoard://prometheus/spark/${esc(s.id)}" data-hoard-type="spark" data-hoard-title="${esc(s.name)}"><div class="tl-cab"><b>${esc(s.name)}</b><span>${esc(said)}</span><div class="tl-cifras">${s.online ? figures : ""}</div></div>${bar}${rows ? `<ul class="tl-hace">${rows}</ul>` : s.mode === "workshop" ? `<div class="tl-hace"><span class="tl-nada">${t("nothing")}</span></div>` : ""}${extra}</li>`;
+    return `<li class="tl-maq" data-k="${esc(s.id)}" data-hoard-thing="hoard://prometheus/spark/${esc(s.id)}" data-hoard-type="spark" data-hoard-title="${esc(s.name)}"><div class="tl-cab"><b>${esc(s.name)}</b><span>${esc(said)}</span>${heat}<div class="tl-cifras">${s.online ? figures : ""}</div></div>${bar}${rows ? `<ul class="tl-hace">${rows}</ul>` : s.mode === "workshop" ? `<div class="tl-hace"><span class="tl-nada">${t("nothing")}</span></div>` : ""}${extra}</li>`;
   }
 
   // -------------------------------------------------------------- the heavy work
@@ -300,9 +301,9 @@ export function mount(root, options = {}) {
 
   // ---- into a workshop
   function askOpen() {
-    const free = st.sparks.filter((s) => s.mode !== "offline" && s.mode !== "workshop"), chosen = new Set(free.map((s) => s.id));
+    const free = st.sparks.filter((s) => s.mode !== "offline" && s.mode !== "workshop" && !s.reserved), kept = st.sparks.filter((s) => s.reserved), chosen = new Set(free.map((s) => s.id));
     let plan = null, turn = 0;
-    const form = box("tl-caja", t("d_open"), `<div class="tl-maqs" role="group" aria-label="${t("which")}">${st.sparks.map((s) => `<button type="button" class="h-btn" data-n="${esc(s.id)}" aria-pressed="${chosen.has(s.id)}"${s.mode === "offline" || s.mode === "workshop" ? " disabled" : ""}>${esc(s.name)}</button>`).join("")}</div><div class="tl-para" data-plan aria-live="polite"></div><div data-rest></div><div><div class="tl-para"><b>${t("when")}</b></div>${comeback(st.returns)}</div>`,
+    const form = box("tl-caja", t("d_open"), `<div class="tl-maqs" role="group" aria-label="${t("which")}">${st.sparks.map((s) => `<button type="button" class="h-btn" data-n="${esc(s.id)}" aria-pressed="${chosen.has(s.id)}"${s.mode === "offline" || s.mode === "workshop" || s.reserved ? " disabled" : ""}>${esc(s.name)}</button>`).join("")}</div>${kept.length ? `<div class="tl-para">${kept.map((s) => `<div>${esc(t("not_this", { n: s.name, w: say(s.reserved) }))}</div>`).join("")}</div>` : ""}<div class="tl-para" data-plan aria-live="polite"></div><div data-rest></div><div><div class="tl-para"><b>${t("when")}</b></div>${comeback(st.returns)}</div>`,
       `<span data-time></span><button type="button" class="h-btn" data-do="shut">${t("cancel")}</button><button class="h-btn h-btn-1" disabled>${t("b_open0")}</button>`);
     const look = async () => {
       const mine = ++turn, rest = form.elements.rest?.value || "";
