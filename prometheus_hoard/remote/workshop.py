@@ -238,9 +238,14 @@ def free():
 
 
 def gpu_cap():
-    """Hold the GPU clock under a ceiling, or let it go (``mhz`` 0). It lasts until the next restart of the machine."""
-    mhz = int(ARGS.get("mhz") or 0)
-    res = subprocess.run(["sudo", "-n", "nvidia-smi", *(["-lgc", f"0,{mhz}"] if mhz else ["-rgc"])], capture_output=True, text=True, timeout=20)
+    """Hold the GPU clock under a ceiling: without one, its peaks of power switch these machines off. A machine that already has a service
+    of its own for it keeps that one, and nobody takes the ceiling away from here."""
+    mhz = int(ARGS["mhz"])
+    units = subprocess.run(["systemctl", "list-units", "--type=service", "--all", "--plain", "--no-legend", "*clock*"], capture_output=True, text=True, timeout=15).stdout
+    own = next((ln.split()[0] for ln in units.splitlines() if re.match(r"(gpu|nvidia)-clock\S*\.service\s+loaded\s+active", ln.strip())), "")
+    if own:
+        return {"ok": True, "mhz": mhz, "own": own}
+    res = subprocess.run(["sudo", "-n", "nvidia-smi", "-lgc", f"0,{mhz}"], capture_output=True, text=True, timeout=20)
     return {"ok": res.returncode == 0, "mhz": mhz, "said": (res.stdout + res.stderr).strip()[-200:]}
 
 

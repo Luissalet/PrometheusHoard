@@ -30,7 +30,7 @@ How long loading takes is learned from every load. Until there is one, `"load_s"
 
 ## Limits
 
-A Spark with its GPU and every core at full shuts itself down by heat, so a workshop has limits. They are settings and end when the model comes back.
+A Spark with its GPU at full clock and every core at full switches itself off, so a workshop has limits. They are settings; the shares of cores end when the model comes back.
 
 | Setting | Value | What it does |
 | --- | --- | --- |
@@ -38,7 +38,7 @@ A Spark with its GPU and every core at full shuts itself down by heat, so a work
 | `workshop_cores_gpu` | 4 | the same while the GPU works, or when it is getting warm |
 | `workshop_cut_c` | 82 °C | the GPU jobs of the workshop are paused (nothing is lost) and two cores are left until it is 8 degrees cooler |
 | `workshop_board_cut_c` | 97 °C | the same for the hottest sensor of the board: at 105 the machine shuts itself down |
-| `workshop_gpu_mhz` | 2200 | ceiling of the GPU clock; 0 leaves it alone |
+| `workshop_gpu_mhz` | 2200 | ceiling of the GPU clock: without one its peaks of power switch the machine off. It stays afterwards, and a machine with its own service for it keeps that one; 0 leaves it alone |
 | `workshop_agents_max` | 16 | agents at once on one Spark; `workshop_hold` refuses the next one and says where there is room |
 | `workshop_reserved` | `auto` | Sparks never offered: the one where this app runs, with the services of the house |
 

@@ -700,7 +700,7 @@ class Workshop:
             self._note(f"{n}: " + (f"{s['workshop_cores']} núcleos, {s['workshop_cores_gpu']} con la GPU en marcha, pausa a {s['workshop_cut_c']:.0f} °C" if res.get("up") else f"sin freno de calor: {res.get('error')}"))
 
     def _unprotect(self, ids: list[str]) -> None:
-        self._cap_gpu(ids, release=True)
+        """The cores go back to how they were. The ceiling of the GPU clock stays: it is what keeps the machine from switching itself off."""
         self._everywhere(ids, "guard_stop", timeout=60)
 
     def _keep_protected(self) -> None:
@@ -715,15 +715,13 @@ class Workshop:
                 self.data["capped"].pop(n, None)
             self._protect(lost)
 
-    def _cap_gpu(self, ids: list[str], *, release: bool = False) -> None:
-        """Heavy jobs run with a ceiling on the GPU clock; the model gets it back as it was."""
-        mhz = 0 if release else int(self.cluster.settings["workshop_gpu_mhz"] or 0)
-        capped = self.data["capped"]
-        ids = [n for n in ids if capped.get(n)] if release else [n for n in ids if mhz and capped.get(n) != mhz]
+    def _cap_gpu(self, ids: list[str]) -> None:
+        mhz, capped = int(self.cluster.settings["workshop_gpu_mhz"] or 0), self.data["capped"]
+        ids = [n for n in ids if mhz and capped.get(n) != mhz]
         for n, res in (self._everywhere(ids, "gpu_cap", mhz=mhz) if ids else {}).items():
             if res.get("ok"):
                 capped[n] = mhz
-            self._note(f"{n}: reloj de la GPU {f'hasta {mhz} MHz' if mhz else 'sin tope'}" + ("" if res.get("ok") else f" no: {res.get('said') or res.get('error')}"))
+            self._note(f"{n}: reloj de la GPU hasta {mhz} MHz" + (f" ({res['own']})" if res.get("own") else "") + ("" if res.get("ok") else f" no: {res.get('said') or res.get('error')}"))
         self._save()
 
     def borrow(self, node: Any, paths: list[str], sources: list[str], tell: Optional[Callable[[str, int, int], None]] = None) -> list[str]:

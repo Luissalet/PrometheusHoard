@@ -445,17 +445,14 @@ def test_another_part_of_the_app_can_bring_the_model_back(loaded):
     assert op["kind"] == "close" and op["why"] == "house" and finish(loaded)["state"] == "done"
 
 
-def test_the_gpu_clock_has_a_ceiling_only_while_it_is_a_workshop(loaded, world):
+def test_the_gpu_clock_gets_a_ceiling_and_keeps_it(loaded, world):
     w = loaded.workshop
     w.open(["spark1"])
     finish(loaded)
     assert w.data["capped"] == {"spark1": 2200} and any("2200 MHz" in ln for ln in w.operation["log"])
     w.close()
-    assert finish(loaded)["state"] == "done" and w.data["capped"] == {"spark1": 0}
-    loaded.settings.update({"workshop_gpu_mhz": 0})
-    w.open(["spark1"])
-    finish(loaded)
-    assert w.data["capped"] == {"spark1": 0}
+    assert finish(loaded)["state"] == "done" and world.workshop["spark1"]["gpu_mhz"] == 2200        # the model does not take it away
+    assert not world.workshop["spark1"]["guard"]["up"]
 
 
 def test_the_gpu_or_the_cores_at_full_never_both_and_nothing_when_hot(loaded, call, tmp_path, world):
