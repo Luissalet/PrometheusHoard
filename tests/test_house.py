@@ -349,6 +349,10 @@ def test_the_tools_and_routes(client, call):
     assert call("house_restore", {"app": "faustus"}, status=400)["code"] == "confirm_required"
     assert call("settings_set", {"house_gpu_cap": {"spark1": 2200}, "house_report_at": "08:15"})["house_gpu_cap"] == {"spark1": 2200}
     assert call("settings_set", {"house_report_at": "25:00"}, status=400)["code"] == "invalid"
+    page = client.get("/vigilancia")
+    assert page.status_code == 200 and "/house/ui.js" in page.text
+    assert client.get("/house/ui.js").status_code == 200 and client.get("/house/hoard-theme.css").status_code == 200
+    assert client.get("/house/%2e%2e/%2e%2e/config.py").status_code == 404 and client.get("/house/nada.css").status_code == 404
 
 
 def test_the_buttons_of_the_page(house, step, model, world, call, services, monkeypatch):

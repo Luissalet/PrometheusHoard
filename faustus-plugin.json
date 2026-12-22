@@ -43,7 +43,17 @@
       "data_env": "PROMETHEUS_DATA_DIR",
       "port_env": "PROMETHEUS_PORT"
     },
-    "copilot": true
+    "copilot": true,
+    "news": [
+      {"id": "house-alone", "since": "2026-12-22",
+       "says": {"es": "Con el PC apagado, lo que se cuelga en las Sparks vuelve solo; al móvil llega solo lo que te necesita", "en": "With the PC off, what hangs on the Sparks comes back by itself; the phone rings only when you are needed"},
+       "try": {"open": "/vigilancia"},
+       "words": "vacaciones viaje fuera caida reiniciar avisos movil vigilar"},
+      {"id": "nightly-copy", "since": "2026-12-22",
+       "says": {"es": "Cada noche se copian tus datos de una Spark a otra y se comprueba que se pueden recuperar", "en": "Every night your data is copied from one Spark to another and proved good to go back to"},
+       "try": {"open": "/vigilancia?ver=copies"},
+       "words": "copia seguridad respaldo backup restaurar recuperar"}
+    ]
   },
   "placeholders": [
     "PROMETHEUS_DIR",

@@ -15,6 +15,10 @@ Prometheus looks after the Sparks, the model and the services of the family that
 | Internet and the private address | Router, names, internet and Tailscale, each on its own; every published door opened with its certificate | Nothing for the internet; restarts the private network; publishes again a door that has gone |
 | What expires | The key of the Spark and of the phones, the certificates | Tells 30, 14 and 7 days before |
 
+## The page
+
+`/vigilancia` on Prometheus, light enough for a phone with bad coverage. How everything is and what happened, what has to be true before leaving, the copies with a button to go back to each one, and the settings. A notice opens it at the button it carries. Any page of the family can hold it: `import { mount } from "/house/ui.js"`. The same is in the `house_*` tools and in `GET /api/house` and `GET /api/house/ready`.
+
 ## Calling
 
 With the Hub of the PC around, notices go through it as always. Without it for two hours, or on a trip, they go straight to the phone, with the subscription the phone gave to Faustus: Faustus itself may be what is down. A notice says what happened and what to do and carries the button for it. When the trouble goes away by itself, the notice on the phone changes in silence. Without internet it waits.

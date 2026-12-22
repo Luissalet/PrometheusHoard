@@ -24,7 +24,7 @@ def hour(ts: float, now: float) -> Text:
 
 def span(seconds: float) -> str:
     m = max(1, round(seconds / 60))
-    return f"{m} min" if m < 90 else f"{seconds / 3600:.0f} h" if m < 60 * 36 else f"{seconds / 86400:.0f} d"
+    return f"{m} min" if m < 90 else f"{seconds / 3600:.0f} h" if m < 60 * 48 else f"{seconds / 86400:.0f} d"
 
 
 def join(parts: list[str], lang: str) -> str:
@@ -46,7 +46,7 @@ def happened(h: dict[str, Any], now: float) -> Text:
     if kind == "cut":
         return t(f"Se fue la luz {at['es']} y en {took} todo había vuelto", f"The power went out {at['en']} and everything was back in {took}")
     if kind == "spark":
-        return t(f"La {name} se apagó {at['es']} y volvió a los {took}", f"{name} went off {at['en']} and came back after {took}")
+        return t(f"La {name} se apagó {at['es']} y volvió en {took}", f"{name} went off {at['en']} and was back in {took}")
     if kind == "reboot":
         return t(f"La {name} se reinició {at['es']}", f"{name} restarted {at['en']}")
     if kind == "model":
@@ -54,7 +54,7 @@ def happened(h: dict[str, Any], now: float) -> Text:
         return t(f"El modelo {what['es']} {at['es']} y se volvió a cargar", f"The model {what['en']} {at['en']} and was loaded again")
     if kind == "app":
         what = t("se colgó", "hung") if h.get("how") == "hung" else t("se cayó", "fell")
-        return t(f"{name} {what['es']} {at['es']} y volvió a los {took}", f"{name} {what['en']} {at['en']} and was back after {took}")
+        return t(f"{name} {what['es']} {at['es']} y volvió en {took}", f"{name} {what['en']} {at['en']} and was back in {took}")
     if kind == "heat":
         return t(f"La {name} llegó a {h.get('peak') or 0:.0f} °C {at['es']}; el modelo descansó y siguió", f"{name} reached {h.get('peak') or 0:.0f} °C {at['en']}; the model rested and went on")
     if kind == "brake":
@@ -62,7 +62,7 @@ def happened(h: dict[str, Any], now: float) -> Text:
     if kind == "net":
         return t(f"Internet se fue {at['es']} durante {took}", f"The internet was out {at['en']} for {took}")
     if kind == "door":
-        return t(f"La dirección privada falló {at['es']} y volvió a los {took}", f"The private address failed {at['en']} and was back after {took}")
+        return t(f"La dirección privada falló {at['es']} y volvió en {took}", f"The private address failed {at['en']} and was back in {took}")
     if kind == "disk":
         return t(f"La {name} se quedaba sin disco y se liberaron {gb(h.get('freed') or 0)}", f"{name} was running out of disk and {gb(h.get('freed') or 0)} were freed")
     if kind == "memory":
