@@ -19,6 +19,8 @@ import json
 import math
 import re
 import unicodedata
+from bisect import bisect_right
+from collections import Counter
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from typing import Any, Optional, Union
 
@@ -313,8 +315,8 @@ class _Bag:
         self.bag, self.total, self.solid = bag, total, solid
 
 
-def _weigh(w: str) -> float:
-    return 0.3 if w in _LITTLE else 1.0
+def _weigh(w: str) -> int:
+    return 3 if w in _LITTLE else 10                  # whole numbers: the same sum in any order
 
 
 def _bag_of(text: str) -> _Bag:
@@ -641,8 +643,26 @@ def _how_text(before: str, after: str, ga: Sequence[int], gb: Sequence[int]) -> 
     return "shorter" if len(y) < len(x) else "longer" if len(y) > len(x) else "words"
 
 
-def _compare_text(a: str, b: str) -> dict[str, Any]:
+def _up_to_the_cut(plan: dict[str, Any], cut_a: bool, cut_b: bool) -> None:
+    """When a side is only the beginning of the thing (``truncated``), what comes after the cut is not a change: it leaves the plan."""
+    flow = plan["flow"]
+    last = max((i for i, f in enumerate(flow) if "same" in f or (f.get("ga") and f.get("gb"))), default=-1)
+
+    def over(i: int, f: dict[str, Any]) -> bool:
+        c = f.get("c") or f.get("brk")
+        if c is None or c["op"] == "move":
+            return False
+        return any(cut and ((c[side] and c[side][1] == len(units) - 1) or (i > last and not c[side])) for cut, side, units in ((cut_a, "ga", plan["A"]), (cut_b, "gb", plan["B"])))
+
+    out = {id(f.get("c") or f.get("brk")) for i, f in enumerate(flow) if over(i, f)}
+    plan["flow"] = [f for f in flow if id(f.get("c") or f.get("brk")) not in out or "same" in f]
+    plan["changes"] = [c for c in plan["changes"] if id(c) not in out]
+
+
+def _compare_text(a: str, b: str, cut_a: bool = False, cut_b: bool = False) -> dict[str, Any]:
     plan = _plan_text(a, b)
+    if cut_a or cut_b:
+        _up_to_the_cut(plan, cut_a, cut_b)
     for c in plan["changes"]:
         if c["op"] == "change" and c["how"] == "rewritten":
             c["parts"] = [["-", c["before"]], ["+", c["after"]]]
@@ -653,7 +673,7 @@ def _compare_text(a: str, b: str) -> dict[str, Any]:
         c["path"] = f"p{at['p'] + 1}/s{at['s'] + 1}"
         c["label"] = _say(f"Párrafo {n}", f"Paragraph {n}") if c["how"] in ("paragraph", "split", "joined") else _say(f"Párrafo {n}, frase {at['s'] + 1}", f"Paragraph {n}, sentence {at['s'] + 1}")
     count = [sum(u["words"] for u in plan[k]) for k in ("A", "B")]
-    return {"changes": plan["changes"], "clauses": _text_clauses(plan, count), "plan": plan,
+    return {"changes": plan["changes"], "clauses": _text_clauses(plan, [0, 0] if cut_a or cut_b else count), "plan": plan, "partial": cut_a or cut_b,
             "measures": {"words": count, "paragraphs": plan["paragraphs"], "sentences": [len(plan["A"]), len(plan["B"])]}}
 
 
@@ -981,7 +1001,7 @@ def parse_number(value: Any) -> Optional[float]:
     """A number written by a person: «1.284,50 €», "3,5 %", "1,234.5". None when it is not one."""
     if _number(value):
         return value if math.isfinite(value) else None
-    m = re.match(r"^([€$£]?\s*[-+−]?\s*[€$£]?\s*)(\d[\d.,\s]*)([^\d]{0,8})$", _squash(value if value is not None else ""))
+    m = re.match(r"^([≈~]?\s*[€$£]?\s*[-+−]?\s*[€$£]?\s*)(\d[\d.,\s]*)([^\d]{0,8})$", _squash(value if value is not None else ""))
     if not m or re.search(r"[/:]", m.group(3)):
         return None
     s = re.sub(r"[.,]$", "", re.sub(r"\s", "", m.group(2)), count=1)
@@ -1122,6 +1142,13 @@ def _plan_table(a: Mapping[str, Any], b: Mapping[str, Any]) -> dict[str, Any]:
 
 def _compare_table(a: Mapping[str, Any], b: Mapping[str, Any]) -> dict[str, Any]:
     plan = _plan_table(a, b)
+    cut_a, cut_b = ((t.get("total") or 0) > len(t.get("rows") or []) for t in (a, b))
+    if cut_a or cut_b:                                # only the first rows came: what is beyond them is neither new nor gone
+        last_a, last_b = (max((i for i, k in enumerate(to) if k >= 0), default=-1) for to in (plan["toB"], plan["toA"]))
+        if cut_b:
+            plan["RA"] = plan["RA"][:last_a + 1]
+        if cut_a:
+            plan["RB"] = plan["RB"][:last_b + 1]
     CA, CB, RA, RB, col_b, to_a, to_b, at = (plan[k] for k in ("CA", "CB", "RA", "RB", "colB", "toA", "toB", "at"))
     key_col, linked, jumped = plan["keyCol"], plan["linked"], plan["jumped"]
     changes: list[dict[str, Any]] = []
@@ -1136,7 +1163,10 @@ def _compare_table(a: Mapping[str, Any], b: Mapping[str, Any]) -> dict[str, Any]
                 return k
         return -1
 
-    name_a, name_b = key_col or (wordy(RA, len(CA)), wordy(RB, len(CB)))
+    named = key_col                                    # followed by its id, called by its name
+    if key_col and re.match(r"^(id|uid|uuid|key|clave)$", _fold(_squash(both(CB[key_col[1]])))):
+        named = next((pair for pair in linked if re.match(r"^(name|nombre|title|titulo|label|etiqueta)$", _fold(_squash(both(CB[pair[1]]))))), key_col)
+    name_a, name_b = named or (wordy(RA, len(CA)), wordy(RB, len(CB)))
 
     def row_name(r: Sequence[Any], k: int, n: int) -> dict[str, str]:
         v = at(r, k) if k >= 0 else None
@@ -1307,10 +1337,10 @@ def _compare_table(a: Mapping[str, Any], b: Mapping[str, Any]) -> dict[str, Any]
         d = _exact(y - x)
         if d and len(changes) > 1 and (top is None or abs(d / (abs(x) + 1)) > abs(top[0] / (abs(top[1]) + 1))):
             top = (d, x, col_name(CB[j], j))
-    if top:
+    if top and not cut_a and not cut_b:
         out.add(4.5, f"{top[2]['es']} suma {num(abs(top[0]), 'es')} {'más' if top[0] > 0 else 'menos'}", f"{top[2]['en']} adds up to {num(abs(top[0]), 'en')} {'more' if top[0] > 0 else 'less'}")
     total_a, total_b = (t.get("total") if t.get("total") is not None else len(t.get("rows") or []) for t in (a, b))
-    return {"changes": changes, "clauses": out, "plan": plan, "measures": {"rows": [total_a, total_b], "columns": [len(CA), len(CB)]}}
+    return {"changes": changes, "clauses": out, "plan": plan, "partial": cut_a or cut_b, "measures": {"rows": [total_a, total_b], "columns": [len(CA), len(CB)]}}
 
 
 def _merge_table(b: Mapping[str, Any], plan: dict[str, Any], changes: list[dict[str, Any]], keep: set[str]) -> dict[str, Any]:
@@ -1393,7 +1423,7 @@ _QUOTED = re.compile(r"^«.*»$", re.S)
 
 
 def _placed(label: Sequence[Any]) -> dict[str, str]:
-    """The name of a place in an object: «Edad», «Dirección (ciudad)», «Luis (edad)»."""
+    """The name of a place in an object: «Edad», «Dirección (ciudad)», «Hugo (edad)»."""
     def one(l: str) -> str:
         names = [both(p, l) for p in label]
         k = len(names) - 1
@@ -1695,11 +1725,11 @@ def _compare_image(x: Mapping[str, Any], y: Mapping[str, Any]) -> dict[str, Any]
         changes.append({"op": "change", "how": "size", "path": "size", "label": _say("Tamaño", "Size"), "before": before, "after": after})
         out.add(5, f"de {before} a {after}", f"from {before} to {after}")
     try:
-        got = compare_pixels(pa, pb) if pa and pb else None
+        got = compare_pixels(pa, pb) if pa and pb and not (x.get("lost") or y.get("lost")) else None
     except ImportError:
         got = None
     if got is None:
-        return {"changes": changes, "clauses": out, "plan": {}, "measures": {}, "unknown": not changes and x.get("src") != y.get("src")}
+        return {"changes": changes, "clauses": out, "plan": {}, "measures": {}, "unknown": not changes and bool(x.get("src") != y.get("src") or x.get("lost") or y.get("lost"))}
     if tone := got["tone"]:
         es, en, warm = [], [], tone["red"] - tone["blue"]
         if abs(tone["light"]) >= 4:
@@ -1710,7 +1740,7 @@ def _compare_image(x: Mapping[str, Any], y: Mapping[str, Any]) -> dict[str, Any]
             en.append("warmer" if warm > 0 else "cooler")
         es, en = es or ["con otro color"], en or ["in another colour"]
         changes.append({"op": "change", "how": "tone", "path": "tone", "label": _say("Luz y color", "Light and colour"), "before": None, "after": _say(_listed(es, "es"), _listed(en, "en")), "amount": tone})
-        out.add(7, _listed(es, "es"), _listed(en, "en"))
+        out.append({"weight": 7, "es": _listed(es, "es"), "en": _listed(en, "en"), "lone": ("imagen ", "picture ")})
 
     def place(box: Sequence[float], l: str) -> str:
         x0, y0, x1, y1 = box
@@ -1732,6 +1762,170 @@ def _compare_image(x: Mapping[str, Any], y: Mapping[str, Any]) -> dict[str, Any]
             en = place(top["box"], "en") if len(spots) == 1 else f"mostly {place(top['box'], 'en')}" if main else f"in {len(spots)} places"
             out.add(8, f"cambia {'menos de un 1 %' if pct < 1 else f'un {num(pct, chr(101) + chr(115), 0)} %'} de la imagen, {es}", f"{'less than 1%' if pct < 1 else num(pct, 'en', 0) + '%'} of the picture changes, {en}")
     return {"changes": changes, "clauses": out, "plan": {"pixels": got}, "measures": {"share": got["share"], "size": sizes}}
+
+
+# ---- solids ---------------------------------------------------------------------------------------------------------------------
+_AXES = (("width", "Ancho", "Width", ("más ancha", "más estrecha"), ("wider", "narrower")), ("depth", "Fondo", "Depth", ("más de fondo", "menos de fondo"), ("deeper", "shallower")),
+         ("height", "Alto", "Height", ("más alta", "más baja"), ("taller", "shorter")))
+
+
+def triangles_of(data: bytes) -> Any:
+    """The corners of an STL, OBJ or GLB as an ``(n, 3, 3)`` array, z up; None when it is something else. Needs numpy."""
+    import numpy as np
+
+    if data[:4] == b"glTF":
+        found = _glb_triangles(data)
+        return None if found is None else np.stack([found[..., 0], -found[..., 2], found[..., 1]], -1)
+    count = int.from_bytes(data[80:84], "little") if len(data) >= 84 else 0
+    if count and 84 + count * 50 <= len(data) + 2:
+        rows = np.frombuffer(data, dtype=np.dtype([("n", "<f4", 3), ("v", "<f4", (3, 3)), ("a", "<u2")]), count=count, offset=84)
+        return rows["v"].astype(np.float64)
+    head = data[:4000]
+    if head.lstrip().startswith(b"solid") and b"facet" in head:
+        found = np.array([w.split() for w in re.findall(rb"vertex\s+(\S+\s+\S+\s+\S+)", data)], dtype=np.float64)
+        return found[:len(found) - len(found) % 3].reshape(-1, 3, 3)
+    if re.search(rb"(?m)^v\s", data[:20000]):
+        points, faces = [], []
+        for line in data.splitlines():
+            w = line.split()
+            if w[:1] == [b"v"]:
+                points.append([float(v) for v in w[1:4]])
+            elif w[:1] == [b"f"]:
+                f = [int(v.split(b"/")[0]) for v in w[1:]]
+                f = [i - 1 if i > 0 else len(points) + i for i in f]
+                faces += [(f[0], f[k - 1], f[k]) for k in range(2, len(f))]
+        return np.array(points)[np.array(faces)] if faces else None
+    return None
+
+
+def _glb_triangles(data: bytes) -> Any:
+    import numpy as np
+
+    at, doc, blob = 12, None, b""
+    while at + 8 <= len(data):
+        size, kind = int.from_bytes(data[at:at + 4], "little"), data[at + 4:at + 8]
+        if kind == b"JSON":
+            doc = json.loads(data[at + 8:at + 8 + size])
+        elif kind == b"BIN\0":
+            blob = data[at + 8:at + 8 + size]
+        at += 8 + size
+    if not doc or not blob or doc.get("extensionsRequired"):
+        return None
+    types = {5120: "i1", 5121: "u1", 5122: "<i2", 5123: "<u2", 5125: "<u4", 5126: "<f4"}
+
+    def read(index: int) -> Any:
+        a = doc["accessors"][index]
+        view, kind, width = doc["bufferViews"][a["bufferView"]], np.dtype(types[a["componentType"]]), {"SCALAR": 1, "VEC3": 3}[a["type"]]
+        start, step = view.get("byteOffset", 0) + a.get("byteOffset", 0), view.get("byteStride") or kind.itemsize * width
+        raw = np.lib.stride_tricks.as_strided(np.frombuffer(blob, "u1")[start:], (a["count"], kind.itemsize * width), (step, 1))
+        return np.ascontiguousarray(raw).view(kind).reshape(a["count"], width)
+
+    def local(node: dict[str, Any]) -> Any:
+        if node.get("matrix"):
+            return np.array(node["matrix"], float).reshape(4, 4).T
+        x, y, z, w = node.get("rotation") or (0, 0, 0, 1)
+        turn = np.array([[1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)], [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)], [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)]])
+        out = np.eye(4)
+        out[:3, :3], out[:3, 3] = turn * np.array(node.get("scale") or (1, 1, 1)), node.get("translation") or (0, 0, 0)
+        return out
+
+    found: list[Any] = []
+
+    def walk(index: int, matrix: Any) -> None:
+        node = doc["nodes"][index]
+        m = matrix @ local(node)
+        for prim in doc["meshes"][node["mesh"]]["primitives"] if "mesh" in node else ():
+            if prim.get("mode", 4) != 4 or "POSITION" not in prim["attributes"]:
+                continue
+            p = read(prim["attributes"]["POSITION"]).astype(float) @ m[:3, :3].T + m[:3, 3]
+            found.append(p[read(prim["indices"]).ravel().astype(int)].reshape(-1, 3, 3) if "indices" in prim else p[:len(p) - len(p) % 3].reshape(-1, 3, 3))
+        for child in node.get("children") or ():
+            walk(child, m)
+
+    scene = (doc.get("scenes") or [{}])[doc.get("scene", 0)]
+    for index in scene.get("nodes") or range(len(doc.get("nodes") or ())):
+        walk(index, np.eye(4))
+    return np.concatenate(found) if found else None
+
+
+def measure_mesh(triangles: Any) -> dict[str, Any]:
+    """Size, area, volume and whether it is closed, of an ``(n, 3, 3)`` array in millimetres."""
+    import numpy as np
+
+    low, high = triangles.min((0, 1)), triangles.max((0, 1))
+    p = triangles - triangles[0, 0]
+    normal = np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0])
+    area = float(np.linalg.norm(normal, axis=1).sum() / 2)
+    volume = float(np.einsum("ij,ij->i", p[:, 0], np.cross(p[:, 1], p[:, 2])).sum() / 6)
+    return {"triangles": len(p), "min": low.tolist(), "max": high.tolist(), "size": (high - low).tolist(), "area": area, "volume": abs(volume),
+            "closed": bool(np.linalg.norm(normal.sum(0)) / 2 < area * 1e-3 and abs(volume) > 0)}
+
+
+def _measured(block: Mapping[str, Any]) -> Optional[dict[str, Any]]:
+    try:
+        data = block.get("bytes")
+        if data is None:
+            with open(block.get("path") or block["src"], "rb") as fh:
+                data = fh.read()
+        found = triangles_of(data)
+        if found is None or not len(found):
+            return None
+        if block.get("size_mm") and data[:4] == b"glTF":                    # a GLB may be in any unit; its block says the millimetres
+            found = found * (max(block["size_mm"]) / float((found.max((0, 1)) - found.min((0, 1))).max()))
+        return measure_mesh(found)
+    except (ImportError, OSError, KeyError, ValueError, IndexError, TypeError):
+        return None
+
+
+def _compare_mesh(x: Mapping[str, Any], y: Mapping[str, Any]) -> dict[str, Any]:
+    """Two solids by their measures. Where they differ point by point is worked out in the page (``compare-mesh.js``)."""
+    ma, mb = _measured(x), _measured(y)
+    both_, changes, out = ma is not None and mb is not None, [], _Clauses()
+    sa, sb = (ma["size"], mb["size"]) if both_ else (x.get("size_mm"), y.get("size_mm"))
+    if not sa or not sb:
+        return {"changes": changes, "clauses": out, "plan": {}, "measures": {}, "unknown": x.get("src") != y.get("src")}
+
+    def mm(v: float, l: str) -> str:
+        return f"{num(v, l, 2 if abs(v) < 1 else 1 if abs(v) < 100 else 0)} mm"
+
+    least = max(0.05, max(*sa, *sb) * 4e-4)
+    deltas, ratios = [b - a for a, b in zip(sa, sb)], [b / (a or 1) for a, b in zip(sa, sb)]
+    scaled = all(abs(d) > least for d in deltas) and max(ratios) - min(ratios) < 0.004
+    for k, (how, es, en, words_es, words_en) in enumerate(_AXES):
+        if abs(deltas[k]) <= least:
+            continue
+        changes.append({"op": "change", "how": how, "path": f"size/{'xyz'[k]}", "label": _say(es, en), "before": round(sa[k], 2), "after": round(sb[k], 2), "delta": round(deltas[k], 2), "axis": k})
+        if not scaled:
+            side = 0 if deltas[k] > 0 else 1
+            out.add(8 - k * 0.1, f"{mm(abs(deltas[k]), 'es')} {words_es[side]}", f"{mm(abs(deltas[k]), 'en')} {words_en[side]}")
+    if scaled:
+        pct = (ratios[0] - 1) * 100
+        out.add(8.2, f"un {num(abs(pct), 'es', 1)} % más {'grande' if pct > 0 else 'pequeña'}", f"{num(abs(pct), 'en', 1)}% {'bigger' if pct > 0 else 'smaller'}")
+    grams = [b.get("grams") for b in (x, y)]
+    if all(_number(g) for g in grams) and abs(grams[1] - grams[0]) >= 0.1:
+        d = grams[1] - grams[0]
+        changes.append({"op": "change", "how": "weight", "path": "weight", "label": _say("Peso", "Weight"), "before": grams[0], "after": grams[1], "delta": round(d, 1)})
+        digits = 1 if abs(d) < 10 else 0
+        out.add(7.4, f"{num(abs(d), 'es', digits)} g {'más' if d > 0 else 'menos'}", f"{num(abs(d), 'en', digits)} g {'more' if d > 0 else 'less'}")
+    if both_:
+        va, vb = ma["volume"] / 1000, mb["volume"] / 1000
+        dv = vb - va
+        if ma["closed"] and mb["closed"] and abs(dv) > max(0.005, va * 0.002):
+            changes.append({"op": "change", "how": "volume", "path": "volume", "label": _say("Volumen", "Volume"), "before": round(va, 2), "after": round(vb, 2), "delta": round(dv, 2)})
+            if not any(c["how"] == "weight" for c in changes):
+                digits = 2 if abs(dv) < 1 else 1
+                out.add(6, f"{num(abs(dv), 'es', digits)} cm³ {'más' if dv > 0 else 'menos'}", f"{num(abs(dv), 'en', digits)} cm³ {'more' if dv > 0 else 'less'}")
+        if ma["closed"] != mb["closed"]:
+            state = [_say("cerrada", "closed") if m["closed"] else _say("abierta", "open") for m in (ma, mb)]
+            changes.append({"op": "change", "how": "closed", "path": "closed", "label": _say("Malla", "Mesh"), "before": state[0], "after": state[1]})
+            out.add(7.8, "ya está cerrada" if mb["closed"] else "ya no está cerrada", "closed now" if mb["closed"] else "no longer closed")
+        if not changes and abs(mb["area"] - ma["area"]) > ma["area"] * 1e-3:
+            changes.append({"op": "change", "how": "surface", "path": "surface", "label": _say("Superficie", "Surface"), "before": round(ma["area"] / 100, 1), "after": round(mb["area"] / 100, 1), "delta": round((mb["area"] - ma["area"]) / 100, 1)})
+            out.add(5, "cambia la superficie, no el tamaño", "the surface changes, not the size")
+    measures = {"size": [list(sa), list(sb)]}
+    if both_:
+        measures.update(volume=[ma["volume"] / 1000, mb["volume"] / 1000], area=[ma["area"] / 100, mb["area"] / 100], triangles=[ma["triangles"], mb["triangles"]], closed=[ma["closed"], mb["closed"]])
+    return {"changes": changes, "clauses": out, "plan": {}, "measures": measures, "unknown": not both_ and not changes and x.get("src") != y.get("src")}
 
 
 # ---- whole things ---------------------------------------------------------------------------------------------------------------
@@ -1757,6 +1951,510 @@ def as_view(x: Any, other: Any = None) -> dict[str, Any]:
         return {"type": "table", "blocks": [{"as": "table", "columns": columns, "rows": [[r.get(k) for k in columns] for r in x], "records": True}], "bare": "records"}
     return {"type": "data", "blocks": [{"as": "json", "value": x}], "bare": "value"}
 
+_LOOK = (32, 24)
+
+
+def _look(p: Any) -> Any:
+    """What a picture looks like from afar: 32 × 24 points of light and colour."""
+    import numpy as np
+    from PIL import Image
+
+    v = np.asarray(p.resize(_LOOK, Image.Resampling.BOX), dtype=np.float32)
+    alpha = v[..., 3:] / 255
+    return (v[..., :3] * alpha + 128 * (1 - alpha)).reshape(-1)
+
+
+def _compare_gallery(x: Mapping[str, Any], y: Mapping[str, Any], deck: bool) -> dict[str, Any]:
+    """A list of pictures against another: which is which, what is new, what is out, what moved, and what changes inside each pair."""
+    A, B = list(x.get("images") or []), list(y.get("images") or [])
+    word, plural = (("diapositiva", "slide"), ("diapositivas", "slides")) if deck else (("imagen", "picture"), ("imágenes", "pictures"))
+    n, m = len(A), len(B)
+    if any(p.get("lost") for p in [*A, *B]):
+        return {"changes": [], "clauses": _Clauses(), "plan": {}, "measures": {}, "unknown": True}
+    same_files = [p.get("src") for p in A] == [p.get("src") for p in B]
+    pics = [[None if same_files and not (p.get("bytes") or p.get("path") or p.get("image")) else _picture(p) for p in side] for side in (A, B)]
+    try:
+        import numpy as np
+        looks = [[_look(p) if p else None for p in side] for side in pics]
+    except ImportError:
+        looks = [[None] * n, [None] * m]
+    every = [v for side in looks for v in side if v is not None]
+    if len(every) < n + m and not same_files:
+        return {"changes": [], "clauses": _Clauses(), "plan": {}, "measures": {}, "unknown": True}
+    rest = np.sort(np.stack(every), 0)[len(every) // 2] if len(every) > 3 else 0        # what every slide shares, the template
+
+    def alike(i: int, j: int) -> float:
+        a, b = looks[0][i], looks[1][j]
+        if a is None or b is None:
+            return 1.0 if A[i].get("src") == B[j].get("src") else 0.0
+        if float(np.abs(a - b).sum()) < a.size * 0.6:
+            s = 1.0
+        else:
+            p, q = a - rest, b - rest
+            p, q = p - p.mean(), q - q.mean()
+            s = max(0.0, float((p * q).sum() / (math.sqrt(float((p * p).sum()) * float((q * q).sum())) or 1)))
+        named = both(A[i].get("alt"))
+        return min(1.0, s + 0.25) if named and named == both(B[j].get("alt")) and not re.match(r"^\D*\d*$", named) else s
+
+    score = [[alike(i, j) for j in range(m)] for i in range(n)]
+    to_b, to_a = [-1] * n, [-1] * m
+    table = [[0.0] * (m + 1) for _ in range(n + 1)]
+    for i in range(n - 1, -1, -1):
+        for j in range(m - 1, -1, -1):
+            s, skip = score[i][j], max(table[i + 1][j], table[i][j + 1])
+            table[i][j] = max(skip, table[i + 1][j + 1] + s * s) if s >= 0.5 else skip
+    i = j = 0
+    while i < n and j < m:
+        s = score[i][j]
+        if s >= 0.5 and abs(table[i][j] - (table[i + 1][j + 1] + s * s)) < 1e-9:
+            to_b[i], to_a[j] = j, i
+            i, j = i + 1, j + 1
+        elif table[i + 1][j] >= table[i][j + 1]:
+            i += 1
+        else:
+            j += 1
+    moved: set[int] = set()
+    jumps = [(-score[i][j], i, j) for i in range(n) if to_b[i] < 0 for j in range(m) if to_a[j] < 0 and score[i][j] >= 0.8]
+    for _s, i, j in sorted(jumps):
+        if to_b[i] < 0 and to_a[j] < 0:
+            to_b[i], to_a[j] = j, i
+            moved.add(j)
+    i = j = 0
+    while i <= n and j <= m:                          # one out and one in at the same place: it was made again
+        u, v = i, j
+        while u < n and (to_b[u] < 0 or to_b[u] in moved):
+            u += 1
+        while v < m and (to_a[v] < 0 or v in moved):
+            v += 1
+        gone, come = [k for k in range(i, u) if to_b[k] < 0], [k for k in range(j, v) if to_a[k] < 0]
+        if len(gone) == len(come):
+            for g, c in zip(gone, come):
+                to_b[g], to_a[c] = c, g
+        i, j = u + 1, v + 1
+
+    def label(k: int, side: Sequence[Mapping[str, Any]]) -> dict[str, str]:
+        said = both(side[k].get("alt"))
+        name = f", {_cut(said, 40)}" if said and not re.match(rf"(?i)^({word[0]}|{word[1]}|p[áa]gina|page)?\s*\d*$", said) else ""
+        return _say(f"{_capital(word[0])} {k + 1}{name}", f"{_capital(word[1])} {k + 1}{name}")
+
+    changes: list[dict[str, Any]] = []
+    pairs: list[dict[str, Any]] = []
+    after, seat = [], -1
+    for i in range(n):
+        seat = to_b[i] if to_b[i] >= 0 and to_b[i] not in moved else seat
+        after.append(seat)
+
+    def drop(at: int) -> None:
+        for i in range(n):
+            if to_b[i] < 0 and after[i] == at:
+                c = {"op": "remove", "how": "picture", "path": f"images/{i + 1}", "label": label(i, A), "before": both(A[i].get("alt")) or str(i + 1), "after": None, "pair": [i, -1]}
+                changes.append(c)
+                pairs.append({"i": i, "j": -1, "c": c})
+
+    drop(-1)
+    for j in range(m):
+        i, c, got = to_a[j], None, None
+        if i < 0:
+            c = {"op": "add", "how": "picture", "path": f"images/{j + 1}", "label": label(j, B), "before": None, "after": both(B[j].get("alt")) or str(j + 1), "pair": [-1, j]}
+        else:
+            if pics[0][i] and pics[1][j]:
+                got = compare_pixels(pics[0][i], pics[1][j])
+                got = got if got["regions"] or got["tone"] or got["shape"] else None
+            inside = {"share": round(got["share"], 4), **({"box": [round(v, 4) for v in got["regions"][0]["box"]]} if got["regions"] else {})} if got else {}
+            if j in moved:
+                c = {"op": "move", "how": "picture", "path": f"images/{j + 1}", "label": label(j, B), "before": i + 1, "after": j + 1, "pair": [i, j], **inside}
+            elif got:
+                c = {"op": "change", "how": "picture", "path": f"images/{j + 1}", "label": label(j, B), "before": both(A[i].get("alt")) or str(i + 1), "after": both(B[j].get("alt")) or str(j + 1), "pair": [i, j], **inside}
+        if c:
+            changes.append(c)
+        pairs.append({"i": i, "j": j, "c": c})
+        drop(j)
+
+    out = _Clauses()
+
+    def tell(weight: float, op: str, es: Sequence[str], en: Sequence[str]) -> None:
+        found = [c for c in changes if c["op"] == op]
+        if found:
+            c = found[0]
+            at = {"n": (c["pair"][1] if c["pair"][1] >= 0 else c["pair"][0]) + 1, "k": len(found), "before": c["before"], "after": c["after"]}
+            out.add(weight, es[len(found) > 1].format(**at), en[len(found) > 1].format(**at))
+
+    first = not any(c["op"] == "change" for c in changes)          # the first clause says what they are; the rest only count
+    tell(8, "change", (f"cambia la {word[0]} {{n}}", f"{{k}} {plural[0]} cambiadas"), (f"{word[1]} {{n}} changes", f"{{k}} {plural[1]} changed"))
+    for weight, op, es, en in ((7, "add", ("nueva la {w}{n}", "{k} {p}nuevas"), ("{w}{n} is new", "{k} {p}new")), (6, "remove", ("fuera la {w}{n}", "{k} {p}fuera"), ("{w}{n} is out", "{k} {p}out")),
+                               (5, "move", ("la {w}{before} pasa a la {after}", "{k} {p}cambian de sitio"), ("{w}{before} moves to {after}", "{k} {p}move"))):
+        if any(c["op"] == op for c in changes):
+            tell(weight, op, *([t.replace("{w}", f"{word[l]} " if first else "").replace("{p}", f"{plural[l]} " if first else "") for t in ts] for l, ts in ((0, es), (1, en))))
+            first = False
+    totals = [x.get("total") or n, y.get("total") or m]
+    return {"changes": changes, "clauses": out, "plan": {"pairs": pairs}, "partial": totals[0] > n or totals[1] > m, "measures": {"pictures": totals}}
+
+
+def _merge_gallery(x: Mapping[str, Any], y: Mapping[str, Any], plan: Mapping[str, Any], ids: set[str]) -> dict[str, Any]:
+    A, B = x.get("images") or [], y.get("images") or []
+
+    def on(p: Mapping[str, Any]) -> bool:
+        return not p["c"] or p["c"]["id"] in ids
+
+    out = [(p["i"], A[p["i"]] if p["i"] >= 0 and not on(p) else B[p["j"]]) for p in plan["pairs"] if p["j"] >= 0 and not (p["c"] and p["c"]["op"] == "move" and not on(p)) and not (p["i"] < 0 and not on(p))]
+    for p in sorted((p for p in plan["pairs"] if p["i"] >= 0 and not on(p) and (p["j"] < 0 or p["c"]["op"] == "move")), key=lambda p: p["i"]):
+        near = max(((i, k) for k, (i, _v) in enumerate(out) if 0 <= i < p["i"]), default=(-1, -1))
+        out.insert(near[1] + 1, (p["i"], A[p["i"]]))
+    return {**y, "images": [v for _i, v in out], "total": len(out)}
+
+# ------------------------------------------------------------------ sounds (compare-sound.js is the twin)
+
+_RATE, _BANDS, _FRAME, _QUIETEST, _GAP = 8000, 12, 512, -70.0, 0.34
+
+
+def _samples(block: Mapping[str, Any]) -> Any:
+    """One channel at 8 kHz from ``samples``, ``bytes`` or the path in ``path``: WAV by itself, the rest through ffmpeg when it is installed. None when it cannot be read."""
+    import io
+    import shutil
+    import subprocess
+    import wave
+
+    import numpy as np
+
+    from ._process import run_hidden
+    if block.get("samples") is not None:
+        return np.asarray(block["samples"], np.float32)
+    raw, path = block.get("bytes"), block.get("path")
+    if not raw and not path:
+        return None
+    try:
+        with wave.open(io.BytesIO(raw) if raw else str(path)) as fh:
+            rate, wide, channels = fh.getframerate(), fh.getsampwidth(), fh.getnchannels()
+            data = fh.readframes(fh.getnframes())
+        if wide not in (1, 2, 4):
+            raise wave.Error("width")
+        v = np.frombuffer(data, {1: np.uint8, 2: "<i2", 4: "<i4"}[wide]).astype(np.float32)
+        v = (v - 128) / 128 if wide == 1 else v / float(1 << (8 * wide - 1))
+        v = v[:len(v) // channels * channels].reshape(-1, channels).mean(1)
+        if rate != _RATE:
+            at = np.arange(0, len(v) * _RATE // rate) * (rate / _RATE)
+            if rate > _RATE:                                   # nothing above 4 kHz comes back as something else
+                width = max(1, round(rate / _RATE))
+                v = np.convolve(v, np.ones(width, np.float32) / width, "same")
+            v = np.interp(at, np.arange(len(v)), v).astype(np.float32)
+        return v
+    except (wave.Error, EOFError, OSError, ValueError):
+        pass
+    try:
+        from .media import bins
+        found = bins.find("ffmpeg")
+        tool = found.command() if found else None
+    except Exception:  # noqa: BLE001 - a copy without that module
+        tool = None
+    exe = shutil.which("ffmpeg")
+    tool = tool or ([exe] if exe else None)
+    if not tool:
+        return None
+    try:
+        done = run_hidden([*tool, "-v", "error", "-nostdin", "-i", "pipe:0" if raw else str(path), "-ac", "1", "-ar", str(_RATE), "-f", "f32le", "pipe:1"],
+                              input=raw, capture_output=True, timeout=120)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return np.frombuffer(done.stdout, "<f4") if done.returncode == 0 and done.stdout else None
+
+
+def _hear(samples: Any, hop: float) -> dict[str, Any]:
+    """What is heard, every ``hop`` seconds: how loud (dB) and in which of twelve bands."""
+    import numpy as np
+
+    step = int(hop * _RATE + 0.5)
+    n = max(1, math.ceil(len(samples) / step))
+    padded = np.concatenate([np.zeros(_FRAME, np.float32), samples, np.zeros(_FRAME + step, np.float32)])
+    top = 2595 * math.log10(1 + (_RATE / 2 - 50) / 700)
+    low_mel = 2595 * math.log10(1 + 90 / 700)
+    edges = [int(700 * (10 ** ((low_mel + (top - low_mel) * k / (_BANDS + 1)) / 2595) - 1) * _FRAME / _RATE + 0.5) for k in range(_BANDS + 2)]
+    window = 0.5 - 0.5 * np.cos(2 * np.pi * np.arange(_FRAME) / _FRAME)
+    loud, bands = np.zeros(n), np.zeros((n, _BANDS))
+    for at in range(0, n, 4096):
+        rows = np.arange(at, min(n, at + 4096))
+        frames = padded[(rows * step + step // 2 - _FRAME // 2 + _FRAME)[:, None] + np.arange(_FRAME)]
+        loud[rows] = np.maximum(_QUIETEST, 10 * np.log10((frames.astype(np.float64) ** 2).mean(1) + 1e-12))
+        power = np.abs(np.fft.rfft(frames * window)) ** 2
+        got = np.stack([10 * np.log10(power[:, edges[b]:max(edges[b] + 1, edges[b + 2])].mean(1) + 1e-9) for b in range(_BANDS)], 1)
+        got = np.maximum(got, got.max(1, keepdims=True) - 26)
+        bands[rows] = np.where(loud[rows][:, None] <= _QUIETEST, 0, got - got.mean(1, keepdims=True))
+    ordered = np.sort(loud)
+    high, low = float(ordered[int(n * 0.9)]), float(ordered[int(n * 0.05)])
+    return {"n": n, "loud": loud, "bands": bands.astype(np.float32), "seconds": len(samples) / _RATE, "level": high,
+            "quiet": max(_QUIETEST + 2, min(high - 28, max(low + 6, high - 45)))}
+
+
+def _align_sounds(a: Mapping[str, Any], b: Mapping[str, Any]) -> tuple[list[tuple[int, int, float]], list[list[int]], list[list[int]], float]:
+    """Which moment of one is which of the other: ``(path, gone, come, gain)``."""
+    import numpy as np
+
+    n, m, gain = a["n"], b["n"], b["level"] - a["level"]
+    wide = abs(n - m) + max(150, round(0.12 * max(n, m)))
+    speaks_a, speaks_b = a["loud"] > a["quiet"], b["loud"] > b["quiet"]
+    prev, was, rows = np.zeros(0), 0, []
+    for i in range(n + 1):
+        at = (2 * i * m + n) // (2 * n)
+        lo, hi = 0 if i == 0 else max(0, at - wide), m if i == n else min(m, at + wide)
+        ramp = np.arange(lo, hi + 1) * _GAP
+        width = hi - lo + 1
+        diagonal, down, cost = np.full(width, 1e9), np.full(width, 1e9), np.zeros(width)
+        if i:
+            js = np.arange(max(lo, was + 1, 1), min(hi, was + len(prev)) + 1)
+            if len(js):
+                k = js - 1
+                far = np.minimum(1, np.abs(b["bands"][k] - a["bands"][i - 1]).mean(1) * 0.075 + np.abs(b["loud"][k] - a["loud"][i - 1] - gain) * 0.02)
+                heard = speaks_b[k]
+                far = np.where(heard, far, 0.9) if speaks_a[i - 1] else np.where(heard, 0.9, 0.02)
+                cost[js - lo] = far
+                diagonal[js - lo] = prev[k - was] + far
+            js = np.arange(max(lo, was), min(hi, was + len(prev) - 1) + 1)
+            down[js - lo] = prev[js - was] + _GAP
+        first = np.minimum(diagonal, down)
+        if i == 0:
+            first[0] = 0
+        row = np.minimum.accumulate(first - ramp) + ramp
+        rows.append((lo, np.where(row < first - 1e-9, 3, np.where(diagonal <= down, 1, 2)).astype(np.uint8), cost.astype(np.float32)))
+        prev, was = row, lo
+    path, gone, come = [], [], []
+    i, j = n, m
+    while i > 0 or j > 0:
+        lo, ways, cost = rows[i]
+        way = int(ways[j - lo])
+        if i and j and way == 1:
+            path.append((i - 1, j - 1, float(cost[j - lo])))
+            i, j = i - 1, j - 1
+        elif i and (way != 3 or not j):
+            i -= 1
+            if gone and gone[-1][0] == i + 1 and gone[-1][2] == j:
+                gone[-1][0] = i
+            else:
+                gone.append([i, i + 1, j])
+        else:
+            j -= 1
+            if come and come[-1][1] == j + 1 and come[-1][0] == i:
+                come[-1][1] = j
+            else:
+                come.append([i, j, j + 1])
+    return path[::-1], gone[::-1], come[::-1], gain
+
+
+def _clock(s: float, fine: bool = False) -> str:
+    minutes = int(max(0, s) // 60)
+    rest = max(0, s) - minutes * 60
+    tenths = math.floor(rest * 10 + 0.5) / 10
+    said = (f"{int(tenths):02d}" + (f".{round(tenths * 10) % 10}" if round(tenths * 10) % 10 else "")) if fine else f"{int(rest):02d}"
+    return f"{minutes // 60}:{minutes % 60:02d}:{said}" if minutes >= 60 else f"{minutes}:{said}"
+
+
+def _span(r: Sequence[float], l: str) -> str:
+    if r[1] - r[0] < 1:
+        return f"en {_clock(r[0], True)}".replace(".", ",") if l == "es" else f"at {_clock(r[0], True)}"
+    return f"de {_clock(r[0])} a {_clock(r[1])}" if l == "es" else f"from {_clock(r[0])} to {_clock(r[1])}"
+
+
+def _compare_audio(x: Mapping[str, Any], y: Mapping[str, Any]) -> dict[str, Any]:
+    out = _Clauses()
+    nothing = {"changes": [], "clauses": out, "plan": {}, "measures": {}, "unknown": x.get("src") != y.get("src") or bool(x.get("lost") or y.get("lost"))}
+    if x.get("lost") or y.get("lost"):
+        return nothing
+    try:
+        sa, sb = _samples(x), _samples(y)
+    except ImportError:
+        return nothing
+    if sa is None or sb is None or not len(sa) or not len(sb):
+        return nothing
+    longest = max(len(sa), len(sb)) / _RATE
+    hop = 0.04 if longest <= 480 else 0.08 if longest <= 1200 else 0.2 if longest <= 3600 else 0.4
+    a, b = _hear(sa, hop), _hear(sb, hop)
+    path, gone, come, gain = _align_sounds(a, b)
+
+    def sec(f: float) -> float:
+        return round(f * hop, 2)
+
+    def silent(s: Mapping[str, Any], r: Sequence[int]) -> bool:
+        return int((s["loud"][r[0]:r[1]] <= s["quiet"]).sum()) >= (r[1] - r[0]) * 0.8
+
+    def near(rows: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
+        joined: list[dict[str, Any]] = []
+        for g in rows:
+            last = joined[-1] if joined else None
+            if last and g["a"][0] - last["a"][1] <= 3 and g["b"][0] - last["b"][1] <= 3:
+                last["a"][1], last["b"][1], last["size"] = g["a"][1], g["b"][1], last["size"] + g["size"]
+            else:
+                joined.append(g)
+        return joined
+
+    least = 0.3 / hop
+    found = [g for g in near({"op": "-", "a": [i, j], "b": [k, k], "size": j - i} for i, j, k in gone) if g["size"] >= least]
+    found += [g for g in near({"op": "+", "a": [k, k], "b": [i, j], "size": j - i} for k, i, j in come) if g["size"] >= least]
+    sums = [0.0]
+    for p in path:
+        sums.append(sums[-1] + p[2])
+    other: list[dict[str, Any]] = []
+    for k in range(len(path)):
+        lo, hi = max(0, k - 4), min(len(path) - 1, k + 4)
+        if (sums[hi + 1] - sums[lo]) / (hi + 1 - lo) > 0.2:
+            if other and k - other[-1]["k"] <= 10:
+                other[-1]["k"], other[-1]["a"][1], other[-1]["b"][1] = k, path[k][0] + 1, path[k][1] + 1
+            else:
+                other.append({"op": "~", "k": k, "a": [path[k][0], path[k][0] + 1], "b": [path[k][1], path[k][1] + 1]})
+    for g in other:
+        if g["b"][1] - g["b"][0] >= least or g["a"][1] - g["a"][0] >= least:
+            found.append({**g, **{s: [g[s][0] + 2, g[s][1] - 2] if g[s][1] - g[s][0] > 6 else g[s] for s in "ab"}})
+    found.sort(key=lambda g: (g["b"][0], g["a"][0]))
+    rows: list[dict[str, Any]] = []                      # what goes and what comes at the same point is one thing in place of another
+    for g in found:
+        last = rows[-1] if rows else None
+        if last and g["a"][0] - last["a"][1] < 0.5 / hop and g["b"][0] - last["b"][1] < 0.5 / hop and not (g["op"] == last["op"] and g["op"] != "~"):
+            if not all(silent(s, r) for s, r in ((a, last["a"]), (b, last["b"]), (a, g["a"]), (b, g["b"]))):
+                last["op"] = "~"
+            for s in "ab":
+                last[s] = [min(last[s][0], g[s][0]), max(last[s][1], g[s][1])]
+        else:
+            rows.append({**g, "a": list(g["a"]), "b": list(g["b"])})
+    changes: list[dict[str, Any]] = []
+
+    def put(op: str, how: str, g: Mapping[str, Any], **more: Any) -> None:
+        r = [sec(v) for v in (g["a"] if op == "remove" else g["b"])]
+        changes.append({"op": op, "how": how, "path": f"time/{r[0]:g}", "label": _each(lambda l: _capital(_span(r, l))), "before": sec(g["a"][1] - g["a"][0]) if g["a"][1] > g["a"][0] else None,
+                        "after": sec(g["b"][1] - g["b"][0]) if g["b"][1] > g["b"][0] else None, "at": [[sec(v) for v in g["a"]], [sec(v) for v in g["b"]]], **more})
+
+    def whole(s: Mapping[str, Any], r: Sequence[int]) -> list[int]:
+        p, q = r
+        while p > 0 and s["loud"][p - 1] <= s["quiet"]:
+            p -= 1
+        while q < s["n"] and s["loud"][q] <= s["quiet"]:
+            q += 1
+        return [p, q]
+
+    for g in rows:
+        u, v = g["a"][1] - g["a"][0], g["b"][1] - g["b"][0]
+        if (u >= least or v >= least) and (u < least or silent(a, g["a"])) and (v < least or silent(b, g["b"])):
+            w = {"a": whole(a, g["a"]), "b": whole(b, g["b"])}
+            d = w["b"][1] - w["b"][0] - w["a"][1] + w["a"][0]
+            if abs(d) >= least:
+                put("change", "pause", w, delta=sec(d))
+        elif g["op"] == "-":
+            put("remove", "stretch", {"a": g["a"], "b": [g["b"][0]] * 2})
+        elif g["op"] == "+":
+            put("add", "stretch", {"a": [g["a"][0]] * 2, "b": g["b"]})
+        else:
+            put("change", "stretch", g)
+    db = math.floor(gain * 10 + 0.5) / 10
+    if abs(db) >= 1.5:
+        changes.append({"op": "change", "how": "level", "path": "level", "label": _say("Volumen", "Volume"), "before": round(a["level"], 1), "after": round(b["level"], 1), "delta": db})
+    longer = b["seconds"] - a["seconds"]
+    if abs(longer) >= 0.3 and not any(c["how"] != "level" for c in changes):
+        changes.append({"op": "change", "how": "length", "path": "length", "label": _say("Duración", "Length"), "before": round(a["seconds"], 1), "after": round(b["seconds"], 1), "delta": round(longer, 1)})
+    if abs(longer) >= 0.3:
+        out.add(8, f"{num(abs(longer), 'es', 1)} s más {'largo' if longer > 0 else 'corto'}", f"{num(abs(longer), 'en', 1)} s {'longer' if longer > 0 else 'shorter'}")
+
+    def of(op: str, how: str) -> list[dict[str, Any]]:
+        return [c for c in changes if c["op"] == op and c["how"] == how]
+
+    def when(c: Mapping[str, Any], l: str) -> str:
+        return _span(c["at"][0 if c["op"] == "remove" else 1], l)
+
+    different = of("change", "stretch")
+    if different:
+        if sum(c["after"] or 0 for c in different) / max(0.1, b["seconds"]) > 0.7:
+            out.add(9, "suena distinto casi todo", "nearly all of it sounds different")
+        elif len(different) == 1:
+            out.add(9, f"suena distinto {when(different[0], 'es')}", f"sounds different {when(different[0], 'en')}")
+        else:
+            out.add(9, f"{len(different)} tramos suenan distinto", f"{len(different)} stretches sound different")
+    for op, weight, one, many in (("remove", 7, ("fuera lo que iba {}", "what went {} is out"), ("{} tramos fuera", "{} stretches are out")), ("add", 6, ("nuevo {}", "new {}"), ("{} tramos nuevos", "{} new stretches"))):
+        some = of(op, "stretch")
+        if some:
+            out.add(weight, *((one[0].format(when(some[0], "es")), one[1].format(when(some[0], "en"))) if len(some) == 1 else (many[0].format(len(some)), many[1].format(len(some)))))
+    pauses = of("change", "pause")
+    if pauses:
+        t = sum(c["delta"] for c in pauses)
+        out.add(5, *((f"una pausa {num(abs(t), 'es', 1)} s más {'larga' if t > 0 else 'corta'}", f"a pause {num(abs(t), 'en', 1)} s {'longer' if t > 0 else 'shorter'}") if len(pauses) == 1 else (f"cambian {len(pauses)} pausas", f"{len(pauses)} pauses change")))
+    if abs(db) >= 1.5:
+        out.add(4, f"{num(abs(db), 'es', 0)} dB más {'alto' if db > 0 else 'bajo'}", f"{num(abs(db), 'en', 0)} dB {'louder' if db > 0 else 'quieter'}")
+    return {"changes": changes, "clauses": out, "plan": {}, "measures": {"seconds": [round(a["seconds"], 1), round(b["seconds"], 1)]}}
+
+# ------------------------------------------------------------------ documents with their pages
+
+def _compare_document(x: Mapping[str, Any], y: Mapping[str, Any]) -> dict[str, Any]:
+    """Two documents read page by page (``sheets``, from ``hub/compare_pages.py``): their text compared as a text, and each change
+    with its page; the pictures by their content. Where the lines happened to break is not a change."""
+    P, Q = x.get("sheets"), y.get("sheets")
+    if not P or not Q or x.get("lost") or y.get("lost"):
+        return {"changes": [], "clauses": _Clauses(), "plan": {}, "measures": {}, "unknown": x.get("src") != y.get("src") or bool(x.get("lost") or y.get("lost"))}
+    r = _compare_text(P["text"], Q["text"])
+    plan = r["plan"]
+    changes = [c for c in r["changes"] if c["how"] not in ("split", "joined")]
+    starts: list[list[int]] = []
+    for units, head in ((plan["A"], plan["head"][0]), (plan["B"], plan["head"][1])):
+        at, mine = len(head), []
+        for u in units:
+            mine.append(at)
+            at += len(u["t"]) + len(u["tail"])
+        starts.append(mine)
+    ends = [[w[1] for w in s["words"]] for s in (P, Q)]
+
+    def page(k: int, at: int) -> int:
+        rows = (P, Q)[k]["words"]
+        return rows[min(len(rows) - 1, bisect_right(ends[k], at))][2] if rows else 0
+
+    for c in changes:
+        c["pages"] = [page(k, starts[k][g[0]]) + 1 if g else 0 for k, g in enumerate((c["ga"], c["gb"]))]
+        n = c["pages"][1] or c["pages"][0]
+        away = c["op"] == "move" and c["pages"][0] != c["pages"][1]
+        c["label"] = _say(f"Página {n}" + (f", antes en la {c['pages'][0]}" if away else ""), f"Page {n}" + (f", before on {c['pages'][0]}" if away else ""))
+    n, m = len(P["pages"]), len(Q["pages"])
+    share: Counter[tuple[int, int]] = Counter()
+    for f in plan["flow"]:
+        if "same" in f or (f.get("ga") and f.get("gb") and f.get("side") == "whole"):
+            share[page(0, starts[0][f["ga"][0]]), page(1, starts[1][f["gb"][0]])] += f["gb"][1] - f["gb"][0] + 1
+    mate = {j: i for (i, j), _n in sorted(share.items(), key=lambda e: e[1])}
+    left, fresh, pics = list(P["pictures"]), [], []
+    for q in Q["pictures"]:
+        same = next((p for p in left if p[1] == q[1]), None)
+        if same:
+            left.remove(same)
+        else:
+            fresh.append(q)
+
+    def over(p: Sequence[float], q: Sequence[float]) -> float:
+        w, h = min(p[4], q[4]) - max(p[2], q[2]), min(p[5], q[5]) - max(p[3], q[3])
+        return w * h / ((p[4] - p[2]) * (p[5] - p[3]) + (q[4] - q[2]) * (q[5] - q[3]) - w * h) if w > 0 and h > 0 else 0.0
+
+    def picture(op: str, at: int, pages: list[int]) -> dict[str, Any]:
+        return {"op": op, "how": "picture", "path": f"pages/{at + 1}", "label": _say(f"Imagen de la página {at + 1}", f"Picture on page {at + 1}"), "before": None, "after": None, "pages": pages}
+
+    for q in fresh:
+        old = next((p for p in left if mate.get(q[0]) == p[0] and over(p, q) > 0.4), None)
+        if old:
+            left.remove(old)
+        pics.append(picture("change" if old else "add", q[0], [old[0] + 1 if old else 0, q[0] + 1]))
+    pics += [picture("remove", p[0], [p[0] + 1, 0]) for p in left]
+    changes += pics
+    out = _Clauses(c for c in r["clauses"] if not re.search("párrafo|título", c["es"]))
+
+    def tell(weight: float, op: str, how: str, k: int, one: Sequence[str], many: Sequence[str]) -> None:
+        some = [c for c in changes if c["op"] == op and c["how"] == how]
+        if some:
+            out.add(weight, *(t.replace("#", str(some[0]["pages"][k] if len(some) == 1 else len(some))) for t in (one if len(some) == 1 else many)))
+
+    tell(7, "remove", "paragraph", 0, ("fuera un párrafo de la página #", "a paragraph of page # is out"), ("fuera # párrafos", "# paragraphs are out"))
+    tell(6, "add", "paragraph", 1, ("un párrafo nuevo en la página #", "a new paragraph on page #"), ("# párrafos nuevos", "# new paragraphs"))
+    tell(5, "move", "paragraph", 1, ("un párrafo cambia de sitio", "a paragraph moves"), ("# párrafos cambian de sitio", "# paragraphs move"))
+    tell(6.5, "change", "picture", 1, ("otra imagen en la página #", "another picture on page #"), ("# imágenes distintas", "# different pictures"))
+    tell(6.4, "add", "picture", 1, ("una imagen nueva en la página #", "a new picture on page #"), ("# imágenes nuevas", "# new pictures"))
+    tell(6.3, "remove", "picture", 0, ("fuera la imagen de la página #", "the picture of page # is out"), ("fuera # imágenes", "# pictures are out"))
+    if n != m:
+        d = abs(n - m)
+        out.add(4.5, f"{d} {'página' if d == 1 else 'páginas'} {'más' if m > n else 'menos'}", f"{d} {'page' if d == 1 else 'pages'} {'more' if m > n else 'fewer'}")
+    if not changes:
+        moved = sum(1 for w, v in zip(P["words"], Q["words"]) if w[2] != v[2] or abs(w[3] - v[3]) > 0.006 or abs(w[4] - v[4]) > 0.006)
+        if n != m or len(P["words"]) != len(Q["words"]) or moved > max(3, len(P["words"]) * 0.02):
+            changes.append({"op": "change", "how": "layout", "path": "layout", "label": _say("Maquetación", "Layout"), "before": n, "after": m, "pages": [1, 1]})
+            out.add(9, "el mismo texto con otra maquetación", "the same text laid out in another way")
+    return {"changes": changes, "clauses": out, "plan": {}, "measures": {"pages": [n, m], "words": r["measures"]["words"]}}
+
 
 _KIND = {k: k for k in ("text", "code", "table", "image", "gallery", "audio", "video", "mesh", "document", "facts", "colors", "json")}
 _NEW = {"text": ("texto", "text"), "code": ("código", "code"), "table": ("tabla", "table"), "image": ("imagen", "picture"), "gallery": ("imágenes", "pictures"), "audio": ("audio", "audio"), "video": ("vídeo", "video"),
@@ -1775,7 +2473,7 @@ def _without(b: Mapping[str, Any]) -> dict[str, Any]:
     return {k: v for k, v in b.items() if k not in ("as", "image")}
 
 
-def _compare_blocks(x: Any, y: Any, names: Mapping[str, Any]) -> dict[str, Any]:
+def _compare_blocks(x: Any, y: Any, names: Mapping[str, Any], deck: bool = False) -> dict[str, Any]:
     kind = _kind(y or x)
     if not x or not y:
         n, (es, en) = x or y, _NEW[kind]
@@ -1789,13 +2487,23 @@ def _compare_blocks(x: Any, y: Any, names: Mapping[str, Any]) -> dict[str, Any]:
         clause = {"weight": 6, "es": f"{'fuera' if x else 'nuevo'}: {es}{size['es']}", "en": f"{'out' if x else 'new'}: {en}{size['en']}"}
         return {"kind": kind, "changes": [c], "clauses": [clause], "plan": {}, "measures": {}}
     if kind == "text":
-        got = _compare_text(str(x.get("text") or ""), str(y.get("text") or ""))
+        got = _compare_text(str(x.get("text") or ""), str(y.get("text") or ""), bool(x.get("truncated")), bool(y.get("truncated")))
     elif kind == "code":
         got = _compare_code(x.get("text"), y.get("text"))
     elif kind == "table":
         got = _compare_table(x, y)
     elif kind == "image":
         got = _compare_image(x, y)
+    elif kind == "gallery":
+        got = _compare_gallery(x, y, deck)
+    elif kind == "audio":
+        got = _compare_audio(x, y)
+    elif kind == "document":
+        got = _compare_document(x, y)
+    elif kind == "video" and y.get("against"):                             # measured apart: hub/compare_film.py
+        got = {"plan": {}, **{k: y["against"][k] for k in ("changes", "clauses", "measures")}}
+    elif kind == "mesh":
+        got = _compare_mesh(x, y)
     elif kind == "json":
         changes = _field_changes(*(s.get("value") if s.get("as") == "json" else _without(s) for s in (x, y)), [], [], [], names)
         got = {"changes": changes, "clauses": _field_clauses(changes), "plan": {}, "measures": {}}
@@ -1816,7 +2524,12 @@ def _compare_blocks(x: Any, y: Any, names: Mapping[str, Any]) -> dict[str, Any]:
                 elif kind == "facts":
                     c["parts"] = words(both(v), both(w))
             changes.append(c)
-        got = {"changes": changes, "clauses": _field_clauses(changes, ("colores", "colours") if kind == "colors" else None), "plan": {}, "measures": {}}
+        clauses = _field_clauses(changes, ("colores", "colours") if kind == "colors" else None)
+        heavy = next((c for c in changes if c["op"] == "change" and "delta" in c and re.match(r"(?i)peso|weight", c["label"]["es"]) and re.search(r"\d\s*k?g\b", both(c["after"]))), None)
+        if heavy and abs(heavy["delta"]) >= 0.1:                            # «8 g menos» says more than two numbers
+            unit, more = "kg" if re.search(r"\d\s*kg\b", both(heavy["after"])) else "g", heavy["delta"] > 0
+            clauses.add(12, f"{num(abs(heavy['delta']), 'es', 1)} {unit} {'más' if more else 'menos'}", f"{num(abs(heavy['delta']), 'en', 1)} {unit} {'more' if more else 'less'}")
+        got = {"changes": changes, "clauses": clauses, "plan": {}, "measures": {}}
     else:
         same = x.get("src") == y.get("src") and _stable({**x, "src": 0}) == _stable({**y, "src": 0})
         got = {"changes": [], "clauses": [], "plan": {}, "measures": {}, "unknown": not same}
@@ -1825,7 +2538,17 @@ def _compare_blocks(x: Any, y: Any, names: Mapping[str, Any]) -> dict[str, Any]:
 
 def _in_one_line(clauses: Iterable[Mapping[str, Any]], most: int = 3) -> dict[str, str]:
     top = sorted(clauses, key=lambda c: -c["weight"])[:most]
-    return _each(lambda l: _capital(", ".join(c[l] for c in top)))
+    ordered: list[Mapping[str, Any]] = []
+    for c in top:       # what is of one part goes together
+        if not any(c is d for d in ordered):
+            ordered += [c, *(d for d in top if d is not c and "from" in d and d["from"] == c.get("from"))]
+    return _each(lambda l: _capital(", ".join(c[l] for c in ordered)))
+
+
+def _within(text: Any, whole: Any) -> bool:
+    """Whether nearly every word of a text is also in a longer one."""
+    mine, every = _WORDS.findall(_fold(text)), set(_WORDS.findall(_fold(whole)))
+    return bool(mine) and sum(1 for w in mine if w in every) >= len(mine) * 0.9
 
 
 class Comparison(dict):
@@ -1844,6 +2567,8 @@ def _compare(a: Any, b: Any, names: Mapping[str, Any]) -> Comparison:
     pairs: list[tuple[int, int]] = []
     for j, y in enumerate(bb):
         i = next((i for i, x in enumerate(ba) if i not in used and _kind(x) == _kind(y) and (x.get("name") or "") == (y.get("name") or "")), -1)
+        if i < 0 and _kind(y) in ("image", "gallery"):      # one picture that became several, or the other way round
+            i = next((i for i, x in enumerate(ba) if i not in used and _kind(x) in ("image", "gallery")), -1)
         if i >= 0:
             used.add(i)
         pairs.append((i, j))
@@ -1855,15 +2580,28 @@ def _compare(a: Any, b: Any, names: Mapping[str, Any]) -> Comparison:
         x_, y_ = both(X["title"]), both(Y["title"])
         changes.append({"op": "change", "how": "title", "path": "title", "label": _say("Título", "Title"), "before": x_, "after": y_, "parts": words(x_, y_), "part": -1})
         clauses.append({"weight": 7.6, "es": f"se llama ahora «{_cut(y_, 40)}»", "en": f"now called “{_cut(y_, 40)}”"})
-    for n, (i, j) in enumerate(pairs):
-        r = _compare_blocks(ba[i] if i >= 0 else None, bb[j] if j >= 0 else None, names)
+    paper = next(((ba[i], bb[j]) for i, j in pairs if i >= 0 and j >= 0 and all(b.get("sheets") and not b.get("lost") for b in (ba[i], bb[j]))), None)
+    echoes: list[dict[str, int]] = []
+    sheet = -1
+    for i, j in pairs:
+        n = len(parts)
+        x, y = ba[i] if i >= 0 else None, bb[j] if j >= 0 else None
+        # the text that an app takes out of a document says the same as its pages: it would tell every change twice
+        if paper and x and y and y.get("as") == "text" and not y.get("sheets") and all(_within(s.get("text"), whole["sheets"]["text"]) for s, whole in zip((x, y), paper)):
+            echoes.append({"at": n, "a": i, "b": j})
+            continue
+        if paper and y is paper[1]:
+            sheet = n
+        if x and y and x.get("as") != y.get("as") and "gallery" in (x.get("as"), y.get("as")):
+            x, y = ({"as": "gallery", "images": [s], "total": 1} if s.get("as") == "image" else s for s in (x, y))
+        r = _compare_blocks(x, y, names, str(Y.get("type") or X.get("type") or "").startswith("deck"))
         for c in r["changes"]:
             c["part"] = n
         changes += r["changes"]
         main = n == 0 or r["kind"] != "facts"
-        clauses += [{**c, "weight": c["weight"] - n * 0.01 if main else c["weight"] * 0.6} for c in r["clauses"]]
+        clauses += [{**c, **({"es": c["lone"][0] + c["es"], "en": c["lone"][1] + c["en"]} if "lone" in c and len(pairs) > 1 else {}), "from": n, "weight": c["weight"] - n * 0.01 if main else c["weight"] * (1.4 if paper else 0.6)} for c in r["clauses"]]
         unknown = bool(r.get("unknown"))
-        parts.append({"as": r["kind"], "a": i, "b": j, "same": not r["changes"] and not unknown, "unknown": unknown, "count": len(r["changes"]), "summary": _in_one_line(r["clauses"]), "measures": r["measures"], "plan": r["plan"]})
+        parts.append({"as": r["kind"], "a": i, "b": j, "same": not r["changes"] and not unknown, "unknown": unknown, **({"partial": True} if r.get("partial") else {}), "count": len(r["changes"]), "summary": _in_one_line(r["clauses"]), "measures": r["measures"], "plan": r["plan"]})
     for k, c in enumerate(changes):
         c["id"] = f"c{k + 1}"
     unknown = any(p["unknown"] for p in parts)
@@ -1876,7 +2614,7 @@ def _compare(a: Any, b: Any, names: Mapping[str, Any]) -> Comparison:
     out = Comparison(v=VERSION, type=kind, same=not changes and not unknown, unknown=unknown, summary=summary, counts=counts,
                      changes=[{k: v for k, v in c.items() if k not in _HIDDEN} for c in changes],
                      parts=[{k: v for k, v in p.items() if k != "plan"} for p in parts], measures=parts[0]["measures"] if parts else {})
-    out.input = {"a": a, "b": b, "X": X, "Y": Y, "changes": changes, "parts": parts}
+    out.input = {"a": a, "b": b, "X": X, "Y": Y, "changes": changes, "parts": parts, "echoes": echoes, "sheet": sheet}
     return out
 
 
@@ -1905,7 +2643,13 @@ def merge(a: Any, b: Any, keep: Union[str, Iterable[str]] = "all", result: Optio
     if not any(c["id"] in ids for c in changes):
         return a
     blocks: list[Any] = []
+    later = any(c.get("part") == known.get("sheet") and c["id"] in ids for c in changes)
+
+    def echoed(n: int) -> None:
+        blocks.extend(Y["blocks"][e["b"]] if later else X["blocks"][e["a"]] for e in known.get("echoes") or [] if e["at"] == n)
+
     for n, p in enumerate(known["parts"]):
+        echoed(n)
         x, y = X["blocks"][p["a"]] if p["a"] >= 0 else None, Y["blocks"][p["b"]] if p["b"] >= 0 else None
         mine = [c for c in changes if c.get("part") == n]
         some, every = any(c["id"] in ids for c in mine), all(c["id"] in ids for c in mine)
@@ -1921,6 +2665,8 @@ def merge(a: Any, b: Any, keep: Union[str, Iterable[str]] = "all", result: Optio
             blocks.append({**y, "text": _merge_code(str(y.get("text") or ""), p["plan"], ids)})
         elif p["as"] == "table":
             blocks.append(_merge_table(y, p["plan"], mine, ids))
+        elif p["as"] == "gallery" and p["plan"].get("pairs"):
+            blocks.append(_merge_gallery(x, y, p["plan"], ids))
         elif p["as"] == "json" and y.get("as") == "json":
             blocks.append({**y, "value": _merge_fields(y["value"], mine, ids)})
         elif p["as"] in ("facts", "colors"):
@@ -1932,6 +2678,7 @@ def merge(a: Any, b: Any, keep: Union[str, Iterable[str]] = "all", result: Optio
             blocks.append({**y, "items": items + [was[k] for k, c in by.items() if c["op"] == "remove"]})
         else:
             blocks.append(y)
+    echoed(len(known["parts"]))
     bare = {X.get("bare"), Y.get("bare")}
     if bare == {"text"}:
         return blocks[0]["text"]
@@ -1947,4 +2694,4 @@ def merge(a: Any, b: Any, keep: Union[str, Iterable[str]] = "all", result: Optio
     return {**Y, "title": X.get("title") if title and title["id"] not in ids else Y.get("title"), "blocks": blocks}
 
 
-__all__ = ["compare", "merge", "limited", "words", "sentences", "passages", "parse_number", "num", "show_value", "as_view", "compare_pixels", "Comparison", "FIELD_NAMES", "VERSION"]
+__all__ = ["compare", "merge", "limited", "words", "sentences", "passages", "parse_number", "num", "show_value", "as_view", "compare_pixels", "triangles_of", "measure_mesh", "Comparison", "FIELD_NAMES", "VERSION"]
