@@ -213,6 +213,27 @@ def test_close_warns_stops_loads_and_asks(loaded, call, world):
     assert st["history"][0]["state"] == "done" and st["model"]["load_from"] == "measured"
 
 
+def test_one_workshop_closes_and_nothing_is_loaded(loaded, call, world):
+    call("workshop_open")
+    finish(loaded)
+    world.workshop["spark2"]["uses"] = [{"kind": "copy", "name": "hub-ana", "processes": 3, "cpu": 180.0, "rss": 10**9, "gpu_mb": 0, "ports": [23001], "started": time.time(), "commands": ["pytest"]}]
+    loaded.workshop.hold("hub-ana", node="spark2", who="Ana", what="notes")
+    loaded.workshop.look()
+    plan = call("workshop_plan", {"action": "leave", "nodes": ["spark2"]})
+    assert plan["nodes"] == ["spark2"] and [s["id"] for s in plan["steps"]] == ["warn", "stop"] and plan["seconds"] >= 120 and not plan["unloads"]
+    assert plan["stops"][0]["working"][0]["name"] == "Ana"
+    call("workshop_close", {"load": False, "nodes": ["spark2"], "grace_s": 0.3})
+    op = finish(loaded)
+    assert (op["kind"], op["state"]) == ("leave", "done"), op
+    assert modes(loaded) == {"spark1": "workshop", "spark2": "free", "spark3": "workshop"} and not world.serving
+    assert world.workshop["spark2"]["uses"] == [] and world.workshop["spark2"]["notice"] is None and not loaded.workshop.holds("spark2")
+    assert loaded.workshop.status()["model"]["recipe"] == "glm53-tp3", "the model can still come back"
+    with pytest.raises(SparkError):
+        loaded.workshop.leave(["spark2"])
+    loaded.workshop.close(grace_s=0)
+    assert finish(loaded, 40)["state"] == "done" and set(modes(loaded).values()) == {"model"}
+
+
 def test_close_fails_out_loud_when_the_model_does_not_answer(loaded, world):
     loaded.workshop.open()
     finish(loaded)

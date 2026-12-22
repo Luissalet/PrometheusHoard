@@ -218,10 +218,14 @@ class Workshop:
         return out
 
     def _load_s(self, recipe: str) -> tuple[Optional[float], str]:
-        """How long loading that recipe takes: what it took the last times, else what its author wrote (``load_s``)."""
+        """How long loading that recipe takes: what it took the last times, from here or from anywhere, else what its author wrote (``load_s``)."""
         times = self.data["times"].get(f"load:{recipe}") or []
         if times:
             return round(statistics.median(times[-5:]), 1), "measured"
+        last = self.recipes.state.get(recipe) or {}
+        took = (last.get("ready_at") or 0) - (last.get("started") or 0)
+        if last.get("started") and 0 < took < 7200:
+            return round(took, 1), "measured"
         raw = read_json(self.recipes.folder / recipe / "recipe.json", default=None) if recipe else None
         value = raw.get("load_s") if isinstance(raw, dict) else None
         return (float(value), "recipe") if isinstance(value, (int, float)) and value > 0 else (None, "")
@@ -437,11 +441,15 @@ class Workshop:
 
     def plan(self, action: str, nodes: Optional[list[str]] = None, *, recipe: str = "", rest: str = "", grace_s: Optional[float] = None, only: bool = False) -> dict[str, Any]:
         """What opening or closing would do, without doing it: what is in use, what stops, what is loaded and how long it takes."""
-        if action not in ("open", "close"):
-            raise SparkError("invalid", "action is open or close.")
+        if action not in ("open", "close", "leave"):
+            raise SparkError("invalid", "action is open, close or leave.")
         deps = self.deployments()
         holder = self._holding(deps)
         ids = self._nodes(nodes)
+        if action == "leave":
+            ids = [n for n in ids if self.data["nodes"].get(n, {}).get("open")]
+            if not ids:
+                raise SparkError("invalid", "None of those Sparks is a workshop.", hint="workshop_status says what each one is for now.")
         out: dict[str, Any] = {"action": action, "nodes": ids, "names": {n: self.cluster.node(n).conf["name"] for n in ids}, "warnings": [], "blockers": []}
         offline = [out["names"][n] for n in ids if not self.cluster.node(n).online]
         if offline:
@@ -483,6 +491,10 @@ class Workshop:
             out["rest_choices"] = [r for r in self._recipe_choices(deps) if r["nodes"] and set(r["nodes"]) <= set(left)]
             steps = (["unload"] if out["unloads"] else []) + (["rest"] if rest else []) + ["prepare"] + (["bell"] if self._bell_place(out["unloads"], rest) else [])
             seconds = [self._expected(s, rest, nodes=ids) for s in steps]
+        elif action == "leave":
+            out["unloads"], grace = [], self._stops(out, ids, grace_s)
+            steps = (["warn"] if grace else []) + ["stop"]
+            seconds = [self._expected(s, "", grace) for s in steps]
         else:
             name = recipe or self.return_recipe()
             if not name:
@@ -494,21 +506,8 @@ class Workshop:
             out["names"] = {n: self.cluster.node(n).conf["name"] for n in ids}
             offline = [out["names"][n] for n in ids if not self.cluster.node(n).online]
             out["blockers"] = [text(f"{', '.join(offline)} no contesta", f"{', '.join(offline)} does not answer")] if offline else []
-            out.update(recipe=name, title=r["title"], stops=[])
-            old = [n for n in ids if self.cluster.node(n).online and self.clock() - ((self.seen.get(n) or {}).get("read") or 0) > 20]
-            if old:                                      # what stops is said from the machine, also on one that nobody opened from here
-                self.look(old)
-            for n in ids:
-                rows = self.at_work(n)
-                quiet = len(self._doing(n)) - len(rows)
-                if rows or quiet:
-                    out["stops"].append({"node": n, "name": out["names"][n], "working": rows, "quiet": quiet})
-            busy = sum(len(s["working"]) for s in out["stops"])
-            grace = self._grace(grace_s, busy)
-            out["grace_s"] = grace
-            if busy:
-                out["warnings"].append(text(f"{busy} {'cosa sigue' if busy == 1 else 'cosas siguen'} en marcha: se avisa y se {'para' if busy == 1 else 'paran'} a los {int(grace)} s",
-                                            f"{busy} {'thing is' if busy == 1 else 'things are'} still running: warned, and stopped after {int(grace)} s"))
+            out.update(recipe=name, title=r["title"])
+            grace = self._stops(out, ids, grace_s)
             steps = (["warn"] if grace else []) + ["stop", "free", "load", "answer"]
             seconds = [self._expected(s, name, grace) for s in steps]
             if out["also"] and not only:
@@ -518,6 +517,24 @@ class Workshop:
         out["steps"] = [{"id": s, "name": text(*STEPS[s]), "expected": e} for s, e in zip(steps, seconds)]
         out["seconds"] = round(sum(s or 0 for s in seconds)) if None not in seconds else None
         return out
+
+    def _stops(self, out: dict[str, Any], ids: list[str], grace_s: Optional[float]) -> float:
+        """Written in the plan: what is running on those Sparks and would be stopped. Returns the seconds of warning."""
+        out["stops"] = []
+        old = [n for n in ids if self.cluster.node(n).online and self.clock() - ((self.seen.get(n) or {}).get("read") or 0) > 20]
+        if old:                                          # what stops is said from the machine, also on one that nobody opened from here
+            self.look(old)
+        for n in ids:
+            rows = self.at_work(n)
+            quiet = len(self._doing(n)) - len(rows)
+            if rows or quiet:
+                out["stops"].append({"node": n, "name": out["names"][n], "working": rows, "quiet": quiet})
+        busy = sum(len(s["working"]) for s in out["stops"])
+        grace = out["grace_s"] = self._grace(grace_s, busy)
+        if busy:
+            out["warnings"].append(text(f"{busy} {'cosa sigue' if busy == 1 else 'cosas siguen'} en marcha: se avisa y se {'para' if busy == 1 else 'paran'} a los {int(grace)} s",
+                                        f"{busy} {'thing is' if busy == 1 else 'things are'} still running: warned, and stopped after {int(grace)} s"))
+        return grace
 
     @staticmethod
     def _grace(asked: Optional[float], busy: int) -> float:
@@ -863,38 +880,7 @@ class Workshop:
             raise SparkError("conflict", f"{', '.join(other)} is loaded on those Sparks.", hint="Unload it first.", conflicts=other)
 
         def work() -> None:
-            if grace:
-                until = self.clock() + grace
-                message = {"es": f"El taller se cierra a las {time.strftime('%H:%M', time.localtime(until))}: guarda, haz commit y entrega.",
-                           "en": f"The workshop closes at {time.strftime('%H:%M', time.localtime(until))}: save, commit and hand in.", "at": until}
-                self._step("warn", expected=grace)
-                self._everywhere(ids, "notice", notice=message)
-                self._tell("closing", {"at": until, "nodes": ids, "names": [plan["names"][n] for n in ids]})
-                try:
-                    while self.clock() < until:
-                        self._check_cancel()
-                        left = [d for n in ids for d in self.at_work(n)]
-                        if not left:
-                            break
-                        self._step("warn", text(f"{'Queda' if len(left) == 1 else 'Quedan'} {len(left)} en marcha", f"{len(left)} still running"))
-                        self.sleep(3.0)
-                        self.look(ids)
-                except Stopped:
-                    self._everywhere(ids, "notice")
-                    raise
-                self._step("warn", text("Avisados", "Warned"), done=True)
-            self._check_cancel()
-            self._step("stop")
-            if self.tasks:
-                self.tasks.stop_all(ids, reason="closing")
-            stopped = self._everywhere(ids, "stop", timeout=60)
-            left = [f"{plan['names'][n]}: {p['command']}" for n, r in stopped.items() for p in r.get("left") or []]
-            if left:
-                raise SparkError("remote_failed", "Something in the workshop does not stop.", hint="; ".join(left)[:400])
-            count = sum(r.get("stopped") or 0 for r in stopped.values())
-            self._step("stop", text(f"{count} procesos parados" if count else "No quedaba nada", f"{count} processes stopped" if count else "Nothing was left"), done=True)
-            self._everywhere(ids, "notice")
-            self._unprotect(ids)
+            self._empty(ids, plan["names"], grace)
             self._bell_off()
             for extra in put:                           # the one that kept the other Sparks busy meanwhile
                 self._unload_leftovers(extra, self.recipes.load(extra)["nodes"])
@@ -915,6 +901,60 @@ class Workshop:
             self._tell("model_ready", {"recipe": name, "nodes": ids, "seconds": round(self.clock() - self.operation["started"]), "answer": self.operation.get("answer")})
 
         return self._begin("close", ids, plan["steps"], work, by=by, why=why, recipe=name, title=plan["title"])
+
+    def leave(self, nodes: Optional[list[str]] = None, *, grace_s: Optional[float] = None, by: str = "") -> dict[str, Any]:
+        """Close the workshop of those Sparks and load nothing: what is left there is warned and stopped, and they stay free. The model that was
+        unloaded can still come back, and its doorbell goes on answering."""
+        self.look()
+        plan = self.plan("leave", nodes, grace_s=grace_s)
+        if plan["blockers"]:
+            raise SparkError("conflict", plan["blockers"][0]["en"], plan=plan)
+        ids = plan["nodes"]
+
+        def work() -> None:
+            self._empty(ids, plan["names"], plan["grace_s"])
+            with self._lock:
+                for n in ids:
+                    self.data["nodes"].pop(n, None)
+                self.data["holds"] = {k: h for k, h in self.data["holds"].items() if h["node"] not in ids}
+                self._save()
+
+        return self._begin("leave", ids, plan["steps"], work, by=by)
+
+    def _empty(self, ids: list[str], names: dict[str, str], grace: float) -> None:
+        """Warn whoever works on those Sparks, wait, stop what is left and give the cores back."""
+        if grace:
+            until = self.clock() + grace
+            message = {"es": f"El taller se cierra a las {time.strftime('%H:%M', time.localtime(until))}: guarda, haz commit y entrega.",
+                       "en": f"The workshop closes at {time.strftime('%H:%M', time.localtime(until))}: save, commit and hand in.", "at": until}
+            self._step("warn", expected=grace)
+            self._everywhere(ids, "notice", notice=message)
+            self._tell("closing", {"at": until, "nodes": ids, "names": [names[n] for n in ids]})
+            try:
+                while self.clock() < until:
+                    self._check_cancel()
+                    left = [d for n in ids for d in self.at_work(n)]
+                    if not left:
+                        break
+                    self._step("warn", text(f"{'Queda' if len(left) == 1 else 'Quedan'} {len(left)} en marcha", f"{len(left)} still running"))
+                    self.sleep(3.0)
+                    self.look(ids)
+            except Stopped:
+                self._everywhere(ids, "notice")
+                raise
+            self._step("warn", text("Avisados", "Warned"), done=True)
+        self._check_cancel()
+        self._step("stop")
+        if self.tasks:
+            self.tasks.stop_all(ids, reason="closing")
+        stopped = self._everywhere(ids, "stop", timeout=60)
+        stuck = [f"{names[n]}: {p['command']}" for n, r in stopped.items() for p in r.get("left") or []]
+        if stuck:
+            raise SparkError("remote_failed", "Something in the workshop does not stop.", hint="; ".join(stuck)[:400])
+        count = sum(r.get("stopped") or 0 for r in stopped.values())
+        self._step("stop", text(f"{count} procesos parados" if count else "No quedaba nada", f"{count} processes stopped" if count else "Nothing was left"), done=True)
+        self._everywhere(ids, "notice")
+        self._unprotect(ids)
 
     def _load_beside(self, other: dict[str, Any], names: dict[str, str]) -> None:
         """Another model that was loaded before the workshop. The main one already answers: if this one fails it is told, and nothing is undone."""

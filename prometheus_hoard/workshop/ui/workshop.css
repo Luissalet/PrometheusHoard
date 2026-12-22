@@ -36,6 +36,7 @@
 .tl-cab span[data-t=warm]{color:var(--hoard-acento-tinta)}
 .tl-cab span[data-t=cut]{color:var(--hoard-peligro-tinta);font-weight:500}
 .tl-cab .tl-cifras{margin-left:auto;display:flex;gap:16px;color:var(--hoard-tinta-3);font-size:var(--hoard-f1);white-space:nowrap}
+.tl-cierra{align-self:center;flex:none}
 .tl-cifras em{font-style:normal;color:var(--hoard-tinta)}
 .tl-mem{display:flex;height:22px;border-radius:var(--hoard-r1);background:var(--hoard-pozo);overflow:hidden;box-shadow:0 1px 0 var(--hoard-linea-suave)}
 .tl-mem i{font-style:normal;display:block;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:clip;padding:0 0 0 7px;font-size:var(--hoard-f0);line-height:22px;color:var(--hoard-tinta-2);background:var(--hoard-elegido);border-right:1px solid var(--hoard-pozo);transition:width var(--hoard-t3) var(--hoard-curva);width:calc(var(--v)*100%);flex:none}

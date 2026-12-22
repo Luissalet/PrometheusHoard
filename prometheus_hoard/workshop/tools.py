@@ -21,7 +21,7 @@ RETURNS = ("When the model comes back by itself: {at: 'HH:MM' or seconds since 1
 
 
 class PlanArgs(BaseModel):
-    action: Literal["open", "close"] = Field(..., description="open: model to workshop. close: back to the model.")
+    action: Literal["open", "close", "leave"] = Field(..., description="open: model to workshop. close: back to the model. leave: close the workshop of nodes and load nothing.")
     nodes: Optional[list[str]] = NODES
     recipe: str = Field("", max_length=64, description="close: the recipe to load. Empty: the one there was.")
     rest: str = Field("", max_length=64, description="open: another recipe to load on the Sparks that stay out of the workshop.")
@@ -39,6 +39,8 @@ class OpenArgs(BaseModel):
 
 
 class CloseArgs(BaseModel):
+    load: bool = Field(True, description="false: close the workshop of nodes and load nothing; they stay free.")
+    nodes: Optional[list[str]] = Field(None, description="With load=false, which Sparks. Empty: every one that is a workshop.")
     recipe: str = Field("", max_length=64, description="The recipe to load. Empty: the one there was, else the default chat recipe.")
     only: bool = Field(False, description="Load just that one. Otherwise the other models that were unloaded for the workshop come back too (plan.also).")
     grace_s: Optional[float] = Field(None, ge=0, le=3600, description="Seconds of warning before stopping what is running. Empty: 120 if something is.")
@@ -100,7 +102,7 @@ def _open(s: Any, a: OpenArgs) -> Any:
 
 
 def _close(s: Any, a: CloseArgs) -> Any:
-    op = s.workshop.close(recipe=a.recipe, grace_s=a.grace_s, by=a.by, only=a.only)
+    op = s.workshop.close(recipe=a.recipe, grace_s=a.grace_s, by=a.by, only=a.only) if a.load else s.workshop.leave(a.nodes, grace_s=a.grace_s, by=a.by)
     return s.workshop.wait() if a.wait else op
 
 
@@ -124,7 +126,7 @@ WORKSHOP_TOOLS: list[Tool] = [
                              "Look at workshop_plan first and tell the person who is using the model. Prepares each Spark (idempotent). Programs that ask for the model meanwhile are told when it "
                              "comes back.", WORDS), OpenArgs, W, _open, 3600.0),
     Tool("workshop_close", _d("Back to the model: warn, stop what is left, load the same recipe and check it answers. Volver al modelo.",
-                              "Done only when the model has answered a question. Work kept in the copies stays on disk; only processes end.", "cargar el modelo otra vez, cerrar el taller"),
+                              "Done only when the model has answered a question. Work kept in the copies stays on disk; only processes end. load=false with nodes closes only that workshop.", "cargar el modelo otra vez, cerrar el taller"),
          CloseArgs, W, _close, 3600.0),
     Tool("workshop_return", _d("Choose when the model comes back by itself: at a time, when idle or on demand. Que vuelva solo.", synonyms="vuelve sola, a las siete, al acabar"),
          ReturnArgs, W, lambda s, a: {"returns": s.workshop.set_returns(a.returns, a.by)}),

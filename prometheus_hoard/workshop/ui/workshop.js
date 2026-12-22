@@ -16,6 +16,8 @@ const ES = {
   removed: "Eliminado", sent: "En cola", ask_remove: "Se borra también su carpeta en {n}. ¿Eliminar?",
   drop: "o arrastra hasta aquí", choose: "Elegir", from_spark: "O una ruta de una Spark, una por línea", from_ph: "spark2:~/work/pieza.glb", where: "Dónde", anywhere: "La primera que pueda", options: "Más opciones", start: "Empezar", back: "Atrás", kinds: "Qué hay que hacer", ready_in: "Listo en {n}", first: "La primera vez instala {g}", missing: "Falta: {w}", up: "Subiendo",
   d_open: "Pasar a taller", which: "Máquinas", rest_l: "En las demás", rest_none: "Nada", when: "El modelo vuelve", w_at: "A las", w_idle: "Al llevar sin trabajo", w_min: "min", w_demand: "En cuanto alguien lo pida", w_hint: "Sin marcar nada, vuelve cuando tú digas.", b_open: "Descargar y abrir", b_open0: "Abrir el taller", takes: "Unos {t}", save: "Guardar", saved: "Guardado", from: "Empezar a las", b_plan: "Programar", planned: "{n} pasa a taller a las {t}", planned_n: "{n} pasan a taller a las {t}", unplanned: "Cancelado", also: "También {m}",
+  leave: "Cerrar", d_leave: "Cerrar el taller de {n}", leave_then: "{n} queda libre y no se carga el modelo. Un encargo nuevo la prepara otra vez si le hace falta.", b_leave: "Cerrar el taller", h_leave: "Cerrando el taller de {n}", f_leave: "No se ha podido cerrar el taller", leaving: "cerrándose",
+  k_tests: "pruebas", k_build: "compilando", k_browser: "navegador", k_video: "vídeo", k_render: "render", k_server: "servidor en el {p}", k_server0: "servidor", k_shell: "terminal",
   d_close: "Volver al modelo", load: "Se carga", warn: "Avisar antes", w0: "No, ya", w5: "5 min", w10: "10 min", stops: "Se para", stops_none: "No hay nada en marcha", quiet: "{k} en espera", b_close: "Cargar el modelo", ready_by: "Contesta en unos {t}", unknown_t: "Aún no se sabe cuánto tarda",
   sec: "{k} s", min: "{k} min", hour: "{h} h {m} min", hour0: "{h} h", err: "Prometheus no contesta", retry_c: "Reintentar", shut: "Cerrar", loading_p: "Leyendo las máquinas", unloads: "Se descarga {m}", moved: "Ha cambiado lo que está cargado. Míralo otra vez.",
 };
@@ -33,6 +35,8 @@ const EN = {
   removed: "Deleted", sent: "Queued", ask_remove: "Its folder on {n} is deleted too. Delete?",
   drop: "or drag here", choose: "Choose", from_spark: "Or a path on a Spark, one per line", from_ph: "spark2:~/work/part.glb", where: "Where", anywhere: "The first that can", options: "More options", start: "Start", back: "Back", kinds: "What has to be done", ready_in: "Ready on {n}", first: "The first time it installs {g}", missing: "Missing: {w}", up: "Uploading",
   d_open: "Turn into a workshop", which: "Machines", rest_l: "On the others", rest_none: "Nothing", when: "The model comes back", w_at: "At", w_idle: "After no work for", w_min: "min", w_demand: "As soon as somebody needs it", w_hint: "With nothing ticked it comes back when you say so.", b_open: "Unload and open", b_open0: "Open the workshop", takes: "About {t}", save: "Save", saved: "Saved", from: "Start at", b_plan: "Schedule", planned: "{n} turns into a workshop at {t}", planned_n: "{n} turn into a workshop at {t}", unplanned: "Cancelled", also: "Also {m}",
+  leave: "Close", d_leave: "Close the workshop of {n}", leave_then: "{n} stays free and the model is not loaded. A new order prepares it again if it needs it.", b_leave: "Close the workshop", h_leave: "Closing the workshop of {n}", f_leave: "The workshop could not be closed", leaving: "closing",
+  k_tests: "tests", k_build: "building", k_browser: "browser", k_video: "video", k_render: "render", k_server: "server on {p}", k_server0: "server", k_shell: "terminal",
   d_close: "Back to the model", load: "Load", warn: "Warn first", w0: "No, now", w5: "5 min", w10: "10 min", stops: "Stops", stops_none: "Nothing is running", quiet: "{k} idle", b_close: "Load the model", ready_by: "Answers in about {t}", unknown_t: "It is not known yet how long it takes",
   sec: "{k} s", min: "{k} min", hour: "{h} h {m} min", hour0: "{h} h", err: "Prometheus does not answer", retry_c: "Try again", shut: "Close", loading_p: "Reading the machines", unloads: "{m} is unloaded", moved: "What is loaded has changed. Look at it again.",
 };
@@ -42,6 +46,8 @@ const ICON = {
 };
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const icon = (name) => `<svg class="tl-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="${ICON[name] || ICON.file}"/></svg>`;
+const KNOWN = [["k_tests", /\bpytest\b|exec\(eval\(sys\.stdin/], ["k_build", /\b(vite|webpack|rollup|esbuild|next|npm|cargo)\b.*\bbuild\b|\b(cmake|ninja|make|gcc|clang|tsc|esbuild)\b/], ["k_browser", /chrom(e|ium)|playwright|run-driver/i], ["k_video", /\bffmpeg\b/],
+  ["k_render", /\bblender\b/i], ["k_server", /uvicorn|gunicorn|http\.server|\bserver?\b|server\/|_server|--port\b/], ["k_shell", /\btmux\b|^(ba|z|da)?sh\b/]];
 const PICTURE = /\.(png|jpe?g|webp|gif)$/i;
 
 // ---------------------------------------------------------------- the page is text; what changed is put in place, so nothing blinks or loses the focus
@@ -101,6 +107,13 @@ export function mount(root, options = {}) {
   const which = (ids) => ids.length === st.sparks.length && ids.length > 1 ? t(T[`all_${ids.length}`] ? `all_${ids.length}` : "all_n", { k: ids.length }) : join(ids.map((id) => st.sparks.find((s) => s.id === id)?.name || id));
   const short = (title) => String(title || "").split(" · ")[0];          // a recipe is called by its name; the rest of its title is for whoever chooses it
   const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+  // What a process is, for whoever did not start it. Its commands are in the title.
+  const plainly = (d) => {
+    if (!["copy", "folder", "other"].includes(d.kind)) return say(d.what) || "";
+    const all = d.commands?.length ? d.commands : [say(d.what) || ""], known = [...new Set(all.map((c) => KNOWN.find(([, is]) => is.test(c))?.[0]).filter(Boolean))].slice(0, 2);
+    if (!known.length && d.ports?.length) known.push("k_server");
+    return known.length ? cap(join(known.map((k) => k === "k_server" ? t(d.ports?.length ? k : "k_server0", { p: d.ports?.[0] }) : t(k)))) : all[0];
+  };
 
   // -------------------------------------------------------------- state and command
   function returns(r) {
@@ -125,7 +138,7 @@ export function mount(root, options = {}) {
     const shop = by("workshop"), held = by("model"), loose = st.sparks.filter((s) => s.mode === "free" && s.working).map((s) => s.id), on = st.sparks.filter((s) => s.mode !== "offline");
     let title, lines = [], keys = "", notice = "";
     if (going) {
-      title = op.kind === "open" ? t("h_open", { n: which(op.nodes) }) : t("h_close", { m: short(op.title || m.title) });
+      title = op.kind === "open" ? t("h_open", { n: which(op.nodes) }) : op.kind === "leave" ? t("h_leave", { n: which(op.nodes) }) : t("h_close", { m: short(op.title || m.title) });
       const now = op.steps.find((s) => s.state === "running");
       keys = `<button class="h-btn" data-do="cancel">${t("cancel")}</button>`;
       lines.push(`<div class="tl-marcha"><div class="h-prog" role="progressbar" aria-label="${esc(title)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round((op.progress || 0) * 100)}" style="--v:${op.progress || 0}"></div>
@@ -145,7 +158,7 @@ export function mount(root, options = {}) {
       keys = (more ? `<button class="h-btn${back ? "" : " h-btn-1"}" data-do="open">${shop.length ? t("more") : t("open")}</button>` : "") + (back ? `<button class="h-btn h-btn-1" data-do="close">${t(shop.length ? "close" : "reload")}</button>` : "");
       if (op && (op.state === "failed" || op.state === "interrupted" || (op.state === "cancelled" && op.kind === "close")) && closed !== op.id) {
         const next = st.returns?.next_try;
-        notice = `<div class="h-aviso" role="alert"><span class="h-crece"><b>${op.state === "cancelled" ? t("f_cancel_close") : op.kind === "open" ? t("f_open") : t("f_close")}</b>${op.error ? `. ${esc(say(op.error))}` : ""}${next ? `. ${t("next_try", { t: clock(next) })}` : ""}</span><button class="h-btn h-btn-0 h-btn-s" data-do="again">${t("try_again")}</button><button class="h-btn h-btn-0 h-btn-s" data-do="hush" data-id="${op.id}">${t("shut")}</button></div>`;
+        notice = `<div class="h-aviso" role="alert"><span class="h-crece"><b>${op.state === "cancelled" ? t("f_cancel_close") : t(`f_${op.kind}`)}</b>${op.error ? `. ${esc(say(op.error))}` : ""}${next ? `. ${t("next_try", { t: clock(next) })}` : ""}</span><button class="h-btn h-btn-0 h-btn-s" data-do="again">${t("try_again")}</button><button class="h-btn h-btn-0 h-btn-s" data-do="hush" data-id="${op.id}">${t("shut")}</button></div>`;
       }
     }
     return `${notice}<div class="tl-mando"><h1>${esc(title)}</h1>${lines.join("")}<div class="tl-teclas">${keys}</div></div>`;
@@ -166,14 +179,15 @@ export function mount(root, options = {}) {
     }
     const all = wide.has(s.id), shown = all ? doing : doing.slice(0, 4);
     const rows = shown.map((d) => {
-      const what = say(d.what) || "", p = d.progress;
+      const what = plainly(d), p = d.progress;
       return `<li data-k="${esc(d.kind + d.name + (d.id || ""))}"><b title="${esc(d.name)}">${d.url ? `<a href="${esc(d.url)}" target="_blank" rel="noopener">${esc(d.name)}</a>` : esc(d.name)}</b><span title="${esc((d.commands || []).join("\n") || what)}">${esc(what)}</span>${p != null ? `<div class="h-prog" style="--v:${p}"></div>` : "<i></i>"}<small>${weight(d) ? gb(weight(d)) : ""}</small></li>`;
     }).join("");
     const figures = [s.agents ? `<span>${t("agents", { k: num(s.agents), m: num(st.limits?.agents || 0) })}</span>` : "", s.gpu != null ? `<span>${t("gpu")} <em>${num(s.gpu)} %</em></span>` : "", s.temp_c != null ? `<span><em>${num(s.temp_c)}</em> °C</span>` : ""].join("");
     const level = s.guard?.level, heat = level === "cut" || level === "warm" ? `<span data-t="${level}">${t(level)}</span>` : "";
-    const said = s.mode === "workshop" && s.since ? `${t("workshop")} ${since(s.since)}` : t(s.mode === "free" && s.working ? "loose" : s.mode);
+    const changing = st.operation?.state === "running", leave = s.mode === "workshop" && !changing ? `<button class="h-btn h-btn-s tl-cierra" data-do="leave" data-id="${esc(s.id)}" aria-label="${esc(t("d_leave", { n: s.name }))}">${t("leave")}</button>` : "";
+    const said = s.mode === "workshop" && s.since ? `${t("workshop")} ${since(s.since)}` : s.mode === "closing" && st.operation?.kind === "leave" ? t("leaving") : t(s.mode === "free" && s.working ? "loose" : s.mode);
     const extra = doing.length > 4 ? `<button class="tl-mas is-plain" data-do="wide" data-id="${esc(s.id)}" aria-expanded="${all}">${all ? t("less") : t("more_n", { k: doing.length - 4 })}</button>` : "";
-    return `<li class="tl-maq" data-k="${esc(s.id)}" data-hoard-thing="hoard://prometheus/spark/${esc(s.id)}" data-hoard-type="spark" data-hoard-title="${esc(s.name)}"><div class="tl-cab"><b>${esc(s.name)}</b><span>${esc(said)}</span>${heat}<div class="tl-cifras">${s.online ? figures : ""}</div></div>${bar}${rows ? `<ul class="tl-hace">${rows}</ul>` : s.mode === "workshop" ? `<div class="tl-hace"><span class="tl-nada">${t("nothing")}</span></div>` : ""}${extra}</li>`;
+    return `<li class="tl-maq" data-k="${esc(s.id)}" data-hoard-thing="hoard://prometheus/spark/${esc(s.id)}" data-hoard-type="spark" data-hoard-title="${esc(s.name)}"><div class="tl-cab"><b>${esc(s.name)}</b><span>${esc(said)}</span>${heat}<div class="tl-cifras">${s.online ? figures : ""}</div>${leave}</div>${bar}${rows ? `<ul class="tl-hace">${rows}</ul>` : s.mode === "workshop" ? `<div class="tl-hace"><span class="tl-nada">${t("nothing")}</span></div>` : ""}${extra}</li>`;
   }
 
   // -------------------------------------------------------------- the heavy work
@@ -342,14 +356,41 @@ export function mount(root, options = {}) {
     });
     look();
   }
+  const graceField = () => `<div class="h-dato"><span>${t("warn")}</span><select class="h-sel" name="grace" aria-label="${t("warn")}"><option value="">2 min</option><option value="0">${t("w0")}</option><option value="300">${t("w5")}</option><option value="600">${t("w10")}</option></select></div>`;
+  const grace = (form) => (form.elements.grace.value === "" ? {} : { grace_s: Number(form.elements.grace.value) });
+  const stopping = (p) => {
+    const rows = p.stops.map((s) => `<div>${esc(s.name)}: ${esc([...s.working.slice(0, 6).map((d) => d.name + (d.progress != null ? ` (${num(d.progress * 100)} %)` : "")), ...(s.working.length > 6 ? [t("more_n", { k: s.working.length - 6 })] : []), ...(s.quiet ? [t("quiet", { k: s.quiet })] : [])].join(", "))}</div>`).join("");
+    return p.blockers.map((w) => `<div class="tl-error">${esc(say(w))}</div>`).join("") + p.unloads.map((u) => `<b>${esc(t("unloads", { m: short(u.title) }))}</b>`).join("") + (rows ? `<b>${t("stops")}</b>${rows}` : `<div>${t("stops_none")}</div>`);
+  };
+
+  // ---- one workshop closes and nothing is loaded
+  function askLeave(id) {
+    const n = st.sparks.find((s) => s.id === id)?.name || id;
+    let turn = 0;
+    const form = box("tl-caja", t("d_leave", { n }), `<div class="tl-para" data-plan aria-live="polite"></div>${graceField()}<div class="tl-para">${esc(t("leave_then", { n }))}</div>`,
+      `<span data-time></span><button type="button" class="h-btn" data-do="shut">${t("cancel")}</button><button class="h-btn h-btn-1" disabled>${t("b_leave")}</button>`);
+    const look = async () => {
+      const mine = ++turn;
+      busy(form, true);
+      try {
+        const p = await call("workshop_plan", { action: "leave", nodes: [id], ...grace(form) });
+        if (mine !== turn) return;
+        form.querySelector("[data-plan]").innerHTML = stopping(p);
+        form.querySelector("[data-time]").textContent = p.seconds ? t("takes", { t: span(p.seconds) }) : "";
+        busy(form, p.blockers.length > 0);
+      } catch (e) { if (mine === turn) form.querySelector("[data-plan]").innerHTML = `<div class="tl-error">${esc(e.message)}</div>`; }
+    };
+    form.addEventListener("change", look);
+    form.addEventListener("submit", async (e) => { e.preventDefault(); busy(form, true); try { await call("workshop_close", { load: false, nodes: [id], ...grace(form) }); shut(); refresh(); } catch (err) { fail(err); busy(form, false); } });
+    look();
+  }
   // ---- back to the model
   function askClose(name) {
     let turn = 0;
     const names = st.recipes.filter((r) => r.nodes.length), first = names.some((r) => r.recipe === name) ? name : st.model.recipe;
-    const form = box("tl-caja", t("d_close"), `<label class="h-dato"><span>${t("load")}</span><select class="h-sel" name="recipe">${names.map((r) => `<option value="${esc(r.recipe)}"${r.recipe === first ? " selected" : ""}>${esc(r.title)}</option>`).join("")}</select></label><label data-also hidden style="display:flex;align-items:center;gap:9px;min-height:32px"><input type="checkbox" class="h-cas" name="also" checked><span></span></label><div class="tl-para" data-plan aria-live="polite"></div>
-      <div class="h-dato"><span>${t("warn")}</span><select class="h-sel" name="grace" aria-label="${t("warn")}"><option value="">2 min</option><option value="0">${t("w0")}</option><option value="300">${t("w5")}</option><option value="600">${t("w10")}</option></select></div>`,
+    const form = box("tl-caja", t("d_close"), `<label class="h-dato"><span>${t("load")}</span><select class="h-sel" name="recipe">${names.map((r) => `<option value="${esc(r.recipe)}"${r.recipe === first ? " selected" : ""}>${esc(r.title)}</option>`).join("")}</select></label><label data-also hidden style="display:flex;align-items:center;gap:9px;min-height:32px"><input type="checkbox" class="h-cas" name="also" checked><span></span></label><div class="tl-para" data-plan aria-live="polite"></div>${graceField()}`,
       `<span data-time></span><button type="button" class="h-btn" data-do="shut">${t("cancel")}</button><button class="h-btn h-btn-1" disabled>${t("b_close")}</button>`);
-    const args = () => ({ recipe: form.elements.recipe.value, only: !form.elements.also.checked, ...(form.elements.grace.value === "" ? {} : { grace_s: Number(form.elements.grace.value) }) });
+    const args = () => ({ recipe: form.elements.recipe.value, only: !form.elements.also.checked, ...grace(form) });
     const look = async () => {
       const mine = ++turn;
       busy(form, true);
@@ -359,8 +400,7 @@ export function mount(root, options = {}) {
         const more = form.querySelector("[data-also]");
         more.hidden = !p.also.length; more.style.display = p.also.length ? "flex" : "none";
         more.lastChild.textContent = t("also", { m: join(p.also.map((x) => short(x.title))) });
-        const rows = p.stops.map((s) => `<div>${esc(s.name)}: ${esc([...s.working.slice(0, 6).map((d) => d.name + (d.progress != null ? ` (${num(d.progress * 100)} %)` : "")), ...(s.working.length > 6 ? [t("more_n", { k: s.working.length - 6 })] : []), ...(s.quiet ? [t("quiet", { k: s.quiet })] : [])].join(", "))}</div>`).join("");
-        form.querySelector("[data-plan]").innerHTML = p.blockers.map((w) => `<div class="tl-error">${esc(say(w))}</div>`).join("") + p.unloads.map((u) => `<b>${esc(t("unloads", { m: short(u.title) }))}</b>`).join("") + (rows ? `<b>${t("stops")}</b>${rows}` : `<div>${t("stops_none")}</div>`);
+        form.querySelector("[data-plan]").innerHTML = stopping(p);
         form.querySelector("[data-time]").textContent = p.seconds ? t("ready_by", { t: span(p.seconds) }) : t("unknown_t");
         busy(form, p.blockers.length > 0);
       } catch (e) { if (mine === turn) form.querySelector("[data-plan]").innerHTML = `<div class="tl-error">${esc(e.message)}</div>`; }
@@ -423,8 +463,8 @@ export function mount(root, options = {}) {
 
   // -------------------------------------------------------------- what a click does
   const act = {
-    refresh, open: askOpen, close: askClose, returns: askReturns, shut, new: () => askTask(), kind: (id) => askTask(id),
-    cancel: async () => { await call("workshop_cancel"); refresh(); }, unplan: async (id) => { await call("plan_cancel", { plan: id }); toast(t("unplanned")); refresh(); }, again: () => (st.operation.kind === "open" ? askOpen() : askClose()), hush: (id) => { closed = id; draw(); },
+    refresh, open: askOpen, close: askClose, leave: askLeave, returns: askReturns, shut, new: () => askTask(), kind: (id) => askTask(id),
+    cancel: async () => { await call("workshop_cancel"); refresh(); }, unplan: async (id) => { await call("plan_cancel", { plan: id }); toast(t("unplanned")); refresh(); }, again: () => (st.operation.kind === "open" ? askOpen() : st.operation.kind === "leave" ? askLeave(st.operation.nodes[0]) : askClose()), hush: (id) => { closed = id; draw(); },
     wide: (id) => { wide.has(id) ? wide.delete(id) : wide.add(id); draw(); }, detail: (id) => { open.has(id) ? open.delete(id) : open.add(id); draw(); refresh(); },
     stop: async (id) => { await call("workshop_task_cancel", { task: id }); refresh(); }, retry: async (id) => { await call("workshop_task_retry", { task: id }); toast(t("sent")); refresh(); },
     remove: async (id) => { const x = st.tasks.recent.find((r) => r.id === id); const form = box("tl-caja", x?.title || t("remove"), `<div>${esc(t("ask_remove", { n: x?.node_name || "Spark" }))}</div>`, `<button type="button" class="h-btn" data-do="shut">${t("cancel")}</button><button class="h-btn h-btn-x h-lleno">${t("remove")}</button>`); form.addEventListener("submit", async (e) => { e.preventDefault(); shut(); try { await call("workshop_task_remove", { task: id }); open.delete(id); toast(t("removed")); refresh(); } catch (err) { fail(err); } }); },
