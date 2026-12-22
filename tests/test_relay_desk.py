@@ -110,6 +110,20 @@ def test_moving_asks_first():
     assert exc.value.code == "confirm_required"
 
 
+def test_an_address_of_their_own_only_for_the_sparks_in_line(sparks, monkeypatch):
+    tool, relay = TOOLS_BY_NAME["relay_address"], Relay(sparks.services, sparks.base / "relay.json")
+    with pytest.raises(SparkError) as exc:                   # nobody is in line yet
+        tool.run(SimpleNamespace(relay=relay), tool.input_model())
+    assert exc.value.code == "not_found"
+    relay.data.update(home="tres", nodes={"uno": {"role": "stand", "name": "Uno"}, "dos": {"role": "stand", "name": "Dos"}, "tres": {"role": "home", "name": "Tres"}})
+    asked, installed = [], []
+    monkeypatch.setattr(relay, "install", lambda: installed.append(True))
+    monkeypatch.setattr(relay, "_run", lambda node, what, timeout=60: asked.append((node.id, what)) or ({"open": "https://login.example/1"} if node.id == "uno" else {"error": "no network"}))
+    said = tool.run(SimpleNamespace(relay=relay), tool.input_model())
+    assert asked == [("uno", "address"), ("dos", "address")] and installed == [True]
+    assert said == {"ok": False, "sparks": [{"spark": "uno", "name": "Uno", "open": "https://login.example/1"}, {"spark": "dos", "name": "Dos", "error": "no network"}]}
+
+
 def test_the_demo_goes_away_and_comes_back(call):
     assert call("relay_status")["installed"] is False
     assert call("relay_install")["ok"]
