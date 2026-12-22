@@ -6,7 +6,7 @@ Prometheus looks after the Sparks, the model and the services of the family that
 
 | What | How it knows | What it does before calling |
 | --- | --- | --- |
-| Services (units marked `(Hoard Hub placement)`, and the Hub on a trip) | `GET /api/health` on the port they really listen on, every minute; their page and `/api/ready` every ten | A service that is up and does not answer three times in a row is restarted: now, after 5 and after 15 minutes. One that falls again and again rests before the next start. What `systemd` is already restarting is left to it; one stopped in order has 20 minutes of courtesy; one that is disabled is not watched |
+| Services (units marked `(Hoard Hub placement)`, and the Hub on a trip) | `GET /api/health` on the port they really listen on (of several, the one that says it is the app), every minute; their page and `/api/ready` every ten | A service that is up and does not answer three times in a row is restarted: now, after 5 and after 15 minutes. One that falls again and again rests before the next start. What `systemd` is already restarting is left to it; one stopped in order has 20 minutes of courtesy; one that is disabled is not watched |
 | The model | A sum, different every time, every 10 minutes. One good answer settles it; bad needs three in a row. A silent server whose counters move is busy, not hung | Loads the recipe again: now, after 15 and after 45 minutes. Never while the Sparks are a workshop, or after somebody unloaded it. With a Hub around, only if nobody holds the model |
 | The way to the model | After each good answer, the same question through [the model queue](QUEUE.md), which everybody uses | Restarts the queue; if its thread is blocked or it goes on, the whole app by its service |
 | A power cut | A new boot that nobody ordered; two Sparks in the same quarter of an hour is the power | Waits for all of them, wakes the ones that are off, loads the model and asks it something |
@@ -30,7 +30,7 @@ When the Hub is back, it hears on the bus what happened meanwhile (`prometheus.h
 
 ## The copy
 
-Every night the data of each app goes to another Spark, in pieces named by their SHA-256: only what changed travels. Databases are copied with SQLite's online copy, so the app keeps working. A copy counts after its proof: every database is rebuilt on the other Spark, opened, checked and counted against the original, and every new piece is read back. Seven nights are kept, and besides them the last one with nothing damaged.
+Every night the data of each app goes to another Spark, in pieces named by their SHA-256: only what changed travels. Databases are copied with SQLite's online copy, so the app keeps working; one that its program never lets go of, as in a browser's profile, goes as it is after twenty seconds. A copy counts after its proof: every database is rebuilt on the other Spark, opened, checked and counted against the original, and every new piece is read back. Seven nights are kept, and besides them the last one with nothing damaged.
 
 `house_restore` rebuilds and checks the data first, stops the app, changes the folders and starts it; if it does not answer, everything goes back. What there was stays beside it as `data.antes-<date>`. `house_boot_copy` starts the app itself with a copy, with no network but its own loopback: in a network namespace or, where the system does not let a user make one, in an empty container that sees the programs of the Spark read only.
 

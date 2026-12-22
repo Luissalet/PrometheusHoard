@@ -47,6 +47,8 @@ A trip that is on its way back to the PC is not touched.
 
 ## Coming back
 
+While something is handed over, the house is told to leave the apps alone: what is stopped on purpose is not a fall. Measured between two real Sparks with 19 GB, 290,000 files and 161 databases: 91 seconds to go on in the other one and 92 to come back, at the same address, with every row.
+
 Home waits fifteen minutes up and five without anything being written, or for `relay_back`. While it waits, what arrives at its address goes on to the Spark in charge, so the phone notices nothing.
 
 1. It fetches the data while the other one keeps working.
