@@ -4,6 +4,7 @@
 once: ``[{"repo", "revision"?, "to", "files"?}]``, kept in ``tools/models/<to>``. What the worker prints reaches the app through the log."""
 import json
 import os
+import re
 import subprocess
 import sys
 import tarfile
@@ -51,8 +52,16 @@ for path in (o.folder / "in").glob("*.json"):            # the app's own order: 
     if any("{" + k + "}" in text for k in places):
         path.write_text(fill(text), encoding="utf-8")
 env = {**os.environ, **{k: fill(str(v)) for k, v in (o.params["env"] or {}).items()}}
-rc = subprocess.run([fill(str(a)) for a in o.params["command"]], cwd=code if code.exists() else o.folder, env=env, stdin=subprocess.DEVNULL).returncode
+worker = subprocess.Popen([fill(str(a)) for a in o.params["command"]], cwd=code if code.exists() else o.folder, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
+last, reason = "", ""
+for line in worker.stdout:                               # it goes on as it came; its last complaint is what the person reads if it fails
+    print(line, end="", flush=True)
+    if line.strip() and not line.startswith("@@"):
+        last = line.strip()
+        if re.match(r"\s*(ERROR|[A-Za-z_.]*(Error|Exception))\b", line):
+            reason = last
+rc = worker.wait()
 if rc:
-    raise SystemExit(f"ERROR: the worker ended with {rc}")
+    raise SystemExit("ERROR: " + (reason or last or f"the worker ended with {rc}").removeprefix("ERROR: ")[:380])
 files = [p for p in o.out.rglob("*") if p.is_file() and p.name != ".keep"]
 o.done(f"{len(files)} ficheros", f"{len(files)} files", main=str(files[0].relative_to(o.out)) if files else "")
