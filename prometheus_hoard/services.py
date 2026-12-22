@@ -21,6 +21,7 @@ from .hoard_link.tokens import read_or_create_token
 from .history import MetricsStore
 from .jobs import Jobs
 from .models import Models
+from .plans import Plans
 from .power import Power
 from .recipes import Recipes
 from .recovery import Recovery
@@ -98,6 +99,8 @@ class Services:
                                  **({"ask": self.world.ask, "sleep": self.recipes.sleep} if self.world is not None else {}))
         self.tasks = Tasks(self.workshop, self.jobs, self.files, config.tasks_path, config.data_dir / "workshop" / "in")
         self.house = House(self, config.house_path, **({"asker": self.world.quiz, "sleep": self.recipes.sleep, "sender": self.world.phone, "hub": None, "here": "spark-spark3"} if self.world is not None else {}))
+        self.plans = Plans(self.cluster, self.recipes, config.data_dir / "plans.json", workshop=self.workshop, emit=self.emit,
+                           notifier=None if self.world is not None else self._notify)
         self._bg: Optional[threading.Thread] = None
         self._stop = threading.Event()
 
@@ -135,6 +138,10 @@ class Services:
                 self.thermal.check()
             except Exception:  # noqa: BLE001
                 log.exception("thermal")
+            try:
+                self.plans.tick()
+            except Exception:  # noqa: BLE001
+                log.exception("plans")
 
     def stop(self) -> None:
         self._stop.set()
@@ -287,8 +294,10 @@ class Services:
                 by_node.setdefault(n, []).append({"recipe": x["recipe"], "title": x["title"], "state": "running" if x["up"] else "starting",
                                                   "role": "head" if n == x["node"] else "worker", "served": x["models"], "base_url": x["base_url"],
                                                   "detected": True})
+        modes = self.workshop.modes()
         for n in nodes:
             n["deployments"] = by_node.get(n["id"], [])
+            n["mode"] = modes.get(n["id"], "")
         online = [n for n in nodes if n["online"]]
         mem_total = sum(n["memory"]["total"] for n in online)
         mem_used = sum(n["memory"]["used"] for n in online)
@@ -303,6 +312,7 @@ class Services:
             "xid": self.xid.summary(),
             "alerts": self.alerts.summary(),
             "thermal": self.thermal.status(),
+            "plans": self.plans.list(),
             "jobs": self.jobs.list(state="active", limit=20),
             "events": self.recent_events(time.time() - 600)[-20:],
             "demo": self.world is not None,
