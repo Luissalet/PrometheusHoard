@@ -454,3 +454,12 @@ def test_nobody_is_kept_hanging_for_a_model_that_is_not_coming(house, monkeypatc
     monkeypatch.setattr(gate, "NOBODY_KNOWS_S", 0.6)
     away()
     assert night["join"](8) and night["error"]["error"]["code"] == "model_away"
+
+    began = time.monotonic()
+    unsaid = house.ask("sin decir nada", house.head("links", "tidy"))
+    assert (unsaid.status_code, unsaid.json()["error"]["code"]) == (503, "model_away") and time.monotonic() - began < 2, "it never said it could wait: its app may do it another way"
+    away(back_at=time.time() + 60)
+    soon = house.later("sin decir nada, casi", house.head("links", "tidy"))
+    assert house.until(lambda: soon["notes"]) and soon["error"] is None, "it is about to be there"
+    house.sim.away, house.seen = False, {"there": True, "why": "", "back_at": None}
+    assert soon["join"](8) and soon["error"] is None and soon["text"]

@@ -41,6 +41,7 @@ SAME_IGNORES = ("stream", "stream_options", "user", "rid", "request_id", "sessio
 SPEAK_S = 0.4               # a stream that will wait longer than this is told so
 HEARTBEAT_S = 8.0
 AWAY_WAIT_S = {"due": 6 * 3600.0, "back": 3600.0, "night": 6 * 3600.0}
+UNSAID_S = 120.0            # background that never said it could wait: its app may have another way of doing it, and is told
 NOBODY_KNOWS_S = 300.0      # unloaded with no time to come back: waiting longer would only keep whoever asks hanging
 MEMORY_BYTES = 48 * 2**20
 MEMORY_S = {True: 7 * 86400.0, False: 6 * 3600.0}      # an answer without chance in it is always the same; one with it, for a while
@@ -501,13 +502,15 @@ class Gate:
         text = words.away_text("loading" if self.why == "loading" else "down" if self.why == "down" else "unloaded", self.back_at)
         return words.error("model_away", text, why=self.why, back_at=self.back_at, retry_after=round(after)), after
 
-    def patience(self, cls: str) -> float:
-        """How long something that can wait waits here for a model that is away. When it is known that it comes later than that, not at all."""
-        limit = AWAY_WAIT_S.get(cls, 600.0)
-        if self.why != "unloaded":
+    def patience(self, ask: Ask, begun: bool = False) -> float:
+        """How long something that can wait waits here for a model that is away. When it is known that it comes later than that, not at all.
+        ``begun``: part of its answer is written, and that is worth waiting for."""
+        said = bool(ask.need) or ask.cls != "back" or begun
+        limit = AWAY_WAIT_S.get(ask.cls, 600.0) if said else UNSAID_S
+        if self.why != "unloaded" and (said or self.back_at is None):
             return limit
         if self.back_at is None:
-            return min(limit, NOBODY_KNOWS_S)
+            return min(limit, NOBODY_KNOWS_S) if said else 0.0
         return limit if self.back_at - self.clock() <= limit else 0.0
 
     def _refuse_away(self, w: Work) -> None:

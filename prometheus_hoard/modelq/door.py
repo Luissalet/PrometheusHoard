@@ -143,15 +143,16 @@ class Door:
             work.away_since = None
             return False
         work.away_since = work.away_since or g.clock()
-        limit = ask.wait_s if ask.wait_s is not None else g.patience(ask.cls)
-        return g.clock() - work.away_since > limit
+        limit = ask.wait_s if ask.wait_s is not None else max(g.patience(a, work.answer.written > 0) for a in [ask, *work.asks])
+        return g.clock() - work.away_since >= limit
 
     async def _whole(self, work: Work, ask: Ask, send: Any, gone: "asyncio.Future[None]") -> None:
         a = work.answer
         while not a.done and not ask.stopped:
-            await self._news(work, gone, 5.0, a.bell.rings)
-            if not a.done and self._tired(work, ask):
+            if self._tired(work, ask):
                 self.gate._refuse_away(work)
+                break
+            await self._news(work, gone, 5.0, a.bell.rings)
         label = self._label(work, ask)
         if ask.stopped:
             return await _json(send, 499, words.error("cancelled", words.both("Cancelado", "Cancelled")), label)
