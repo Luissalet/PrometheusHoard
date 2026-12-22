@@ -14,6 +14,7 @@ from starlette.responses import Response
 
 TEMPLATE = Path(__file__).with_name("sw.js")
 SHARED_UI = Path(__file__).with_name("hoard_link") / "ui"
+WORKSHOP_UI = Path(__file__).with_name("workshop") / "ui"
 AS_THEY_ARE = re.compile(r"^/(router|api/(files|desktop|copilot/(?!launcher)))\b|\.(png|ico|woff2)$")   # streams, files of a Spark and what is compressed already
 HEAVY = ("Escritorio-",)                                                                               # the remote desktop is useless offline
 
@@ -26,14 +27,14 @@ class GzipText(GZipMiddleware):
 
 def build_mark(static_dir: Path) -> str:
     digest = hashlib.sha256()
-    for path in [static_dir / "index.html", TEMPLATE, *sorted(SHARED_UI.rglob("*"))]:
+    for path in [static_dir / "index.html", TEMPLATE, *sorted(SHARED_UI.rglob("*")), *sorted(WORKSHOP_UI.glob("*"))]:
         if path.is_file():
             digest.update(path.name.encode() + path.read_bytes())
     return digest.hexdigest()[:12]
 
 
 def worker(static_dir: Path, catalog: Iterable[dict[str, Any]]) -> str:
-    assets = ["/assets/" + p.name for p in sorted((static_dir / "assets").glob("*")) if not p.name.startswith(HEAVY)]
+    assets = ["/assets/" + p.name for p in sorted((static_dir / "assets").glob("*")) if not p.name.startswith(HEAVY)] + ["/workshop/ui.js", "/workshop/ui.css"]
     reads = sorted(t["name"] for t in catalog if (t.get("annotations") or {}).get("readOnlyHint"))
     values = {"__MARK__": build_mark(static_dir), "__ASSETS__": assets, "__READS__": reads}
     text = TEMPLATE.read_text(encoding="utf-8")

@@ -94,13 +94,7 @@ export default function Ajustes() {
   const validRecipes = (recipes.data?.recipes || []).filter((r) => !r.invalid && (r.kind || "chat") === "chat");
   return (
     <form className="space-y-8 settings" onSubmit={(e) => { e.preventDefault(); if (!invalid) save(); }}>
-      <header className="page-head">
-        <div className="min-w-0">
-          <h1>{t("nav_settings")}</h1>
-          <p className="help">{t("settings_help")}</p>
-        </div>
-        <Busy className="btn btn-primary" busy={busy.save} disabled={invalid} onClick={save}><Icon d={ICONS.save} size={15} />{t("save")}</Busy>
-      </header>
+      <h1 className="sr-only">{t("nav_settings")}</h1>
 
       <Section title={t("sparks")} count={form.nodes.length} actions={<button type="button" className="btn btn-sm" onClick={addNode}><Icon d={ICONS.plus} size={14} />{t("add_spark")}</button>}>
         <p className="help">{t("sparks_help")}</p>
@@ -216,7 +210,7 @@ export default function Ajustes() {
             <select ref={endpointRef} aria-label={t("default_endpoint")} className="field" value={form.default_endpoint} onChange={(e) => set("default_endpoint", e.target.value)}>
               <option value="">{t("default_endpoint_none")}</option>
               {validRecipes.map((r) => <option key={r.name} value={r.name}>{r.title || r.name}</option>)}
-              {form.default_endpoint && !validRecipes.some((r) => r.name === form.default_endpoint) && <option disabled value={form.default_endpoint}>{form.default_endpoint} · {t("chat_invalid")}</option>}
+              {form.default_endpoint && !validRecipes.some((r) => r.name === form.default_endpoint) && <option disabled value={form.default_endpoint}>{form.default_endpoint}, {t("chat_invalid")}</option>}
             </select>
           </Field>
           <div className="space-y-2">

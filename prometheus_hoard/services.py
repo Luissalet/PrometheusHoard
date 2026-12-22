@@ -294,10 +294,11 @@ class Services:
                 by_node.setdefault(n, []).append({"recipe": x["recipe"], "title": x["title"], "state": "running" if x["up"] else "starting",
                                                   "role": "head" if n == x["node"] else "worker", "served": x["models"], "base_url": x["base_url"],
                                                   "detected": True})
-        modes = self.workshop.modes()
+        shop = self.workshop.outlook()
         for n in nodes:
             n["deployments"] = by_node.get(n["id"], [])
-            n["mode"] = modes.get(n["id"], "")
+            n["mode"] = shop["modes"].get(n["id"], "")
+            n["reserved"] = self.workshop.reserved(self.cluster.node(n["id"]))         # why it never becomes a workshop, or None
         online = [n for n in nodes if n["online"]]
         mem_total = sum(n["memory"]["total"] for n in online)
         mem_used = sum(n["memory"]["used"] for n in online)
@@ -313,6 +314,7 @@ class Services:
             "alerts": self.alerts.summary(),
             "thermal": self.thermal.status(),
             "plans": self.plans.list(),
+            "workshop": shop,
             "jobs": self.jobs.list(state="active", limit=20),
             "events": self.recent_events(time.time() - 600)[-20:],
             "demo": self.world is not None,

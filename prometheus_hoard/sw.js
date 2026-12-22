@@ -21,7 +21,7 @@ self.addEventListener("install", (event) => {
 self.addEventListener("activate", (event) => {
   event.waitUntil((async () => {
     const names = await caches.keys();
-    await Promise.all(names.filter((n) => n !== SHELL && n !== DATA).map((n) => caches.delete(n)));
+    await Promise.all(names.filter((n) => n.startsWith("prometheus-") && n !== SHELL && n !== DATA).map((n) => caches.delete(n)));
     await self.clients.claim();
   })());
 });
@@ -92,7 +92,7 @@ self.addEventListener("fetch", (event) => {
     return;
   }
   if (request.method === "GET") {
-    if (path.startsWith("/assets/") || /^\/[\w.-]+\.(png|ico)$/.test(path) || /^\/api\/(family\/(theme\.css|fonts\/|[\w-]+\.js$)|copilot\/launcher\.js$)/.test(path)) {
+    if (path.startsWith("/assets/") || /^\/workshop\/ui\.(js|css)$/.test(path) || /^\/[\w.-]+\.(png|ico)$/.test(path) || /^\/api\/(family\/(theme\.css|fonts\/|[\w-]+\.js$)|copilot\/launcher\.js$)/.test(path)) {
       event.respondWith(shell(request, path));
     } else if (/^\/api\/(overview|serving|alerts|history|thermal|endpoints|router|health|nodes\/[^/]+\/history)$/.test(path)) {
       event.respondWith(fresh(request, path + url.search));

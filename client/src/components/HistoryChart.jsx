@@ -19,7 +19,7 @@ function fmtTick(ts, span, lang) {
 function fmtWhen(ts, step, lang) {
   const d = new Date(ts * 1000);
   const opts = { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" };
-  return d.toLocaleString(locale(lang), opts) + (step > 60 ? ` · ${Math.round(step / 60)} min` : "");
+  return d.toLocaleString(locale(lang), opts) + (step > 60 ? `, ${Math.round(step / 60)} min` : "");
 }
 
 /**

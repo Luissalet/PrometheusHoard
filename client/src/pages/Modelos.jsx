@@ -5,6 +5,8 @@ import { bytes, ctx, elapsed, num, pct, rel, shortTime } from "../format.js";
 import { Bar, Busy, Chip, CopyButton, Empty, ErrorBox, Field, Icon, ICONS, Modal, Section, Spinner, Tabs, useBusy, useLoad } from "../components/ui.jsx";
 import { useContextProvider, usePoll } from "../components/hooks.js";
 import DeploymentOptions, { Activity, ServerLinks } from "../components/DeploymentOptions.jsx";
+import { useDeploy } from "../components/deploy.jsx";
+import { openDialog } from "../components/dialogs.js";
 import RecipeMeasurements from "../components/RecipeMeasurements.jsx";
 import JobDetail from "../components/JobDetail.jsx";
 import { FamilyCopy, FamilyRelated, FamilyText, MissingFamilyItem, useFamilyArrival } from "../components/Family.jsx";
@@ -46,10 +48,7 @@ export default function Modelos({ query }) {
   return (
     <div className="space-y-8">
       <header className="page-head">
-        <div className="min-w-0">
-          <h1>{t("nav_models")}</h1>
-          <p className="help">{t("models_help")}</p>
-        </div>
+        <h1 className="sr-only">{t("nav_models")}</h1>
         <nav className="jump" aria-label={t("on_this_page")}>
           <a href="#/modelos?s=loaded">{t("sec_loaded")}</a>
           <a href="#/modelos?s=recipes">{t("sec_recipes")}</a>
@@ -68,7 +67,7 @@ export default function Modelos({ query }) {
             {loaded.map((d) => <LoadedCard key={d.recipe} d={d} nodes={nodes} onLogs={() => setLogsOf(d)} reload={deps.reload} />)}
             {detected.map((x) => <DetectedCard key={x.recipe} x={x} nodes={nodes} />)}
           </div>
-        ) : <Empty icon={ICONS.models} title={t("nothing_loaded")}>{t("nothing_loaded_help")}</Empty>}
+        ) : <Empty title={t("nothing_loaded")} action={<button type="button" className="btn btn-primary" onClick={() => openDialog("load")}>{t("load_model")}</button>} />}
       </Section>
 
       <Section id="recipes" title={t("sec_recipes")} count={openRecipe ? undefined : recipeRows.length || undefined}
@@ -119,62 +118,6 @@ function NodeChips({ ids, head, nodes }) {
   );
 }
 
-function useDeploy(reload) {
-  const { t, notify, toastError, confirm, changed } = useApp();
-  const [busy, run] = useBusy();
-  const start = (r, title) => run(`start-${r}`, async () => {
-    try {
-      await api.call("deploy_start", { recipe: r });
-      notify(t("loading_model", { title }));
-    } catch (e) {
-      if (e.code !== "conflict") throw e;
-      if (e.externalConflicts?.length) {
-        notify(t("preview_external", { names: e.externalConflicts.join(", ") }), "error");
-        return;
-      }
-      const names = (e.conflicts || []).join(", ");
-      const ok = await confirm({
-        title: names ? t("conflict_title", { names }) : t("conflict_mem_title"),
-        message: names ? t("conflict_msg", { names, title }) : e.message,
-        detail: e.preferredConflict ? t("preview_preferred", { name: e.preferredConflict }) : names ? "" : e.hint || "",
-        confirmLabel: names ? t("conflict_go", { names }) : t("try_anyway"),
-        danger: true,
-      });
-      if (!ok) return;
-      try {
-        await api.call("deploy_start", { recipe: r, stop_conflicts: true, expected_conflicts: e.conflicts || [] });
-      } catch (issue) {
-        if (!issue.conflictsChanged) throw issue;
-        notify(t("preview_changed"), "error");
-        reload();
-        return;
-      }
-      notify(t("loading_model", { title }));
-    }
-    reload();
-    changed();
-  }, { silent: true }).catch(toastError);
-  const stop = async (d) => {
-    const ok = await confirm({ title: t("unload_title", { title: d.title }), message: t("unload_msg"), confirmLabel: t("unload"), danger: true });
-    if (!ok) return;
-    const p = run(`stop-${d.recipe}`, async () => {
-      await api.call("deploy_stop", { recipe: d.recipe });
-      notify(t("unloaded", { title: d.title }));
-      reload();
-      changed();
-    });
-    setTimeout(reload, 600);
-    await p;
-  };
-  const restart = (d) => run(`restart-${d.recipe}`, async () => {
-    await api.call("deploy_restart", { recipe: d.recipe });
-    notify(t("restarting_model", { title: d.title }));
-    reload();
-    changed();
-  }).catch(toastError);
-  return { busy, start, stop, restart };
-}
-
 function deploymentMessage(d, t, nodeName) {
   if (d.state === "stopping" && d.operation === "restart") {
     return d.current_node ? t("restart_unloading_node", { node: nodeName(d.current_node) }) : t("restarting_model", { title: d.title });
@@ -186,9 +129,8 @@ function LoadedCard({ d, nodes, onLogs, reload }) {
   const { t, lang, nodeName } = useApp();
   const { busy, stop, restart } = useDeploy(reload);
   return (
-    <article className="panel card space-y-2.5">
+    <article className="panel card space-y-2.5" data-hoard-thing={`hoard://prometheus/recipe/${d.recipe}`}>
       <div className="flex items-start gap-2">
-        <Icon d={ICONS.models} size={20} />
         <div className="min-w-0 flex-1">
           <h3 style={{ overflowWrap: "anywhere" }}>{d.title}</h3>
           <div className="help mono trunc">{d.recipe}</div>
@@ -230,10 +172,9 @@ function DetectedCard({ x, nodes }) {
   return (
     <article className="panel card space-y-2.5" data-testid={`detected-${x.recipe}`}>
       <div className="flex items-start gap-2">
-        <Icon d={ICONS.models} size={20} />
         <div className="min-w-0 flex-1">
           <h3 style={{ overflowWrap: "anywhere" }}>{x.title}</h3>
-          <div className="help mono trunc">{x.engine} · pid {x.pid}</div>
+          <div className="help mono trunc">{x.engine}, pid {x.pid}</div>
         </div>
         <Chip className={x.up ? DEP_TONE.running : DEP_TONE.starting}>{x.up ? t("dep_running") : t("dep_starting")}</Chip>
       </div>
@@ -274,9 +215,8 @@ function RecipeCard({ r, dep, nodes, reload, onLogs, detail = false }) {
   const offline = r.nodes.filter((id) => !nodes.find((n) => n.id === id)?.online);
   const measured = r.measured && Object.keys(r.measured).length ? r.measured : null;
   return (
-    <article ref={arrived} tabIndex={detail ? -1 : undefined} className={`panel card space-y-2.5 ${state === "running" ? "card-live" : ""}`}>
+    <article ref={arrived} tabIndex={detail ? -1 : undefined} className="panel card space-y-2.5" data-hoard-thing={`hoard://prometheus/recipe/${r.name}`}>
       <div className="flex items-start gap-2">
-        <Icon d={ICONS.recipes} size={20} />
         <div className="min-w-0 flex-1">
           <h3 className="break-anywhere">{detail ? title : <a className="btn-link text-left" href={"#/modelos?s=recipes&recipe=" + encodeURIComponent(r.name)}>{title}</a>}</h3>
           <div className="help mono trunc">{r.name}</div>
@@ -291,7 +231,7 @@ function RecipeCard({ r, dep, nodes, reload, onLogs, detail = false }) {
         <div><dt>{t("model")}</dt><dd className="mono">{r.model || "—"}</dd></div>
         <div><dt>{t("context")}</dt><dd>{ctx(r.max_model_len, lang)}</dd></div>
         <div><dt>{t("memory_per_spark")}</dt><dd>{r.memory_gb ? `${num(r.memory_gb, 0, lang)} GB` : "—"}</dd></div>
-        <div><dt>{t("engine")}</dt><dd>{r.engine || "—"} · {t("port")} {r.port}</dd></div>
+        <div><dt>{t("engine")}</dt><dd>{[r.engine, `${t("port")} ${r.port}`].filter(Boolean).join(", ")}</dd></div>
       </dl>
       {(r.tags || []).length > 0 && <div className="flex flex-wrap gap-1">{r.tags.map((x) => <Chip key={x}>{x}</Chip>)}</div>}
       {r.notes && <p className="help whitespace-pre-wrap break-anywhere"><FamilyText text={r.notes} /></p>}
@@ -310,14 +250,16 @@ function RecipeCard({ r, dep, nodes, reload, onLogs, detail = false }) {
         {state === "running" || state === "starting" || state === "unknown" ? (
           <Busy className="btn btn-sm btn-danger" busy={busy[`stop-${r.name}`]} onClick={() => stop(dep)}><Icon d={ICONS.stop} size={13} />{t("unload")}</Busy>
         ) : (
-          <Busy className="btn btn-sm btn-primary" busy={busy[`start-${r.name}`]} disabled={state === "stopping"} onClick={() => start(r.name, r.title || r.name)}><Icon d={ICONS.play} size={13} />{state === "failed" ? t("retry_load") : t("load")}</Busy>
+          <Busy className={`btn btn-sm ${detail ? "btn-primary" : ""}`} busy={busy[`start-${r.name}`]} disabled={state === "stopping"} onClick={() => start(r.name, r.title || r.name)}><Icon d={ICONS.play} size={13} />{state === "failed" ? t("retry_load") : t("load")}</Busy>
         )}
+        {!live && <button type="button" className="btn btn-sm" onClick={() => openDialog("load", { recipe: r.name })}><Icon d={ICONS.clock} size={13} />{t("load_at")}</button>}
         <button type="button" className="btn btn-sm" aria-expanded={preview} onClick={() => setPreview(!preview)}>
           {t(preview ? "preview_hide" : "preview_show")}
         </button>
         {live && <button type="button" className="btn btn-sm" onClick={() => onLogs(dep)}><Icon d={ICONS.terminal} size={14} />{t("view_logs")}</button>}
       </div>
       {preview && <DeployPreview key={state} recipe={r} />}
+      {detail && <hoard-proposal uri={`hoard://prometheus/recipe/${r.name}`} />}
       {detail && <FamilyRelated kind="recipe" id={r.name} title={title} indicator={relatedTrigger} />}
     </article>
   );
@@ -347,7 +289,7 @@ function DeployPreview({ recipe }) {
         <span className="help">{shortTime(data.checked, lang)}</span>
         <button type="button" className="btn btn-sm" onClick={refresh}>{t("refresh")}</button>
       </div>
-      <p className="help">{t("memory_per_spark")} · {data.memory_gb ? gb(data.memory_gb * 1e9) : t("sv_no_data")}</p>
+      <p className="help">{t("memory_per_spark")}: {data.memory_gb ? gb(data.memory_gb * 1e9) : t("sv_no_data")}</p>
       <Activity data={data} />
       {data.preferred_conflict && <p className="banner banner-warn break-anywhere">{t("preview_preferred", { name: data.preferred_conflict })}</p>}
       {data.external_conflicts.length > 0 && <p className="banner banner-warn break-anywhere">{t("preview_external", { names: data.external_conflicts.join(", ") })}</p>}
@@ -366,7 +308,7 @@ function DeployPreview({ recipe }) {
             </div>}
             {node.conflicts.map((name) => (
               <div key={name} className="help break-anywhere">
-                {t("preview_held")} · {data.external_conflicts.includes(name) ? name :
+                {t("preview_held")} {data.external_conflicts.includes(name) ? name :
                   <a className="btn-link" href={"#/modelos?s=recipes&recipe=" + encodeURIComponent(name)}>{name}</a>}
               </div>
             ))}
@@ -386,14 +328,14 @@ function LogsModal({ d, nodes, onClose }) {
   return (
     <Modal title={t("logs_of", { title: d.title })} onClose={onClose} wide
       footer={<><button type="button" className="btn" onClick={logs.reload}><Icon d={ICONS.refresh} size={14} />{t("refresh")}</button><button type="button" className="btn btn-primary" onClick={onClose}>{t("close")}</button></>}>
-      <Tabs tabs={d.nodes.map((id) => ({ id, label: `${nodes.find((n) => n.id === id)?.name || id}${id === d.head ? ` · ${t("role_head")}` : ""}` }))} value={node} onChange={setNode} />
+      <Tabs tabs={d.nodes.map((id) => ({ id, label: `${nodes.find((n) => n.id === id)?.name || id}${id === d.head ? ` (${t("role_head")})` : ""}` }))} value={node} onChange={setNode} />
       {logs.error && <ErrorBox error={logs.error} onRetry={logs.reload} />}
       {logs.loading && !L ? <Loading /> : L && (
         <div className="space-y-3">
           {L.container !== undefined && <div><span className="label">{t("log_container")}</span><pre className="pre">{L.container || t("log_empty")}</pre></div>}
           {(L.jobs || []).map((j) => (
             <div key={j.id || j.title}>
-              <span className="label">{j.title} · <Chip className={JOB_TONE[j.state]}>{t(`job_${j.state}`)}</Chip></span>
+              <span className="label">{j.title} <Chip className={JOB_TONE[j.state]}>{t(`job_${j.state}`)}</Chip></span>
               <pre className="pre">{j.log || t("log_empty")}</pre>
             </div>
           ))}
@@ -448,7 +390,7 @@ function DiskModels({ nodes, onJob }) {
     <Section id="disk" title={t("sec_disk")} count={total || undefined}
       actions={<>
         <Busy className="btn btn-sm" busy={busy.refresh} onClick={refresh}><Icon d={ICONS.refresh} size={14} />{t("rescan")}</Busy>
-        <button type="button" className="btn btn-sm btn-primary" onClick={() => setHf(true)}><Icon d={ICONS.cloud} size={14} />{t("hf_download")}</button>
+        <button type="button" className="btn btn-sm" onClick={() => setHf(true)}><Icon d={ICONS.cloud} size={14} />{t("hf_download")}</button>
       </>}>
       {inv.error && <ErrorBox error={inv.error} onRetry={inv.reload} />}
       {inv.loading && !inv.data ? <Loading /> : (
@@ -461,7 +403,7 @@ function DiskModels({ nodes, onJob }) {
                 <div className="group-head">
                   <Icon d={ICONS.drive} size={16} />
                   <b>{nodeName(id)}</b>
-                  <span className="help">{t("n_models", { n: list.length })}{list.length ? ` · ${bytes(size, lang)}` : ""}</span>
+                  <span className="help">{t("n_models", { n: list.length })}{list.length ? `, ${bytes(size, lang)}` : ""}</span>
                   <a className="ml-auto btn btn-sm btn-ghost" href={`#/archivos/${encodeURIComponent(id)}?path=${encodeURIComponent("~/models")}`}><Icon d={ICONS.folder} size={13} /><span className="hide-sm">{t("open_models_folder")}</span></a>
                 </div>
                 {errors[id] && <div className="p-2"><div className="banner banner-danger">{typeof errors[id] === "string" ? errors[id] : JSON.stringify(errors[id])}</div></div>}
@@ -490,7 +432,7 @@ function DiskModels({ nodes, onJob }) {
                       {list.map((m) => (
                         <div key={m.path} className="p-3 space-y-1.5">
                           <div className="flex items-start gap-2"><Icon d={ICONS.weights} size={16} /><div className="min-w-0 flex-1"><div className="font-semibold" style={{ overflowWrap: "anywhere" }}>{m.name}</div><div className="help mono" style={{ overflowWrap: "anywhere" }}>{m.repo || m.path}</div></div>{status(m)}</div>
-                          <div className="help" style={{ overflowWrap: "anywhere" }}>{[bytes(m.bytes, lang), (m.architectures || [])[0] || m.model_type, m.quant, m.max_context ? `${t("context")} ${ctx(m.max_context, lang)}` : null].filter(Boolean).join(" · ")}</div>
+                          <div className="help" style={{ overflowWrap: "anywhere" }}>{[bytes(m.bytes, lang), (m.architectures || [])[0] || m.model_type, m.quant, m.max_context ? `${t("context")} ${ctx(m.max_context, lang)}` : null].filter(Boolean).join(", ")}</div>
                           {actions(id, m)}
                         </div>
                       ))}
@@ -609,7 +551,7 @@ function HfModal({ nodes, onClose, onDone }) {
       <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); if (valid && node && !busy.go) go(); }}>
         {accepted && <div className="banner banner-info space-y-1" role="status">
           <p>{t("hf_later_draft")}</p>
-          <p className="help" style={{ overflowWrap: "anywhere" }}>{accepted.id} · {accepted.meta?.target || accepted.watch || "—"}</p>
+          <p className="help" style={{ overflowWrap: "anywhere" }}>{accepted.id}, {accepted.meta?.target || accepted.watch || "—"}</p>
           <a className="btn-link" href="#/modelos?s=jobs" onClick={close}>{t("see_jobs")}</a>
         </div>}
         <Field label={t("hf_repo")} hint={t("hf_repo_help")}>
@@ -666,10 +608,10 @@ function Jobs({ jobs, query, onQuery, nodes, openJob, fromCluster }) {
       {openJob && <JobDetail key={openJob} jobId={openJob} arrived fromCluster={fromCluster} onClose={() => { window.location.hash = "#/modelos?s=jobs"; }} />}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <Field label={t("job_filter_node")}><select className="field" value={query.node} onChange={event => onQuery({ ...query, node: event.target.value })}>
-          <option value="">{t("all_sparks")}</option>{nodes.map(node => <option key={node.id} value={node.id}>{node.name || node.id} · {node.id}</option>)}
+          <option value="">{t("all_sparks")}</option>{nodes.map(node => <option key={node.id} value={node.id}>{node.name || node.id}, {node.id}</option>)}
         </select></Field>
         <Field label={t("job_filter_state")}><select className="field" value={query.state} onChange={event => onQuery({ ...query, state: event.target.value })}>
-          {["", "active", "finished", "running", "done", "failed", "cancelled", "lost"].map(state => <option key={state} value={state}>{t(state === "" ? "jobs_all" : state === "active" || state === "finished" ? `jobs_${state}` : `job_${state}`)}{state === "running" ? ` · ${t("job_filter_exact")}` : ""}</option>)}
+          {["", "active", "finished", "running", "done", "failed", "cancelled", "lost"].map(state => <option key={state} value={state}>{t(state === "" ? "jobs_all" : state === "active" || state === "finished" ? `jobs_${state}` : `job_${state}`)}{state === "running" ? `, ${t("job_filter_exact")}` : ""}</option>)}
         </select></Field>
       </div>
       <div className="help mt-3 space-y-1" aria-live="polite">
@@ -690,7 +632,7 @@ function Jobs({ jobs, query, onQuery, nodes, openJob, fromCluster }) {
                   <Icon d={j.kind === "download" ? ICONS.cloud : j.kind === "copy" ? ICONS.copy : ICONS.recipes} size={17} />
                   <div className="min-w-0 flex-1">
                     <div className="font-semibold" style={{ overflowWrap: "anywhere" }}>{j.title}</div>
-                    <div className="help">{t(`jobkind_${j.kind}`)} · {j.node} · {rel(j.created, lang)} · {elapsed(j.elapsed_s)}</div>
+                    <div className="help">{t(`jobkind_${j.kind}`)}, {j.node}, {rel(j.created, lang)}, {elapsed(j.elapsed_s)}</div>
                   </div>
                   <Chip className={JOB_TONE[j.state]}>{j.state === "running" && <span className="spinner spinner-xs" />}{t(`job_${j.state}`)}</Chip>
                   <button type="button" className="btn btn-sm" aria-label={t("job_detail_for", { title: j.title })} aria-expanded={selected === j.id} aria-controls={`job-detail-${j.id}`} onClick={() => { setSelected(selected === j.id ? null : j.id); setSelectionNotice(false); }}>{t("job_detail_open")}</button>
@@ -701,7 +643,7 @@ function Jobs({ jobs, query, onQuery, nodes, openJob, fromCluster }) {
                     <Bar value={j.progress ?? 0} alarm={false} className={indeterminate ? "bar-indeterminate flex-1" : "flex-1"} />
                     <span className="help num shrink-0">
                       {j.progress !== null && j.progress !== undefined ? pct(j.progress * 100, lang) : ""}
-                      {j.watched_bytes != null ? ` · ${bytes(j.watched_bytes, lang)}${j.expected_bytes ? ` / ${bytes(j.expected_bytes, lang)}` : ""}` : ""}
+                      {j.watched_bytes != null ? `, ${bytes(j.watched_bytes, lang)}${j.expected_bytes ? ` / ${bytes(j.expected_bytes, lang)}` : ""}` : ""}
                     </span>
                   </div>
                 )}

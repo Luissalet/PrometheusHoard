@@ -53,14 +53,14 @@ function SpeedCard({ e, recipe, onChanged, comparing, onCompare }) {
         {job ? (
           <Busy className="btn btn-sm" busy={busy.cancel} onClick={cancel}>{t("cancel")}</Busy>
         ) : (
-          <Busy className="btn btn-sm btn-primary" busy={busy.start} onClick={start}><Icon d={ICONS.activity} size={14} />{t("sc_measure")}</Busy>
+          <Busy className="btn btn-sm" busy={busy.start} onClick={start}><Icon d={ICONS.activity} size={14} />{t("sc_measure")}</Busy>
         )}
       </div>
 
       {job && (
         <div className="sc-progress" role="status">
           <Bar value={job.progress ?? 0} alarm={false} thin />
-          <div className="help"><span className="spinner spinner-xs" /> {t("sc_measuring", { pct: `${Math.round((job.progress || 0) * 100)} %` })}{lastLine ? ` · ${lastLine}` : ""}</div>
+          <div className="help"><span className="spinner spinner-xs" /> {t("sc_measuring", { pct: `${Math.round((job.progress || 0) * 100)} %` })}{lastLine ? `, ${lastLine}` : ""}</div>
         </div>
       )}
 
@@ -85,7 +85,7 @@ function SpeedCard({ e, recipe, onChanged, comparing, onCompare }) {
                     <td className="r num">{has(lv.agg_tps) ? num(lv.agg_tps, 1, lang) : "—"}</td>
                     <td className="r num">{has(lv.stream_tps) ? num(lv.stream_tps, 1, lang) : "—"}</td>
                     <td className="r num">{has(lv.ttft_p50) ? `${latency(lv.ttft_p50, lang)} / ${latency(lv.ttft_p95, lang)}` : "—"}
-                      {lv.errors > 0 && <span title={(lv.error_samples || []).join(" · ")}> <Chip className="chip-danger">{t("sc_errors_n", { n: lv.errors, total: lv.requests })}</Chip></span>}
+                      {lv.errors > 0 && <span title={(lv.error_samples || []).join(", ")}> <Chip className="chip-danger">{t("sc_errors_n", { n: lv.errors, total: lv.requests })}</Chip></span>}
                     </td>
                   </tr>
                 ))}
@@ -94,8 +94,8 @@ function SpeedCard({ e, recipe, onChanged, comparing, onCompare }) {
           </div>
           <p className="help sc-foot">
             {t("sc_measured", { when: clock(latest.t, lang), ago: rel(latest.t, lang) })}
-            {" · "}{t("sc_settings", { tokens: s.max_tokens, rounds: s.rounds })}
-            {latest.levels.some((lv) => lv.tokens_source === "deltas") ? ` · ${t("sc_deltas")}` : ""}
+            {", "}{t("sc_settings", { tokens: s.max_tokens, rounds: s.rounds })}
+            {latest.levels.some((lv) => lv.tokens_source === "deltas") ? `, ${t("sc_deltas")}` : ""}
           </p>
           {(e.history || []).length > 0 && (
             <>
@@ -107,7 +107,7 @@ function SpeedCard({ e, recipe, onChanged, comparing, onCompare }) {
                   {e.history.map((c) => (
                     <li key={c.id}>
                       <span className="help">{clock(c.t, lang)}</span>
-                      <span className="num">{c.levels.map((lv) => `${lv.n}: ${has(lv.agg_tps) ? num(lv.agg_tps, 0, lang) : "—"}`).join(" · ")} {t("sc_tps")}</span>
+                      <span className="num">{c.levels.map((lv) => `${lv.n}: ${has(lv.agg_tps) ? num(lv.agg_tps, 0, lang) : "—"}`).join(", ")} {t("sc_tps")}</span>
                     </li>
                   ))}
                 </ul>
@@ -143,7 +143,7 @@ function CapacityCard({ cap }) {
             {has(cap.kv_pool_tokens)
               ? [t("sc_cap_blocks", { blocks: num(cap.kv_blocks, 0, lang), size: cap.block_size }),
                 has(cap.concurrency_at_max_len) && t("sc_cap_conc", { n: num(cap.concurrency_at_max_len, 2, lang) }),
-                cap.cache_dtype && t("sc_cap_dtype", { dtype: cap.cache_dtype })].filter(Boolean).join(" · ")
+                cap.cache_dtype && t("sc_cap_dtype", { dtype: cap.cache_dtype })].filter(Boolean).join(", ")
               : t("sc_cap_no_kv")}
           </dd>
         </div>
@@ -161,12 +161,12 @@ function CapacityCard({ cap }) {
           {v && (has(v.prompt_tokens) || has(v.needle_pass)) && (
             <dd className="help">
               {[has(v.prompt_tokens) && t("sc_cap_read", { n: num(v.prompt_tokens, 0, lang) }),
-                v.needle_pass === true && t("sc_cap_needle_ok"), v.needle_pass === false && t("sc_cap_needle_bad")].filter(Boolean).join(" · ")}
+                v.needle_pass === true && t("sc_cap_needle_ok"), v.needle_pass === false && t("sc_cap_needle_bad")].filter(Boolean).join(", ")}
             </dd>
           )}
         </div>
       </dl>
-      {(cap.errors || []).length > 0 && !has(cap.kv_pool_tokens) && <p className="help sc-err" title={cap.errors.join(" · ")}>{t("sc_cap_partial")}</p>}
+      {(cap.errors || []).length > 0 && !has(cap.kv_pool_tokens) && <p className="help sc-err" title={cap.errors.join(", ")}>{t("sc_cap_partial")}</p>}
     </section>
   );
 }

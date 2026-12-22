@@ -128,8 +128,8 @@ function IncidentContext({ item }) {
           {data.gpu_events.map((e) => (
             <p key={e.id} className="break-anywhere">
               <Chip>{t("incident_" + e.phase)}</Chip>{" "}
-              {nodeName(e.node)} · {t("xid_kind_" + e.kind, { code: e.xid })} · {clock(e.t, lang)}
-              {e.observed_only && " · " + t("incident_observed")}
+              {nodeName(e.node)}, {t("xid_kind_" + e.kind, { code: e.xid })}, {clock(e.t, lang)}
+              {e.observed_only && ", " + t("incident_observed")}
             </p>
           ))}
         </div>
@@ -139,7 +139,7 @@ function IncidentContext({ item }) {
           <p className="help">{t("incident_overlaps")}</p>
           {data.overlaps.map((other) => (
             <a key={other.id} className="block btn-link break-anywhere" href={incidentHref(other.id)}>
-              {other.name} · {clock(other.started, lang)}{other.expected && ` · ${t("incident_expected")}`}
+              {other.name}, {clock(other.started, lang)}{other.expected && `, ${t("incident_expected")}`}
             </a>
           ))}
         </div>
@@ -271,7 +271,7 @@ function IncidentDetail({ item, titleRef, onSaved }) {
         </div>}
         {changed && <div className="banner banner-warn break-anywhere" role="alert">
           <p>{t("incident_conflict")}</p>
-          <p>{t(baseline.reviewed ? "incident_checked" : "incident_unchecked")} · {baseline.note}</p>
+          <p>{t(baseline.reviewed ? "incident_checked" : "incident_unchecked")}, {baseline.note}</p>
           <button type="button" className="btn btn-sm" onClick={() => change({ expected_updated: baseline.expected_updated })}>
             {t("incident_keep")}
           </button>
@@ -291,6 +291,7 @@ function IncidentDetail({ item, titleRef, onSaved }) {
           </div>
         )}
       </form>
+      <hoard-proposal uri={`hoard://prometheus/incident/${item.id}`} />
       <FamilyRelated kind="incident" id={item.id} title={item.name} indicator={relatedTrigger} />
     </article>
   );

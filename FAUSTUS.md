@@ -1,6 +1,6 @@
 # Prometheus en Faustus
 
-Prometheus muestra el estado de las Sparks y sus servidores de modelos. Las herramientas de Faustus consultan las mismas incidencias que aparecen en Equipo e Historial.
+Prometheus muestra el estado de las Sparks y sus servidores de modelos. Las herramientas de Faustus consultan las mismas incidencias que aparecen en la portada y en Historial.
 
 - `deploy_options(kind, node, min_context, available_only)` compara las recetas con una sola lectura. Los filtros son opcionales. `available_only` selecciona las que están en marcha o listas para cargar. El contexto es el declarado en tokens. En la comparación y la comprobación individual, `activity` indica las peticiones en curso y en cola. `null` significa que falta una lectura reciente. La dirección `hoard://prometheus/serving/{id}` abre la tarjeta del servidor.
 - `alerts(recipe=...)` filtra por servidor. `incident_context` incluye avisos de GPU cercanos en `gpu_events`. Si `observed_only` está activo solo se conoce la hora de detección. Al guardar con `incident_review`, pasa `expected_updated` con el valor de `review.updated` o cero si aún no hay revisión para detectar cambios concurrentes. Para publicar esa misma versión, pasa a `incident_publish` el `expected_updated` que devuelve el guardado en `review.updated`.
@@ -17,4 +17,15 @@ Prometheus muestra el estado de las Sparks y sus servidores de modelos. Las herr
 - `incident_publish(incident_id)` envía la nota guardada a la memoria central como procedimiento. Devuelve su dirección y el estado de publicación. La dirección del procedimiento abre el detalle original.
 
 - **Taller**: `workshop_status` dice para qué es cada Spark ahora (modelo, taller o en camino), lo que hace y cuándo vuelve el modelo. Antes de `workshop_open` o `workshop_close`, `workshop_plan` cuenta quién usa el modelo, qué se para y cuánto tarda. `workshop_close` solo termina bien cuando el modelo ha contestado. `workshop_need_model` avisa de que hace falta mientras está descargado. `workshop_task_start` encarga trabajo pesado (`workshop_kinds` los enumera) y `workshop_task_get` lo sigue. Detalle en `docs/WORKSHOP.md`.
+- Para dejar Sparks libres un rato y que el modelo vuelva (entrenar, una prueba, una descarga grande) usa `workshop_open` con `returns`, no `deploy_stop`.
 - **Vigilancia**: `house_status` dice cómo está todo, qué pasó y se arregló solo, y qué espera a una persona (`notices`, con sus botones: `house_act`). «¿Puedo irme?» es `house_ready`. Antes de actualizar o parar algo a mano en las Sparks, `house_hold` con los minutos que hagan falta. Volver a una copia (`house_restore`) para la app un momento: pregunta antes y pasa `confirm=true`.
+
+## A una hora
+
+- `deploy_at(recipe, at, action)` carga o descarga a una hora: `07:00`, `+2h` o una fecha. Repetirlo para la misma receta cambia la hora. Si esas Sparks están en taller, avisa y cierra el taller antes de cargar.
+- `plans_list` enseña lo programado y lo que ha fallado, con el motivo en `error`. `plan_change`, `plan_cancel` y `plan_retry` lo cambian.
+
+## Propuestas y archivos
+
+- `recipe_write` e `incident_review` hechos como propuesta (`proposal_open` antes, o el modo `propose`) quedan aparte, campo a campo y script a script. Lo demás, como cargar un modelo, espera entero hasta que la persona lo conserva.
+- `file_receive(node, path)` copia un archivo del ordenador donde corre la app a `~/Recibidos` de una Spark.

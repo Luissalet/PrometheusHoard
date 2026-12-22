@@ -1,4 +1,15 @@
 // Thin fetch wrapper: JSON in/out. `{ error, code, hint, conflicts }` bodies become exceptions that keep those fields.
+// While there is no network the service worker answers with what it kept; pages say since when.
+const listeners = new Set();
+let kept = 0;
+export function onKept(fn) { listeners.add(fn); fn(kept); return () => listeners.delete(fn); }
+function noteKept(response) {
+  const at = Number(response.headers.get("X-Prometheus-Kept")) || 0;
+  if (at === kept || (at && kept && at < kept)) return;
+  kept = at;
+  for (const fn of listeners) fn(kept);
+}
+
 async function request(method, path, { params, body } = {}) {
   const url = new URL(path, window.location.origin);
   for (const [key, value] of Object.entries(params || {})) {
@@ -16,6 +27,7 @@ async function request(method, path, { params, body } = {}) {
     error.code = "network";
     throw error;
   }
+  if (path === "/api/overview") noteKept(response);
   return parse(response.status, response.ok, await response.text());
 }
 
@@ -32,6 +44,8 @@ function parse(status, ok, text) {
     error.code = (data && data.code) || (status === 0 ? "network" : "");
     error.hint = (data && data.hint) || "";
     error.conflicts = (data && data.conflicts) || [];
+    error.plan = data?.plan;
+    error.changed = !!data?.changed;
     error.externalConflicts = data?.external_conflicts || [];
     error.conflictsChanged = !!data?.conflicts_changed;
     error.preferredConflict = data?.preferred_conflict;

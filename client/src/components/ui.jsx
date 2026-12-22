@@ -14,6 +14,7 @@ export function Icon({ d, size = 17, color, fill, className, strokeWidth = 1.8 }
 export const ICONS = {
   // navigation
   computer: "M3 4h18v12H3zM8 20h8M12 16v4",
+  wrench: "M14.7 6.3a4 4 0 00-5.4 5.1L4 16.7 7.3 20l5.3-5.3a4 4 0 005.1-5.4l-2.6 2.6-2.3-.7-.7-2.3z",
   folder: "M3 6a1 1 0 011-1h5l2 2h9a1 1 0 011 1v10a1 1 0 01-1 1H4a1 1 0 01-1-1z",
   models: "M12 3l8 4.5v9L12 21l-8-4.5v-9zM12 12l8-4.5M12 12v9M12 12L4 7.5",
   settings: "M12 15a3 3 0 100-6 3 3 0 000 6zM19 12l2-1-1-3-2 .3-1.4-1.4.3-2-3-1-1 2h-2l-1-2-3 1 .3 2L6.8 7.3 5 7 4 10l2 1v2l-2 1 1 3 2-.3 1.4 1.4-.3 2 3 1 1-2h2l1 2 3-1-.3-2 1.4-1.4 2 .3 1-3-2-1z",
@@ -212,8 +213,18 @@ export function CopyButton({ text, label }) {
 }
 
 // ------------------------------------------------------------------ dialogs
+/** While `open`, remembers what had the focus and gives it back when it closes. */
+function useGiveBack(open = true) {
+  useLayoutEffect(() => {
+    if (!open) return undefined;
+    const before = document.activeElement;
+    return () => { setTimeout(() => { if (before?.isConnected && (document.activeElement === document.body || !document.activeElement)) before.focus({ preventScroll: true }); }, 0); };
+  }, [open]);
+}
+
 export function Modal({ title, onClose, children, wide, footer }) {
   const ref = useRef(null);
+  useGiveBack();
   useEffect(() => {
     const onKey = (e) => { if (e.key === "Escape") { e.stopPropagation(); onClose(); } };
     window.addEventListener("keydown", onKey);
@@ -236,6 +247,7 @@ export function Modal({ title, onClose, children, wide, footer }) {
 }
 
 export function Drawer({ title, onClose, children, actions }) {
+  useGiveBack();
   useEffect(() => {
     const onKey = (e) => { if (e.key === "Escape") onClose(); };
     window.addEventListener("keydown", onKey);
@@ -269,6 +281,7 @@ export function Tabs({ tabs, value, onChange }) {
 export function ConfirmDialog({ request, onClose }) {
   const { t } = useApp();
   const cancelRef = useRef(null);
+  useGiveBack(!!request);
   useEffect(() => {
     if (!request) return undefined;
     cancelRef.current?.focus();

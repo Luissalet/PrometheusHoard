@@ -2,7 +2,7 @@
 
 Gestiona un pequeño clúster de ordenadores NVIDIA DGX Spark desde un PC con Windows: estado en vivo, archivos, modelos, recetas y energía de cada Spark en una sola ventana.
 
-![Equipo](docs/screens/equipo.png)
+![Sparks](docs/screens/equipo.png)
 
 ## Qué es
 
@@ -17,12 +17,12 @@ Es una app de la familia Hoard. Puedes abrirla por separado o desde el Hoard Hub
 ## Qué hace
 
 **Estado del clúster**
-- **Equipo**: una tarjeta por Spark con estado, tiempo encendida, uso de GPU, temperatura, consumo y reloj, uso de CPU por núcleo, memoria unificada, disco, enlaces CX7 y los modelos que sirve (cabeza o trabajador). Una vista tipo Administrador de tareas por Spark con gráficas grandes, procesos, contenedores, servidores de inferencia detectados e interfaces de red. Cada tarjeta enlaza a los archivos, al historial y al escritorio de la Spark. Los trabajos en curso llevan a su detalle.
-- **Red CX7 · Pares de Sparks**: consulta manual del estado, la velocidad y la MTU de cada interfaz en las métricas en caché, con las direcciones de destino detectadas en cada sentido de un par. Comprobar la conectividad o medir el caudal requiere una prueba aparte.
+- **Sparks**: la portada. Primero lo que necesita a alguien (caídas, calor, errores de GPU), después qué modelo responde, a qué velocidad y con cuántas peticiones, lo programado y cuándo vuelve el modelo, y una fila por Spark con GPU, temperatura, memoria unificada, red CX7, disco y los modelos que sirve. El menú de cada fila la pasa a taller, abre su historial, sus archivos o su escritorio y la bloquea, suspende, reinicia o apaga. La página de una Spark tiene gráficas grandes, uso por núcleo, procesos, contenedores, servidores de inferencia detectados e interfaces de red.
+- **Red entre las Sparks**: consulta manual del estado, la velocidad y la MTU de cada interfaz en las métricas en caché, con las direcciones de destino detectadas en cada sentido de un par. Comprobar la conectividad o medir el caudal requiere una prueba aparte.
 - **Historial**: muestras por minuto conservadas 90 días por defecto. Las gráficas muestran uso de GPU, memoria unificada, temperatura y consumo de 1 h a 30 días para todas las Spark o una, con cursor de lectura, huecos y caídas. La API devuelve también el historial de CPU. El resumen muestra la energía por Spark en kWh y, si se fija un precio, el coste.
-- **Avisos**: los fallos repetidos de una Spark o de la comprobación de salud de un modelo abren una incidencia tras un plazo configurable (90 segundos por defecto). Las incidencias activas aparecen en un aviso y el Historial recoge las caídas con su inicio y duración. Con el Hub conectado, la app publica eventos y puede enviar notificaciones. Si apagas, reinicias o suspendes una Spark desde la app, la caída queda marcada como esperada. Desde los avisos o el Historial se puede abrir la incidencia y comparar las métricas por Spark antes, durante y después de la caída. Se muestran las incidencias simultáneas de las mismas Sparks y se distingue la recuperación de la pérdida de seguimiento. En Equipo se puede abrir una incidencia, guardar una nota de seguimiento y marcarla como revisada. La revisión sigue en Históricas cuando la Spark o el servidor se recupera. Guardar y publicar nota la envía a la memoria central como procedimiento y su dirección de familia vuelve a la incidencia.
+- **Avisos**: los fallos repetidos de una Spark o de la comprobación de salud de un modelo abren una incidencia tras un plazo configurable (90 segundos por defecto). Las incidencias activas aparecen en un aviso y el Historial recoge las caídas con su inicio y duración. Con el Hub conectado, la app publica eventos y puede enviar notificaciones. Si apagas, reinicias o suspendes una Spark desde la app, la caída queda marcada como esperada. Desde los avisos o el Historial se puede abrir la incidencia y comparar las métricas por Spark antes, durante y después de la caída. Se muestran las incidencias simultáneas de las mismas Sparks y se distingue la recuperación de la pérdida de seguimiento. En la portada se puede abrir una incidencia, guardar una nota de seguimiento y marcarla como revisada. La revisión sigue en Históricas cuando la Spark o el servidor se recupera. Guardar y publicar nota la envía a la memoria central como procedimiento y su dirección de familia vuelve a la incidencia.
 - **Calor**: una respuesta para los trabajos largos a partir de la temperatura de GPU de las Sparks (`thermal_status`, `GET /api/thermal`): `go`, `slow` (desde 88 °C, o si la GPU baja el reloj por calor: un trabajo cada vez) o `pause` (desde 92 °C: no lanzar nada). Vuelve a `go` tras dos minutos a 82 °C o menos. Las tres temperaturas son ajustes. Una Spark caliente abre una incidencia; la app nunca para un servidor ni un trabajo por su cuenta.
-- **Errores de GPU**: por defecto, la app lee cada minuto los mensajes nuevos del kernel de las Spark habilitadas y guarda los avisos de Xid de NVIDIA, reinicio completo del chip y fallos de GSP, que señala en la tarjeta de la Spark y enumera en Sirviendo. Las notificaciones del Hub son configurables. El seguimiento se limita a avisar de los errores.
+- **Errores de GPU**: por defecto, la app lee cada minuto los mensajes nuevos del kernel de las Spark habilitadas y guarda los avisos de Xid de NVIDIA, reinicio completo del chip y fallos de GSP, que señala en la portada y enumera en Sirviendo. Las notificaciones del Hub son configurables. El seguimiento se limita a avisar de los errores.
 
 **Servicio de modelos**
 - **Sirviendo**: cifras en vivo de los servidores de inferencia en marcha que publican métricas de vLLM, SGLang o llama.cpp: tokens por segundo de generación y de lectura del prompt con gráfica de diez minutos, peticiones en curso y en espera, uso de la caché KV, tokens por paso y aceptación de la decodificación especulativa, mediana y percentil 95 del tiempo hasta el primer token y entre tokens, avisos de expulsiones, tokens servidos hasta ahora y la URL base lista para copiar.
@@ -35,6 +35,14 @@ Es una app de la familia Hoard. Puedes abrirla por separado o desde el Hoard Hub
 **Taller**
 - Una Spark sirve el modelo o es un **taller**: manos libres para agentes y trabajo pesado. Pasar a taller dice quién está usando el modelo, lo descarga y prepara la máquina; volver avisa, para lo que quede, libera la memoria, carga la misma receta y comprueba que contesta. Puede volver sola a una hora, al acabar el trabajo o en cuanto alguien pida el modelo, y también puede haber taller en unas y otro modelo en las demás.
 - **Trabajos pesados** en cola, sin agente: malla 3D desde una imagen, imágenes, transcripción, vídeo con el codificador de la GPU, render con Blender, laminado y guiones propios, con su avance, sus ficheros y cancelar. La primera vez se instalan solos. Véase [taller](docs/WORKSHOP.md).
+
+**A una hora**
+- Cualquier receta se carga o se descarga cuando digas («07:00», dentro de dos horas, un día concreto), con la opción de descargar antes lo que use esas Sparks. Si son taller, primero avisa y lo cierra. Se puede cambiar la hora o cancelar.
+- Se guarda y sigue tras reiniciar la app. Lo que no se puede hacer todavía (una Spark apagada, memoria aún ocupada) se reintenta cada minuto durante 45 minutos; después se avisa y queda en la portada con Reintentar.
+
+**En el móvil**
+- Cuatro destinos abajo (Sparks, Taller, Modelos, Sirviendo) y el resto en el menú. Los diálogos salen desde abajo, al alcance del pulgar. Se instala desde el navegador y viaja comprimida.
+- Sin red se abre con la última lectura y dice de qué hora es. Las acciones sobre las Sparks quedan desactivadas hasta que vuelve: ninguna se guarda para después.
 
 **Archivos y modelos**
 - **Archivos**: un explorador con cada Spark como unidad: barra de direcciones, historial, búsqueda, vistas de detalles e iconos, archivos ocultos, vista previa de texto, JSON, PDF, imágenes, vídeo y audio, edición de archivos de texto, subida arrastrando, descarga, creación de carpetas y archivos, cambio de nombre, cortar/copiar/pegar, propiedades y una papelera por Spark con restauración. El explorador limita la edición de archivos a la carpeta personal del usuario SSH. Los envíos a otras Spark usan CX7 cuando está disponible y la LAN en los demás casos.
@@ -94,8 +102,10 @@ La app lee la configuración SSH del equipo donde se ejecuta (`~/.ssh/config` y 
 
 ## Conexión con Faustus y la familia Hoard
 
-**Direcciones de familia.** `faustus-plugin.json` declara `x-family.open`, de modo que la paleta y la búsqueda del Hub abren el elemento exacto: `hoard://prometheus/job/<id>` abre el detalle del trabajo (`/#/modelos?s=jobs&job=<id>`), `hoard://prometheus/node/<id>` la página de la Spark (`/#/spark/<id>`), `hoard://prometheus/history/<id>` su historial (`/#/historial/<id>`) y `hoard://prometheus/incident/<id>` la incidencia en Equipo; `hoard://prometheus/procedure/<id>`, la dirección de una nota de incidencia publicada, abre esa misma incidencia. Las recetas, los escritorios remotos y los archivos y carpetas también tienen dirección. El detalle de una Spark, receta o incidencia muestra elementos relacionados de la memoria central. Las direcciones en notas de recetas y registros de trabajos se pueden abrir a través del Hub.
+**Direcciones de familia.** `faustus-plugin.json` declara `x-family.open`, de modo que la paleta y la búsqueda del Hub abren el elemento exacto: `hoard://prometheus/job/<id>` abre el detalle del trabajo (`/#/modelos?s=jobs&job=<id>`), `hoard://prometheus/node/<id>` la página de la Spark (`/#/spark/<id>`), `hoard://prometheus/history/<id>` su historial (`/#/historial/<id>`) y `hoard://prometheus/incident/<id>` la incidencia en la portada; `hoard://prometheus/procedure/<id>`, la dirección de una nota de incidencia publicada, abre esa misma incidencia. Las recetas, los escritorios remotos y los archivos y carpetas también tienen dirección. El detalle de una Spark, receta o incidencia muestra elementos relacionados de la memoria central. Las direcciones en notas de recetas y registros de trabajos se pueden abrir a través del Hub.
 
+- **En la familia**: `x-family.materials` declara Sparks, recetas, modelos en marcha, incidencias y lo programado. Se ven con Espacio, se buscan con Ctrl K y se exportan desde cualquier app: la receta entera en Markdown, las últimas 24 horas de una Spark en CSV, lo programado como cita de calendario. Un archivo de otra app se copia a una Spark (`~/Recibidos`) y un texto se guarda como nota de una incidencia.
+- **Propuestas**: los cambios de un agente en una receta (sus campos y sus scripts) o en la nota de una incidencia pueden esperar aparte; se ven en su sitio y se conservan, se descartan o se deshacen uno a uno. Cargar un modelo como propuesta no lo carga hasta que se conserva.
 - **MCP**: `python mcp_server.py` ejecuta el puente por stdio para las herramientas de la app. `faustus-plugin.json` lo describe para Faustus y el Hoard Hub. El puente lee el catálogo en `GET /api/agent/tools` y llama a `POST /api/agent/call` con el token Bearer de la app. Usa `PROMETHEUS_URL` para otra URL local y `PROMETHEUS_TOKEN_FILE` o `PROMETHEUS_TOKEN` para cambiar el origen del token. Para una instancia aislada, da al puente el mismo `PROMETHEUS_DATA_DIR` y ajusta `PROMETHEUS_PORT` o `PROMETHEUS_URL` al servidor. Con `PROMETHEUS_BRIDGE_AUTOSTART=0` la app debe estar ya en marcha.
 - **Confirmación**: se exige `confirm=true` para los borrados permanentes, vaciar la papelera, borrar un modelo, apagar, reiniciar, suspender, ejecutar comandos de shell, instalar el escritorio y empezar una medición de velocidad.
 - **Grupos de herramientas**:
@@ -106,8 +116,10 @@ La app lee la configuración SSH del equipo donde se ejecuta (`~/.ssh/config` y 
 | Incidencias y familia | `incident_context` (métricas y caídas simultáneas), `incident_review` (guarda la nota de seguimiento y la marca de revisada), `incident_publish` (envía la nota guardada a la memoria central como procedimiento), `family_related` (elementos relacionados con una Spark, receta o incidencia guardada) |
 | Servicio | `serving_stats`, `router_pick`, `router_status`, `client_name_set`, `speed_card`, `speed_card_run` |
 | Despliegues | `deploy_options`, `deploy_preview`, `deploy_start`, `deploy_stop`, `deploy_restart`, `deployments`, `deploy_logs`, `deploy_report_issue`, `deploy_recovery_status`, `recipes_list`, `recipe_write` |
+| A una hora | `plans_list`, `deploy_at`, `plan_change`, `plan_cancel`, `plan_retry` |
+| Taller | `workshop_status`, `workshop_plan`, `workshop_open`, `workshop_close`, `workshop_return`, `workshop_cancel`, `workshop_need_model`, `workshop_hold`, `workshop_release`, `workshop_kinds`, `workshop_task_start`, `workshop_tasks`, `workshop_task_get`, `workshop_task_cancel`, `workshop_task_retry`, `workshop_task_remove` |
 | Modelos y trabajos | `models_list`, `model_download`, `model_copy`, `model_delete`, `jobs_list`, `job_get`, `job_cancel`, `hf_token_set` |
-| Archivos | `files_list`, `files_search`, `file_info`, `file_read`, `file_write`, `file_rename`, `files_copy`, `files_move`, `files_transfer`, `files_delete`, `folder_create`, `trash_list`, `trash_restore`, `trash_empty` |
+| Archivos | `files_list`, `files_search`, `file_info`, `file_read`, `file_write`, `file_rename`, `files_copy`, `files_move`, `files_transfer`, `file_receive`, `files_delete`, `folder_create`, `trash_list`, `trash_restore`, `trash_empty` |
 | Energía y escritorio | `power`, `spark_exec`, `desktop_status`, `desktop_start`, `desktop_stop`, `desktop_install`, `desktop_clipboard_get`, `desktop_clipboard_set` |
 | Vigilancia | `house_status`, `house_act`, `house_ready`, `house_hold`, `house_reload_model`, `house_copy_now`, `house_copies`, `house_restore`, `house_boot_copy`, `house_install`, `house_uninstall`, `house_phone_test`, `house_phone_seen` |
 | Ajustes | `settings_get`, `settings_set` |
@@ -119,6 +131,8 @@ La app lee la configuración SSH del equipo donde se ejecuta (`~/.ssh/config` y 
 
 ## Límites
 
+- Un servidor arrancado fuera de una receta no se puede descargar desde aquí: su Spark no pasa a taller hasta que se pare donde se arrancó.
+- Lo programado lo hace esta app: a esa hora tiene que estar en marcha. Si estaba parada, lo hace al arrancar.
 - Las cifras en vivo del servicio proceden de las métricas de vLLM, SGLang o llama.cpp. Los servidores sin esas métricas aparecen con un estado que indica por qué no hay cifras. Se guardan unos 15 minutos de muestras en memoria, así que las gráficas empiezan vacías tras reiniciar.
 - Una dirección de cliente representa un dispositivo. Los programas de otros ordenadores comparten la entrada de su dispositivo y las peticiones que pasan por un proxy aparecen bajo la dirección del proxy. Los totales de tokens proceden de los contadores muestreados del servidor y se conservan al reiniciar la app.
 - La medición de velocidad compite con cualquier otro uso del modelo, y un servidor que rechaza `ignore_eos` puede terminar algunos flujos antes.
@@ -148,6 +162,7 @@ Véase [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 <details>
 <summary>Pantallas</summary>
 
+![Taller](docs/screens/taller.png)
 ![Sirviendo](docs/screens/sirviendo.png)
 ![Archivos](docs/screens/archivos.png)
 ![Modelos](docs/screens/modelos.png)

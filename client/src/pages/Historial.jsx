@@ -4,6 +4,8 @@ import { useApp } from "../context.js";
 import { clock, elapsed, num, rel } from "../format.js";
 import { Chip, Empty, ErrorBox, Icon, ICONS, Section, Spinner, useLoad } from "../components/ui.jsx";
 import { incidentHref } from "../components/Incidents.jsx";
+import { alertLine } from "../components/alerts.js";
+import Heat from "../components/Heat.jsx";
 import { usePoll } from "../components/hooks.js";
 import HistoryChart, { SPARK_COLORS } from "../components/HistoryChart.jsx";
 import { FamilyCopy, MissingFamilyItem, useFamilyArrival } from "../components/Family.jsx";
@@ -34,7 +36,7 @@ export default function Historial({ param, query }) {
     };
   }, [nodes]);
   const nameOf = (id) => d?.names?.[id] || nodes.find((n) => n.id === id)?.name || id;
-  const title = t("hist_title") + (node ? " · " + nameOf(node) : "");
+  const title = t("hist_title") + (node ? ", " + nameOf(node) : "");
   const arrived = useFamilyArrival(query.get("from") === "family", d ? title : null);
   const series = (field) => ids.map((id) => ({ id, name: nameOf(id), color: colorOf(id), data: d.nodes[id][field] || [] }));
   const bands = (d?.incidents || []).map((i) => ({ from: i.started, to: i.ended || Date.now() / 1000, tone: i.expected ? "expected" : i.kind }));
@@ -59,15 +61,7 @@ export default function Historial({ param, query }) {
   }
   return (
     <div className="space-y-6">
-      <header ref={arrived} tabIndex={-1} className="page-head">
-        <span className="spark-ico spark-ico-lg"><Icon d={ICONS.clock} size={30} /></span>
-        <div className="min-w-0 flex-1">
-          <h1 className="break-anywhere">{title}</h1>
-          <p className="help">{t("hist_help", { since: d?.store?.oldest ? clock(d.store.oldest, lang) : "—" })}</p>
-        </div>
-        {node && d && <FamilyCopy kind="history" id={node} />}
-      </header>
-
+      <h1 ref={arrived} tabIndex={-1} className="sr-only">{title}</h1>
       <div className="flex flex-wrap items-center gap-2">
         <div className="seg" role="group" aria-label={t("hist_range")}>
           {RANGES.map((h) => <button key={h} type="button" aria-pressed={h === hours} onClick={() => setRange(h)}>{t(`hist_r_${h}`)}</button>)}
@@ -80,6 +74,7 @@ export default function Historial({ param, query }) {
           <button type="button" aria-pressed={!peak} onClick={() => togglePeak(false)}>{t("hist_avg")}</button>
           <button type="button" aria-pressed={peak} onClick={() => togglePeak(true)}>{t("hist_peak")}</button>
         </div>
+        {node && d && <FamilyCopy kind="history" id={node} />}
         {hist.loading && d && <Spinner />}
       </div>
 
@@ -145,8 +140,10 @@ export default function Historial({ param, query }) {
                 </tbody>
               </table>
             </div>
-            <p className="help">{t("hist_energy_note")}{price > 0 ? "" : ` ${t("hist_price_hint")}`}</p>
+            <p className="help">{d.store?.oldest ? t("hist_since", { since: clock(d.store.oldest, lang) }) + " " : ""}{t("hist_energy_note")}{price > 0 ? "" : ` ${t("hist_price_hint")}`}</p>
           </Section>
+
+          <Heat />
 
           <Section title={t("hist_incidents")} count={(d.incidents || []).length || undefined}>
             {(d.incidents || []).length ? (
@@ -175,10 +172,4 @@ export default function Historial({ param, query }) {
       )}
     </div>
   );
-}
-
-export function alertLine(a, t, lang) {
-  const since = rel(a.started, lang);
-  if (a.kind === "heat") return t(a.level === "pause" ? "alert_heat_pause" : "alert_heat_slow", { name: a.name, temp: Math.round(a.peak_c || 0), since });
-  return a.kind === "spark" ? t("alert_spark_down", { name: a.name, since }) : t("alert_server_down", { name: a.name, since });
 }

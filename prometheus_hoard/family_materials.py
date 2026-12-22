@@ -1,5 +1,5 @@
 """What Prometheus holds, shows and hands over to the rest of the family (``x-family.materials`` in the manifest): a Spark, a
-recipe, a model being served, an incident and something scheduled or lent."""
+recipe, a model being served, an incident and something scheduled."""
 
 from __future__ import annotations
 
@@ -45,9 +45,9 @@ class Reader:
             return self.app.state.started
 
     def nodes(self) -> list[dict[str, Any]]:
-        when, lent = self._mtime(self.svc.config.settings_path), self.svc.plans.lent()
-        return [fm.thing("node", n.id, n.conf["name"], updated=when, revision=_mark(n.conf, bool(n.online), lent.get(n.id)),
-                         summary="prestada" if n.id in lent else "encendida" if n.online else "sin respuesta") for n in self.svc.cluster.nodes.values()]
+        when, modes = self._mtime(self.svc.config.settings_path), self.svc.workshop.modes()
+        return [fm.thing("node", n.id, n.conf["name"], updated=when, revision=_mark(n.conf, bool(n.online), modes.get(n.id)),
+                         summary="en taller" if modes.get(n.id) == "workshop" else "encendida" if n.online else "sin respuesta") for n in self.svc.cluster.nodes.values()]
 
     def recipes(self) -> list[dict[str, Any]]:
         states = {k: v.get("state") for k, v in self.svc.recipes.state.items()}
@@ -79,13 +79,11 @@ class Reader:
 
     def plans(self) -> list[dict[str, Any]]:
         return [fm.thing("plan", p["id"], self.plan_title(p), created=p["created"], updated=p["updated"], summary=", ".join(x for x in (_day(p["at"]), p.get("reason")) if x),
-                         revision=_mark(p["state"], p["at"], p.get("until"))) for p in self.svc.plans.list()]
+                         revision=_mark(p["state"], p["at"])) for p in self.svc.plans.list()]
 
     @staticmethod
     def plan_title(p: dict[str, Any], lang: int = 0) -> str:
-        if p["kind"] == "lend":
-            return ", ".join(p["node_names"]) + (" (prestada)", " (lent)")[lang]
-        return f"{KINDS[p['kind']][lang]} {p['titles'].get(p['recipe'], p['recipe'])}"
+        return f"{KINDS[p['kind']][lang]} {p['title']}"
 
     def things(self, q: Any) -> list[dict[str, Any]]:
         out: list[dict[str, Any]] = []
@@ -110,9 +108,9 @@ class Reader:
     def _see_node(self, ident: str) -> Any:
         node = self.svc.cluster.node(ident)
         v = self.svc.cluster.node_view(node, detail=False)
-        gpu, mem, lent = v.get("gpu") or {}, v.get("memory") or {}, self.svc.plans.lent([node.id]).get(node.id)
+        gpu, mem, mode = v.get("gpu") or {}, v.get("memory") or {}, self.svc.workshop.modes().get(node.id)
         loaded = [d["title"] for d in self.svc.recipes.deployments(check=False) if node.id in d["nodes"] and d["state"] == "running"]
-        rows = [(("Estado", "Status"), "Encendida" if node.online else node.error or "Sin respuesta"), (("Prestada", "Lent"), (lent or {}).get("reason") or ("Sí" if lent else "")),
+        rows = [(("Estado", "Status"), "Encendida" if node.online else node.error or "Sin respuesta"), (("Uso", "Use"), "Taller" if mode == "workshop" else ""),
                 (("Modelos", "Models"), ", ".join(loaded))]
         if node.online:
             rows += [(("GPU", "GPU"), f"{gpu.get('util') or 0:.0f} %, {gpu.get('temp_c') or 0:.0f} °C, {gpu.get('power_w') or 0:.0f} W"),
@@ -142,8 +140,8 @@ class Reader:
 
     def _see_plan(self, ident: str) -> Any:
         p = self.svc.plans.get(ident)
-        return [fm.facts([(("Cuándo", "When"), _day(p["at"])), (("Hasta", "Until"), _day(p.get("until"))), (("Sparks", "Sparks"), ", ".join(p["node_names"])), (("Para", "For"), p.get("reason")),
-                          (("Lo pide", "Asked by"), p.get("by")), (("Después se carga", "Then loads"), ", ".join(p["titles"].get(r, r) for r in p.get("restore") or [])), (("Aviso", "Problem"), p.get("error"))])]
+        return [fm.facts([(("Cuándo", "When"), _day(p["at"])), (("Sparks", "Sparks"), ", ".join(p["node_names"])), (("Para", "For"), p.get("reason")),
+                          (("Lo pide", "Asked by"), p.get("by")), (("Aviso", "Problem"), p.get("error"))])]
 
     # ------------------------------------------------------------------ material
     def material(self, ref: Any, type_: str) -> Any:
@@ -189,11 +187,11 @@ class Reader:
         if type_ == "deadline/ics":
             stamp = lambda ts: datetime.fromtimestamp(ts, timezone.utc).strftime("%Y%m%dT%H%M%SZ")  # noqa: E731
             text = lambda s: str(s).replace("\\", "\\\\").replace(";", "\\;").replace(",", "\\,").replace("\n", "\\n")  # noqa: E731
-            end = p.get("until") or p["at"] + timedelta(minutes=30).total_seconds()
+            end = p["at"] + timedelta(minutes=30).total_seconds()
             return fm.content("\r\n".join(["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Prometheus//Plans//ES", "BEGIN:VEVENT", f"UID:{p['id']}@prometheus", f"DTSTAMP:{stamp(time.time())}",
                                            f"DTSTART:{stamp(p['at'])}", f"DTEND:{stamp(end)}", f"SUMMARY:{text(self.plan_title(p))}", f"DESCRIPTION:{text(p.get('reason') or '')}",
                                            "END:VEVENT", "END:VCALENDAR", ""]), "deadline/ics")
-        return fm.data({"title": self.plan_title(p), "start": datetime.fromtimestamp(p["at"]).isoformat(), "end": datetime.fromtimestamp(p["until"]).isoformat() if p.get("until") else None,
+        return fm.data({"title": self.plan_title(p), "start": datetime.fromtimestamp(p["at"]).isoformat(), "end": None,
                         "notes": p.get("reason"), "nodes": p["node_names"]})
 
 

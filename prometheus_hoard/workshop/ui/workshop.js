@@ -138,7 +138,7 @@ export function mount(root, options = {}) {
       if (shop.length || !held.length) lines.push(`<p>${esc(returns(st.returns))}. <button data-do="returns">${t("change")}</button></p>`);
       const d = st.demand;
       if (d && !held.length) lines.push(`<p>${esc(d.count > 1 ? t("asked_n", { k: num(d.count), ago: ago(d.last) }) : t("asked", { who: d.by, ago: ago(d.last) }))}</p>`);
-      const back = m.recipe && m.state !== "running" && on.length, more = on.some((s) => s.mode !== "workshop" && !s.reserved);
+      const back = (m.recipe || (shop.length && st.recipes.some((r) => r.nodes.length))) && m.state !== "running" && on.length, more = on.some((s) => s.mode !== "workshop" && !s.reserved);
       keys = (more ? `<button class="h-btn${back ? "" : " h-btn-1"}" data-do="open">${shop.length ? t("more") : t("open")}</button>` : "") + (back ? `<button class="h-btn h-btn-1" data-do="close">${t("close")}</button>` : "");
       if (op && (op.state === "failed" || op.state === "interrupted" || (op.state === "cancelled" && op.kind === "close")) && closed !== op.id) {
         const next = st.returns?.next_try;
@@ -300,8 +300,8 @@ export function mount(root, options = {}) {
   const busy = (form, on) => { const b = form.querySelector("footer .h-btn-1"); if (b) b.disabled = on; };
 
   // ---- into a workshop
-  function askOpen() {
-    const free = st.sparks.filter((s) => s.mode !== "offline" && s.mode !== "workshop" && !s.reserved), kept = st.sparks.filter((s) => s.reserved), chosen = new Set(free.map((s) => s.id));
+  function askOpen(only) {
+    const free = st.sparks.filter((s) => s.mode !== "offline" && s.mode !== "workshop" && !s.reserved), kept = st.sparks.filter((s) => s.reserved), asked = Array.isArray(only) ? free.filter((s) => only.includes(s.id)) : [], chosen = new Set((asked.length ? asked : free).map((s) => s.id));
     let plan = null, turn = 0;
     const form = box("tl-caja", t("d_open"), `<div class="tl-maqs" role="group" aria-label="${t("which")}">${st.sparks.map((s) => `<button type="button" class="h-btn" data-n="${esc(s.id)}" aria-pressed="${chosen.has(s.id)}"${s.mode === "offline" || s.mode === "workshop" || s.reserved ? " disabled" : ""}>${esc(s.name)}</button>`).join("")}</div>${kept.length ? `<div class="tl-para">${kept.map((s) => `<div>${esc(t("not_this", { n: s.name, w: say(s.reserved) }))}</div>`).join("")}</div>` : ""}<div class="tl-para" data-plan aria-live="polite"></div><div data-rest></div><div><div class="tl-para"><b>${t("when")}</b></div>${comeback(st.returns)}</div>`,
       `<span data-time></span><button type="button" class="h-btn" data-do="shut">${t("cancel")}</button><button class="h-btn h-btn-1" disabled>${t("b_open0")}</button>`);
@@ -337,9 +337,9 @@ export function mount(root, options = {}) {
     look();
   }
   // ---- back to the model
-  function askClose() {
+  function askClose(name) {
     let turn = 0;
-    const names = st.recipes.filter((r) => r.nodes.length), first = st.model.recipe;
+    const names = st.recipes.filter((r) => r.nodes.length), first = names.some((r) => r.recipe === name) ? name : st.model.recipe;
     const form = box("tl-caja", t("d_close"), `<label class="h-dato"><span>${t("load")}</span><select class="h-sel" name="recipe">${names.map((r) => `<option value="${esc(r.recipe)}"${r.recipe === first ? " selected" : ""}>${esc(r.title)}</option>`).join("")}</select></label><div class="tl-para" data-plan aria-live="polite"></div>
       <div class="h-dato"><span>${t("warn")}</span><select class="h-sel" name="grace" aria-label="${t("warn")}"><option value="">2 min</option><option value="0">${t("w0")}</option><option value="300">${t("w5")}</option><option value="600">${t("w10")}</option></select></div>`,
       `<span data-time></span><button type="button" class="h-btn" data-do="shut">${t("cancel")}</button><button class="h-btn h-btn-1" disabled>${t("b_close")}</button>`);
@@ -429,7 +429,7 @@ export function mount(root, options = {}) {
   draw();
   refresh();
   return {
-    refresh, state: () => st, newTask: askTask, open: () => st && askOpen(), back: () => st && askClose(),
+    refresh, state: () => st, newTask: askTask, open: (nodes) => st && askOpen(nodes), back: (recipe) => st && askClose(recipe),
     setLang(next) { lang = next === "en" ? "en" : "es"; T = lang === "en" ? EN : ES; drawn = {}; draw(); },
     close() { dead = true; clearTimeout(timer); clearTimeout(toastTimer); document.removeEventListener("visibilitychange", wake); document.removeEventListener("keydown", onKey, true); root.removeEventListener("click", onClick); root.replaceChildren(); },
   };

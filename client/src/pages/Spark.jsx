@@ -9,11 +9,12 @@ import { PowerButton, powerState } from "../components/power.jsx";
 import { columns, fabricOf, mainDisk, memFrac } from "../components/node.js";
 import { FamilyCopy, FamilyRelated, MissingFamilyItem, useFamilyArrival } from "../components/Family.jsx";
 
-const C = { gpu: "var(--hoard-accent)", cpu: "#5aa9e6", mem: "#b48ef0", net: "#e0a84a", net2: "#e07a5f", lan: "#4fb2a0", lan2: "#7fd3c3", power: "#e6c35a" };
+const INK = "var(--hoard-tinta-2)", SOFT = "var(--hoard-tinta-3)";
+const C = { gpu: INK, cpu: INK, mem: INK, net: INK, net2: SOFT, lan: INK, lan2: SOFT, power: INK };
 const SPANS = [1, 5, 10, 30];
 
 export default function Spark({ param, query }) {
-  const { t, lang, ov } = useApp();
+  const { t, lang, ov, kept } = useApp();
   const id = param;
   const [minutes, setMinutes] = useState(5);
   const [res, setRes] = useState("gpu");
@@ -45,7 +46,7 @@ export default function Spark({ param, query }) {
   const resources = [
     { id: "gpu", label: t("m_gpu"), value: pct(n.gpu?.util, lang), sub: n.gpu?.name || "", color: C.gpu, series: [{ data: col.gpu, color: C.gpu }], max: 100, top: "100 %" },
     { id: "cpu", label: t("m_cpu"), value: pct(n.cpu?.percent, lang), sub: t("n_cores", { n: n.cpu?.cores ?? "—" }), color: C.cpu, series: [{ data: col.cpu, color: C.cpu }], max: 100, top: "100 %" },
-    { id: "mem", label: t("m_memory"), value: `${gib(n.memory?.used, lang)}`, sub: `${pct(n.memory?.percent, lang)} · ${gib(n.memory?.total, lang, 0)}`, color: C.mem, series: [{ data: col.mem, color: C.mem }], max: 100, top: gib(n.memory?.total, lang, 0) },
+    { id: "mem", label: t("m_memory"), value: `${gib(n.memory?.used, lang)}`, sub: `${pct(n.memory?.percent, lang)} / ${gib(n.memory?.total, lang, 0)}`, color: C.mem, series: [{ data: col.mem, color: C.mem }], max: 100, top: gib(n.memory?.total, lang, 0) },
     { id: "fabric", label: t("m_fabric"), value: `↓ ${rate(fab.rx, lang)}`, sub: `↑ ${rate(fab.tx, lang)}`, color: C.net, series: [{ data: col.fabricRx, color: C.net }, { data: col.fabricTx, color: C.net2, dashed: true }], max: fabMax, top: rate(fabMax, lang) },
     { id: "lan", label: t("m_lan"), value: `↓ ${rate(lanRx, lang)}`, sub: `↑ ${rate(lanTx, lang)}`, color: C.lan, series: [{ data: col.lanRx, color: C.lan }, { data: col.lanTx, color: C.lan2, dashed: true }], max: lanMax, top: rate(lanMax, lang) },
     { id: "power", label: t("m_power"), value: n.gpu?.power_w == null ? "—" : `${num(n.gpu.power_w, 0, lang)} W`, sub: n.gpu?.temp_c == null ? "" : `${num(n.gpu.temp_c, 0, lang)} °C`, color: C.power, series: [{ data: col.power, color: C.power }], max: powMax, top: `${num(powMax, 0, lang)} W` },
@@ -58,7 +59,7 @@ export default function Spark({ param, query }) {
       [t("st_clock"), n.gpu?.clock_mhz ? `${num(n.gpu.clock_mhz, 0, lang)} / ${num(n.gpu.clock_max_mhz, 0, lang)} MHz` : "—"],
       [t("st_pstate"), n.gpu?.pstate || "—"], [t("st_driver"), n.gpu?.driver || "—"], [t("st_gpu_apps"), String((n.gpu?.apps || []).length)]],
     cpu: [[t("st_util"), pct(n.cpu?.percent, lang)], [t("st_cores"), String(n.cpu?.cores ?? "—")],
-      [t("st_load"), (n.cpu?.load || []).map((x) => num(x, 2, lang)).join(" · ") || "—"], [t("st_temp"), n.cpu?.temp_c == null ? "—" : `${num(n.cpu.temp_c, 0, lang)} °C`],
+      [t("st_load"), (n.cpu?.load || []).map((x) => num(x, 2, lang)).join(" / ") || "—"], [t("st_temp"), n.cpu?.temp_c == null ? "—" : `${num(n.cpu.temp_c, 0, lang)} °C`],
       [t("st_uptime"), uptime(n.uptime_s, lang)]],
     mem: [[t("st_in_use"), gib(n.memory?.used, lang)], [t("st_available"), gib(n.memory?.available, lang)], [t("st_cached"), gib(n.memory?.cached, lang)],
       [t("st_gpu_mem"), n.memory?.gpu_apps ? gib(n.memory.gpu_apps, lang) : "—"], [t("st_total"), gib(n.memory?.total, lang)]],
@@ -72,20 +73,23 @@ export default function Spark({ param, query }) {
 
   return (
     <div className="space-y-6">
-      <div><a className="btn btn-sm btn-ghost" href="#/"><Icon d={ICONS.back} size={14} />{t("nav_cluster")}</a></div>
-      <header ref={arrived} tabIndex={-1} className="page-head">
-        <span className="spark-ico spark-ico-lg"><Icon d={ICONS.computer} size={30} /><span className="dot" style={{ background: n.online ? "var(--ok)" : "var(--hoard-text-dim)" }} /></span>
-        <div className="min-w-0 flex-1">
+      <header ref={arrived} tabIndex={-1} className="sp-cab" data-hoard-thing={`hoard://prometheus/node/${n.id}`}>
+        <div className="min-w-0">
           <h1 className="break-anywhere">{n.name}</h1>
           <span ref={relatedTrigger} />
-          <p className="help">{[n.hostname || n.host, n.os, n.online && n.uptime_s ? t("up_for", { d: uptime(n.uptime_s, lang) }) : null].filter(Boolean).join(" · ")}</p>
+          <p className="help">{[n.hostname || n.host, n.os, n.online && n.uptime_s ? t("up_for", { d: uptime(n.uptime_s, lang) }) : null].filter(Boolean).join(", ")}</p>
         </div>
-        <Chip className={ps.tone}>{ps.busy && <span className="spinner spinner-xs" />}{ps.label}</Chip>
-        <a className="btn" href={`#/archivos/${encodeURIComponent(n.id)}`}><Icon d={ICONS.folder} size={15} />{t("open_files")}</a>
-        <a className="btn" href={`#/escritorio/${encodeURIComponent(n.id)}`}><Icon d={ICONS.desktop} size={15} />{t("desk_open")}</a>
-        <a className="btn" href={`#/historial/${encodeURIComponent(n.id)}`}><Icon d={ICONS.clock} size={15} />{t("nav_history")}</a>
-        <PowerButton node={n} />
-        <FamilyCopy kind="node" id={id} />
+        <div className="sp-hacer">
+          {(ps.key !== "on" || ps.busy) && <Chip className={ps.tone}>{ps.busy && <span className="spinner spinner-xs" />}{ps.label}</Chip>}
+          {["workshop", "preparing", "closing"].includes(base?.mode)
+            ? <a className="btn" href="#/taller">{t(`mode_${base.mode}`)}</a>
+            : !kept && n.online && !base?.reserved && <a className="btn" href={`#/taller?go=open&nodes=${encodeURIComponent(n.id)}`}>{t("to_workshop")}</a>}
+          <a className="btn" href={`#/archivos/${encodeURIComponent(n.id)}`}>{t("nav_files")}</a>
+          <a className="btn" href={`#/escritorio/${encodeURIComponent(n.id)}`}>{t("desk_open")}</a>
+          <a className="btn" href={`#/historial/${encodeURIComponent(n.id)}`}>{t("nav_history")}</a>
+          <PowerButton node={n} />
+          <FamilyCopy kind="node" id={id} />
+        </div>
       </header>
 
       {!n.online && (
@@ -127,7 +131,7 @@ export default function Spark({ param, query }) {
               <CoreBars values={n.cpu.per_core} label={t("per_core")} />
             </div>
           )}
-          {sel.id === "mem" && <div className="space-y-1"><span className="label">{t("unified_memory")}</span><Bar value={memFrac(n)} /><p className="help">{t("unified_memory_help")}</p></div>}
+          {sel.id === "mem" && <div className="space-y-1"><span className="label">{t("unified_memory")}</span><Bar value={memFrac(n)} /></div>}
           <dl className="stats">
             {stats.map(([k, v]) => <div key={k}><dt>{k}</dt><dd className="num">{v}</dd></div>)}
           </dl>
@@ -140,7 +144,7 @@ export default function Spark({ param, query }) {
             <Prop k={t("hostname")} v={n.hostname} mono />
             <Prop k={t("os")} v={n.os} />
             <Prop k={t("kernel")} v={n.kernel} mono />
-            <Prop k={t("user_home")} v={n.user ? `${n.user} · ${n.home || ""}` : n.home} mono />
+            <Prop k={t("user_home")} v={n.user ? `${n.user}, ${n.home || ""}` : n.home} mono />
             <Prop k={t("ssh_alias")} v={n.ssh} mono />
             <Prop k={t("host")} v={n.host} mono />
             <Prop k={t("api_host")} v={n.api_host} mono />
@@ -186,7 +190,7 @@ export default function Spark({ param, query }) {
       </div>
 
       <div className="grid gap-6 xl:grid-cols-2">
-        <Section title={t("processes")} sub={t("processes_help")}>
+        <Section title={t("processes")}>
           {(n.top || []).length ? (
             <div className="panel p-0 scroll-x">
               <table className="tbl">
@@ -244,7 +248,6 @@ export default function Spark({ param, query }) {
       </Section>
 
       {detail.error && <ErrorBox error={detail.error} onRetry={detail.reload} />}
-      <p className="help">{t("refreshing_every", { s: 2 })}</p>
       <FamilyRelated kind="node" id={id} title={n.name} indicator={relatedTrigger} />
     </div>
   );

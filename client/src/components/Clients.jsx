@@ -43,9 +43,9 @@ export default function Clients({ clients: c, onChanged }) {
       {(c.local_probes > 0 || c.container) && (
         <p className="help cl-foot">
           {c.local_probes > 0 && <span>{t("cl_probes", { n: compact(c.local_probes, lang) })}</span>}
-          {c.local_probes > 0 && c.container && " · "}
+          {c.local_probes > 0 && c.container && ", "}
           {c.container && <span title={c.source === "sudo" ? t("cl_via_sudo") : ""}>{t("cl_container", { name: String(c.container).slice(0, 24) })}</span>}
-          {c.truncated && ` · ${t("cl_truncated")}`}
+          {c.truncated && `, ${t("cl_truncated")}`}
         </p>
       )}
     </section>
@@ -142,7 +142,7 @@ function Programs({ pc }) {
           {rows.map((p) => (
             <li key={p.pid ?? "none"}>
               <b className="trunc">{p.label || t("cl_pc_unknown")}</b>
-              <span className="help mono trunc" title={p.cmd}>{p.exe || (p.pid ? `pid ${p.pid}` : "")}{p.pid && p.exe ? ` · ${p.pid}` : ""}</span>
+              <span className="help mono trunc" title={p.cmd}>{p.exe || (p.pid ? `pid ${p.pid}` : "")}{p.pid && p.exe ? `, ${p.pid}` : ""}</span>
               <span className="num help cl-conn">{t("cl_conn_n", { n: p.connections })}</span>
             </li>
           ))}

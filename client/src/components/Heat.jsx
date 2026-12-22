@@ -17,7 +17,7 @@ export default function Heat() {
         <p aria-live="polite">{t(`heat_${h.advice}_help`)}</p>
         <div className="flex flex-wrap gap-2">
           {h.sparks.map((s) => (
-            <Chip key={s.id} className={TONE[s.level]}>{s.name}: {c(s.temp_c)}{s.throttled ? ` · ${t("heat_throttled")}` : ""}{s.peak_10min_c != null ? ` · ${t("heat_peak", { temp: c(s.peak_10min_c) })}` : ""}</Chip>
+            <Chip key={s.id} className={TONE[s.level]}>{s.name}: {c(s.temp_c)}{s.throttled ? `, ${t("heat_throttled")}` : ""}{s.peak_10min_c != null ? `, ${t("heat_peak", { temp: c(s.peak_10min_c) })}` : ""}</Chip>
           ))}
         </div>
         <p className="help">{t("heat_rule", { slow: c(h.rule.slow_c), pause: c(h.rule.pause_c), resume: c(h.rule.resume_c) })}</p>

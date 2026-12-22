@@ -72,7 +72,7 @@ export default function RouterPanel() {
                   <span className="break-all">{c.title}</span>
                   {best && <Chip className="chip-accent">{t("rt_best")}</Chip>}
                   {!c.up && <Chip className="chip-amber">{t("rt_down")}</Chip>}
-                  <span className="help">{t("rt_score", { n: num(c.score, 2, lang) })} · {c.why}</span>
+                  <span className="help">{t("rt_score", { n: num(c.score, 2, lang) })}, {c.why}</span>
                   <span className="help">{t("rt_sent", st)}</span>
                 </li>
               );
@@ -106,8 +106,8 @@ export default function RouterPanel() {
           <summary>{t("rt_recent")}</summary>
           <ul className="help space-y-1">
             {data.decisions.map((d, i) => (
-              <li key={i}>{shortTime(d.t, lang)} · <span className="mono">{d.model}</span> → <b>{d.to}</b> · {d.why}
-                {d.skipped && d.skipped.length ? ` · ${t("rt_skipped", { list: d.skipped.join(", ") })}` : ""}</li>
+              <li key={i}>{shortTime(d.t, lang)}, <span className="mono">{d.model}</span> → <b>{d.to}</b>, {d.why}
+                {d.skipped && d.skipped.length ? `, ${t("rt_skipped", { list: d.skipped.join(", ") })}` : ""}</li>
             ))}
           </ul>
         </details>

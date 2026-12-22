@@ -2,7 +2,7 @@
 
 Runs a small cluster of NVIDIA DGX Spark computers from a Windows PC: live status, files, models, recipes and power for every Spark in one window.
 
-![Equipo](docs/screens/equipo.png)
+![Sparks](docs/screens/equipo.png)
 
 ## What it is
 
@@ -17,12 +17,12 @@ It is one app of the Hoard family. Run it on its own or from the Hoard Hub. It p
 ## What it does
 
 **Cluster status**
-- **Cluster**: one card per Spark with state, uptime, GPU use, temperature, power and clock, CPU use per core, unified memory, disk, CX7 links and the models it serves (head or worker). A Task Manager-style view per Spark with large charts, processes, containers, detected inference servers and network interfaces. Each Spark card links to its files, history and desktop. Active job rows open that job's detail.
-- **CX7 network · Spark pairs**: a manual read of cached link state, speed and MTU per interface, with detected destination addresses for each direction of a pair. Verifying connectivity or measuring throughput requires a separate test.
+- **Sparks**: the first page. What needs a person comes first (outages, heat, GPU errors), then which model answers, how fast and with how many requests, what is scheduled and when the model comes back, and one row per Spark with GPU, temperature, unified memory, CX7 network, disk and the models it serves. The menu of each row turns it into a workshop, opens its history, files or desktop, and locks, suspends, restarts or shuts it down. The page of a Spark has large charts, use per core, processes, containers, detected inference servers and network interfaces.
+- **Network between the Sparks**: a manual read of cached link state, speed and MTU per interface, with detected destination addresses for each direction of a pair. Verifying connectivity or measuring throughput requires a separate test.
 - **History**: per-minute samples kept for 90 days by default. Charts show GPU use, unified memory, temperature and power over 1 h to 30 days for all Sparks or one, with a crosshair, gaps and outages. The API also returns CPU history. The summary shows energy per Spark in kWh and, with a price set, the cost.
-- **Alerts**: repeated probe or model health failures open an incident after a configurable delay (90 seconds by default). Active incidents appear in a banner and History lists outages with start time and duration. With the Hub connected, the app publishes events and can send notifications. Powering a Spark off, restarting it or putting it to sleep from the app marks the resulting outage as expected. Open an incident from alerts or History to compare per-Spark metrics before, during and after the outage and follow overlapping incidents on the same Sparks. History distinguishes recovery from loss of tracking. In Cluster, open an incident to save a follow-up note and mark it reviewed. That review remains available under Past when the affected node or server recovers. Save and publish note sends the note to central memory as a procedure whose family address opens the incident.
+- **Alerts**: repeated probe or model health failures open an incident after a configurable delay (90 seconds by default). Active incidents appear in a banner and History lists outages with start time and duration. With the Hub connected, the app publishes events and can send notifications. Powering a Spark off, restarting it or putting it to sleep from the app marks the resulting outage as expected. Open an incident from alerts or History to compare per-Spark metrics before, during and after the outage and follow overlapping incidents on the same Sparks. History distinguishes recovery from loss of tracking. On the first page, open an incident to save a follow-up note and mark it reviewed. That review remains available under Past when the affected node or server recovers. Save and publish note sends the note to central memory as a procedure whose family address opens the incident.
 - **Heat**: one answer for long runs from the GPU temperature of the Sparks (`thermal_status`, `GET /api/thermal`): `go`, `slow` (from 88 °C, or when the GPU lowers its clocks because of heat: one piece of work at a time) or `pause` (from 92 °C: start nothing). It returns to `go` after two minutes at 82 °C or less. The three temperatures are settings. A hot Spark opens an incident; the app never stops a server or a job by itself.
-- **GPU errors**: by default, the app reads new kernel messages from enabled Sparks every minute and keeps reports of NVIDIA Xid, full-chip reset and GSP failures, flagged on the Spark card and listed in Serving. Hub notifications are configurable. The watcher only reports errors.
+- **GPU errors**: by default, the app reads new kernel messages from enabled Sparks every minute and keeps reports of NVIDIA Xid, full-chip reset and GSP failures, flagged on the first page and listed in Serving. Hub notifications are configurable. The watcher only reports errors.
 
 **Serving**
 - **Serving**: live figures for running inference servers that publish vLLM, SGLang or llama.cpp metrics: generation and prompt-reading tokens per second with a ten-minute chart, requests running and waiting, KV cache use, tokens per step and acceptance of speculative decoding, median and 95th percentile of time to first token and between tokens, preemption warnings, tokens served so far and the base URL ready to copy.
@@ -35,6 +35,14 @@ It is one app of the Hoard family. Run it on its own or from the Hoard Hub. It p
 **Workshop**
 - A Spark serves the model or it is a **workshop**: free hands for agents and heavy work. Turning into a workshop says who is using the model, unloads it and prepares the machine; going back warns, stops what is left, frees the memory, loads the same recipe and checks that it answers. It can come back by itself at a time, when the work is over or as soon as somebody asks for the model, and some Sparks can be a workshop while another model runs on the rest.
 - **Heavy jobs** in a queue, without an agent: 3D mesh from a picture, pictures, transcription, video with the GPU's encoder, Blender renders, slicing and your own scripts, with progress, files and cancel. Each kind installs itself the first time. See [workshop](docs/WORKSHOP.md).
+
+**At a time**
+- Any recipe loads or unloads when you say (07:00, in two hours, a given day), optionally unloading first whatever uses those Sparks. If they are a workshop it warns and closes it first. The time can be moved or cancelled.
+- It is saved and goes on after the app restarts. What cannot be done yet (a Spark that is off, memory still in use) is tried again every minute for 45 minutes; then you are told and it stays on the first page with Retry.
+
+**On the phone**
+- Four destinations at the bottom (Sparks, Workshop, Models, Serving) and the rest in the menu. Dialogs come up from the bottom, within reach of the thumb. Install it from the browser; it travels compressed.
+- With no network it opens with the last reading and says what time it is from. Actions on the Sparks are off until the network returns: none is kept for later.
 
 **Files and models**
 - **Files**: an explorer with every Spark as a drive: address bar, history, search, details and icon views, hidden files, preview of text, JSON, PDF, images, video and audio, in-place editing of text files, upload by drag and drop, download, new folder and file, rename, cut/copy/paste, properties and a trash per Spark with restore. The explorer limits ordinary file edits to the SSH user's home. Transfers to other Sparks use CX7 when available and the LAN otherwise.
@@ -96,6 +104,8 @@ The app reads the host computer's SSH configuration (`~/.ssh/config` and its `In
 
 **Family addresses.** `faustus-plugin.json` declares `x-family.open`, so the Hub's palette and search open the exact item: `hoard://prometheus/job/<id>` opens the job's detail (`/#/modelos?s=jobs&job=<id>`), `hoard://prometheus/node/<id>` the Spark's page (`/#/spark/<id>`), `hoard://prometheus/history/<id>` its history (`/#/historial/<id>`) and `hoard://prometheus/incident/<id>` the incident in Cluster; `hoard://prometheus/procedure/<id>`, the address of a published incident note, opens the same incident. Recipes, remote desktops and individual files and folders also have family addresses. Spark, recipe and incident details show related items from central memory. Family addresses in recipe notes and job logs can be opened through the Hub.
 
+- **In the family**: `x-family.materials` declares Sparks, recipes, running models, incidents and what is scheduled. Look at them with Space, find them with Ctrl K and export them from any app: a whole recipe as Markdown, the last 24 hours of a Spark as CSV, a plan as a calendar entry. A file from another app is copied to a Spark (`~/Recibidos`) and a text is saved as the note of an incident.
+- **Proposals**: an agent's changes to a recipe (its fields and scripts) or to the note of an incident can wait apart; they show in place and are kept, discarded or undone one by one. Loading a model as a proposal does not load it until it is kept.
 - **MCP**: `python mcp_server.py` runs the stdio bridge for the app tools. `faustus-plugin.json` describes it for Faustus and the Hoard Hub. The bridge reads the catalogue at `GET /api/agent/tools` and calls `POST /api/agent/call` with the app's Bearer token. Set `PROMETHEUS_URL` for a different loopback URL and `PROMETHEUS_TOKEN_FILE` or `PROMETHEUS_TOKEN` to override the token source. For an isolated instance, give the bridge the same `PROMETHEUS_DATA_DIR` and set `PROMETHEUS_PORT` or `PROMETHEUS_URL` to match the server. Set `PROMETHEUS_BRIDGE_AUTOSTART=0` to require an already running app.
 - **Confirmation**: `confirm=true` is required for permanent deletes, emptying the trash, deleting a model, shutdown/restart/sleep, shell commands, desktop installation and running a speed measurement.
 - **Tool groups**:
@@ -106,8 +116,10 @@ The app reads the host computer's SSH configuration (`~/.ssh/config` and its `In
 | Incidents and family | `incident_context` (metrics and overlapping outages), `incident_review` (save the follow-up note and the reviewed mark), `incident_publish` (send the saved note to central memory as a procedure), `family_related` (items related to a saved Spark, recipe or incident) |
 | Serving | `serving_stats`, `router_pick`, `router_status`, `client_name_set`, `speed_card`, `speed_card_run` |
 | Deployments | `deploy_options`, `deploy_preview`, `deploy_start`, `deploy_stop`, `deploy_restart`, `deployments`, `deploy_logs`, `deploy_report_issue`, `deploy_recovery_status`, `recipes_list`, `recipe_write` |
+| At a time | `plans_list`, `deploy_at`, `plan_change`, `plan_cancel`, `plan_retry` |
+| Workshop | `workshop_status`, `workshop_plan`, `workshop_open`, `workshop_close`, `workshop_return`, `workshop_cancel`, `workshop_need_model`, `workshop_hold`, `workshop_release`, `workshop_kinds`, `workshop_task_start`, `workshop_tasks`, `workshop_task_get`, `workshop_task_cancel`, `workshop_task_retry`, `workshop_task_remove` |
 | Models and jobs | `models_list`, `model_download`, `model_copy`, `model_delete`, `jobs_list`, `job_get`, `job_cancel`, `hf_token_set` |
-| Files | `files_list`, `files_search`, `file_info`, `file_read`, `file_write`, `file_rename`, `files_copy`, `files_move`, `files_transfer`, `files_delete`, `folder_create`, `trash_list`, `trash_restore`, `trash_empty` |
+| Files | `files_list`, `files_search`, `file_info`, `file_read`, `file_write`, `file_rename`, `files_copy`, `files_move`, `files_transfer`, `file_receive`, `files_delete`, `folder_create`, `trash_list`, `trash_restore`, `trash_empty` |
 | Power and desktop | `power`, `spark_exec`, `desktop_status`, `desktop_start`, `desktop_stop`, `desktop_install`, `desktop_clipboard_get`, `desktop_clipboard_set` |
 | The house | `house_status`, `house_act`, `house_ready`, `house_hold`, `house_reload_model`, `house_copy_now`, `house_copies`, `house_restore`, `house_boot_copy`, `house_install`, `house_uninstall`, `house_phone_test`, `house_phone_seen` |
 | Settings | `settings_get`, `settings_set` |
@@ -119,6 +131,8 @@ The app reads the host computer's SSH configuration (`~/.ssh/config` and its `In
 
 ## Limits
 
+- A server started outside a recipe cannot be unloaded from here: its Spark does not become a workshop until it is stopped where it was started.
+- This app does what is scheduled, so it has to be running then. If it was stopped, it does it when it starts.
 - Live serving figures come from vLLM, SGLang or llama.cpp metrics. Servers that lack those metrics are listed with a status explaining why the figures are unavailable. About 15 minutes of chart samples are kept in memory, so charts start empty after a restart.
 - One client address is one device. Programs on other computers share that device's entry, and requests through a proxy appear under the proxy's address. Token totals derive from sampled server counters and persist across app restarts.
 - The speed measurement competes with whatever else uses the model, and a server that rejects `ignore_eos` may end some streams early.
@@ -148,6 +162,7 @@ See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 <details>
 <summary>Screens</summary>
 
+![Workshop](docs/screens/taller.png)
 ![Sirviendo](docs/screens/sirviendo.png)
 ![Archivos](docs/screens/archivos.png)
 ![Modelos](docs/screens/modelos.png)

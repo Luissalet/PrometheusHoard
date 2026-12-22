@@ -86,7 +86,7 @@ function SparkDesktop({ id, family }) {
       <header ref={arrived} tabIndex={-1} className="page-head">
         <span className="spark-ico spark-ico-lg"><Icon d={ICONS.computer} size={30} /></span>
         <div className="min-w-0 flex-1">
-          <h1 className="trunc">{t("desk_title")} · {name}</h1>
+          <h1 className="trunc">{t("desk_title")}, {name}</h1>
           <p className="help">{t("desk_loopback_note")}</p>
         </div>
         {base && <FamilyCopy kind="desktop" id={id} />}
@@ -133,7 +133,7 @@ function SparkDesktop({ id, family }) {
       {s?.running && (
         <>
           <p className="help flex flex-wrap gap-x-3">
-            <span>{s.geometry} · {s.display}</span>
+            <span>{s.geometry}, {s.display}</span>
             {s.uptime_s != null && <span>{t("desk_up", { d: uptime(s.uptime_s, lang) })}</span>}
             <span>{t("desk_viewers", { n: s.viewers })}</span>
             <span>{s.idle_min ? t("desk_idle_note", { n: s.idle_min }) : t("desk_idle_never")}</span>
