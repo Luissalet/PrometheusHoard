@@ -94,12 +94,12 @@ def test_recipe_env_and_order(call, world):
 
 def test_recipe_write_and_foreign_schema(call, services):
     definition = {"nodes": ["Spark1", "Spark2"], "head_node": "Spark1", "port": 8010, "served_model_name": "x", "start_timeout": 30,
-                  "endpoint": "http://192.168.0.236:8010/v1", "scripts": {"start": "start.sh", "stop": "stop.sh", "health": "health.sh"}}
+                  "endpoint": "http://192.168.0.51:8010/v1", "scripts": {"start": "start.sh", "stop": "stop.sh", "health": "health.sh"}}
     r = call("recipe_write", {"recipe": "foreign", "definition": definition, "scripts": {"start.sh": "echo a\r\n", "stop.sh": "echo b", "health.sh": "echo {}"}})
     assert r["nodes"] == ["spark1", "spark2"] and r["head"] == "spark1" and r["ready_timeout_s"] == 30
     assert r["scripts"]["health"] == "health.sh"
     dep = next(d for d in call("deployments")["deployments"] if d["recipe"] == "foreign")
-    assert dep["base_url"] == "http://192.168.0.236:8010/v1"
+    assert dep["base_url"] == "http://192.168.0.51:8010/v1"
     assert (services.recipes.folder / "foreign" / "start.sh").read_bytes() == b"echo a\n"
     assert call("recipe_write", {"recipe": "foreign", "definition": definition, "scripts": {"start.sh": "", "stop.sh": ""}}, status=409)
 

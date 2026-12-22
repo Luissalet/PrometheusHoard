@@ -383,11 +383,11 @@ class SettingsSetArgs(BaseModel):
     energy_price_kwh: Optional[float] = Field(None, description="Price of a kWh to show the energy cost in the history; 0 hides it.")
     router_advertise: Optional[Literal["auto", "always", "never"]] = Field(None, description="Offer the request router to Faustus and the family: auto = models with 2+ replicas.")
     router_extra: Optional[list[dict[str, Any]]] = Field(None, description="Replicas outside the Sparks (a server on the PC): [{name, base_url, models, served}]; replaces the list.")
-    router_public_url: Optional[str] = Field(None, description="How other machines reach this app, e.g. http://192.168.0.185:5205; empty = automatic.")
+    router_public_url: Optional[str] = Field(None, description="How other machines reach this app, e.g. http://192.168.0.50:5205; empty = automatic.")
     queue_enabled: Optional[bool] = Field(None, description="The model queue in front of the default chat model. Off: everybody goes straight to the server.")
     queue_port: Optional[int] = Field(None, description="Port of the model queue (default 8887).")
     queue_host: Optional[str] = Field(None, description="Address it listens on; empty = every one when the model runs on this machine, 127.0.0.1 otherwise.")
-    queue_public_url: Optional[str] = Field(None, description="How the others reach it, e.g. http://192.168.0.185:8887/v1; empty = automatic.")
+    queue_public_url: Optional[str] = Field(None, description="How the others reach it, e.g. http://192.168.0.50:8887/v1; empty = automatic.")
     queue_limits: Optional[dict[str, int]] = Field(None, description="How many at once: {person, sight, sight_busy, around (background with somebody around), "
                                                                      "alone (background with nobody)}; {} = the measured ones.")
 
