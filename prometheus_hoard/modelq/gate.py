@@ -41,6 +41,7 @@ SAME_IGNORES = ("stream", "stream_options", "user", "rid", "request_id", "sessio
 SPEAK_S = 0.4               # a stream that will wait longer than this is told so
 HEARTBEAT_S = 8.0
 AWAY_WAIT_S = {"due": 6 * 3600.0, "back": 3600.0, "night": 6 * 3600.0}
+NOBODY_KNOWS_S = 300.0      # unloaded with no time to come back: waiting longer would only keep whoever asks hanging
 MEMORY_BYTES = 48 * 2**20
 MEMORY_S = {True: 7 * 86400.0, False: 6 * 3600.0}      # an answer without chance in it is always the same; one with it, for a while
 AGAIN_S = 180.0             # asking for the same again right after having it is wanting another one
@@ -136,6 +137,7 @@ class Gate:
             log.exception("state of the model")
             return
         targets = seen.get("targets") or []
+        self._last_target = self._last_target or seen.get("usual")
         if targets:
             self.targets = targets
             self._last_target = targets[0]
@@ -499,6 +501,15 @@ class Gate:
         text = words.away_text("loading" if self.why == "loading" else "down" if self.why == "down" else "unloaded", self.back_at)
         return words.error("model_away", text, why=self.why, back_at=self.back_at, retry_after=round(after)), after
 
+    def patience(self, cls: str) -> float:
+        """How long something that can wait waits here for a model that is away. When it is known that it comes later than that, not at all."""
+        limit = AWAY_WAIT_S.get(cls, 600.0)
+        if self.why != "unloaded":
+            return limit
+        if self.back_at is None:
+            return min(limit, NOBODY_KNOWS_S)
+        return limit if self.back_at - self.clock() <= limit else 0.0
+
     def _refuse_away(self, w: Work) -> None:
         body, after = self._away_error(w.call.cls)
         self._needed(w.leader)
@@ -644,10 +655,15 @@ class Gate:
         rows["running"].sort(key=lambda r: (RANK[r["class"]], r["since"]))
         rows["waiting"].sort(key=lambda r: r["place"])
         text = words.line_text(len(rows["running"]), len(rows["waiting"]), len(rows["paused"])) if self.ready else words.away_text(self.why, self.back_at)
-        return {"ok": True, "state": "ready" if self.ready else "away", "why": self.why or None, "model": (self.targets[0]["models"] or [""])[0] if self.targets else None,
+        return {"ok": True, "state": "ready" if self.ready else "away", "why": self.why or None, "model": self.model() or None,
                 "since": self.since, "back_at": self.back_at, "text": text, "person": self.line.person_now(), "around": self.line.person_around(), **rows,
                 "outside": self.line.outside, "limits": {"slots": self.line.limits.slots, "background": self.line.limits.alone, "beside": self.line.limits.around,
                                                          "ramp": self.line.ramp}, "speed": {"tps_alone": round(self.rates.tps(1), 1), "read_tps": round(self.rates.read)}, "now": now}
+
+    def model(self) -> str:
+        """The name of the model there is, or of the one that would be there."""
+        target = (self.targets or [self._last_target])[0] or {}
+        return str((target.get("models") or [""])[0])
 
     async def queue(self) -> dict[str, Any]:
         out = self.snapshot()

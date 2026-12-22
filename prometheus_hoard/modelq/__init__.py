@@ -44,6 +44,7 @@ class ModelQueue:
         self.gate: Optional[Gate] = None
         self.door: Optional[Door] = None
         self.port = 0
+        self.host = ""
         self.listening = False
         self.error = ""
         self._loop: Optional[asyncio.AbstractEventLoop] = None
@@ -112,16 +113,21 @@ class ModelQueue:
                 config = uvicorn.Config(self.door, host=host, port=port, log_level="warning", access_log=False, lifespan="off", timeout_keep_alive=75,
                                         h11_max_incomplete_event_size=64 * 1024, timeout_graceful_shutdown=2)
                 self._server = uvicorn.Server(config)
-                self.port, self.error = port, ""
+                self.port, self.host, self.error = port, host, ""
                 serving = asyncio.ensure_future(self._server.serve())
                 while not self._server.started and not serving.done():
                     await asyncio.sleep(0.02)
                 self.listening = not serving.done()
                 self._up.set()
+                while not serving.done():
+                    await asyncio.wait({serving}, timeout=2.0)
+                    if self._shut_in() and not self.gate.works:
+                        self._server.should_exit = True             # it opened for this machine alone, not knowing yet that the model is here
+                        break
                 await serving
                 self.listening = False
                 if not self._stop.is_set():
-                    await asyncio.sleep(1)
+                    await asyncio.sleep(0.2)
         except Exception as exc:  # noqa: BLE001 - without the queue, everybody goes straight to the model
             log.exception("model queue")
             self.error = str(exc)[:200]
@@ -146,6 +152,10 @@ class ModelQueue:
         host = self._model_host()
         return bool(host) and host not in ("127.0.0.1", "localhost") and is_here(host)
 
+    def _shut_in(self) -> bool:
+        """Listening only for this machine with the model in it: nobody else could come in."""
+        return self.host == "127.0.0.1" and not self.settings["queue_host"] and self._beside_the_model()
+
     def address(self, base_url: str = "") -> str:
         """The door's own address for whoever would have used that one."""
         public = str(self.settings["queue_public_url"] or "").rstrip("/")
@@ -156,8 +166,12 @@ class ModelQueue:
 
     def catalog(self, cat: dict[str, Any]) -> dict[str, Any]:
         """The list of servers with the door in front of the model of the house. Without the door, as it was."""
-        if not self.listening:
+        if not self.listening or self._shut_in():
             return cat
+        gate = self.gate
+        if gate is not None and gate.model():               # also with nothing loaded: whoever can wait has where to, and the rest are told until when
+            cat = {**cat, "queue": {"base_url": self.address(), "models": [gate.model()], "recipe": (gate._last_target or {}).get("key") or "", "ready": gate.ready,
+                                    "why": gate.why or None, "back_at": gate.back_at}}
         chat = next((e for e in cat["endpoints"] if e.get("recipe") == (cat.get("chat") or {}).get("first")), None) \
             or next((e for e in cat["endpoints"] if (e.get("kind") or "chat") == "chat"), None)
         if chat is None:

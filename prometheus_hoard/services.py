@@ -244,7 +244,20 @@ class Services:
 
     # ------------------------------------------------------------------ the model behind the queue
     def model_state(self) -> dict[str, Any]:
-        """The server the queue talks to now, or why there is none and when it is expected: ``{targets, why, back_at}``."""
+        """The server the queue talks to now, or why there is none and when it is expected: ``{targets, why, back_at, usual}``. ``usual`` is
+        the one that would be there: its address and name are known with nothing loaded."""
+        state = self._model_now()
+        return state if state["targets"] else {**state, "usual": self._usual_model()}
+
+    def _usual_model(self) -> Optional[dict[str, Any]]:
+        try:
+            name = self.workshop.return_recipe()
+            row = next((d for d in self.recipes.deployments(check=False) if d["recipe"] == name and (d.get("kind") or "chat") == "chat"), None)
+        except Exception:  # noqa: BLE001 - a recipe that cannot be read is no reason to say nothing
+            return None
+        return {"key": name, "base_url": row["base_url"].rstrip("/"), "models": [row["served_model_name"]], "engine": row["engine"]} if row and row["base_url"] else None
+
+    def _model_now(self) -> dict[str, Any]:
         cat = self.router.catalog()
         first = (cat.get("chat") or {}).get("first")
         chats = [e for e in cat["endpoints"] if (e.get("kind") or "chat") == "chat"]

@@ -40,6 +40,10 @@ otherwise), except to a person or to whoever has just had it: they want another 
 `person` and `sight` are told at once (503 `model_away`, with `back_at` and `Retry-After`, spread out). The rest wait in the queue, also with half an
 answer written, and go in one by one when the model is back. The workshop is told who asked for it.
 
+Unloaded with a time to come back that is later than something can wait (an hour for the background, six for the night), or with no time at all (five minutes), it is told instead of being kept hanging. `X-Hoard-Wait` says otherwise for one call.
+
+With nothing loaded the door goes on being there: `GET /api/endpoints` gives it in `queue` (`base_url`, `models`, `recipe`, `ready`, `why`, `back_at`), so whoever reads the list still has where to go, and hears until when.
+
 ## Reading and changing it
 
 On the queue's port: `GET /hoard/queue`, `/hoard/spend?days=`, `/hoard/recent`, `/hoard/waits`, `/hoard/place?ticket=`; `POST /hoard/cancel {ticket, mine}` (`mine`: only for whoever asked with that ticket, when two share the answer),

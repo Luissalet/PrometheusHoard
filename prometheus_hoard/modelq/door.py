@@ -14,7 +14,7 @@ import httpx
 from . import words
 from .answer import comment, replay, sse
 from .classes import MACHINE, Ask, read, slug
-from .gate import AWAY_WAIT_S, GENERATES, HEARTBEAT_S, MAX_BODY, PASS_IN, SPEAK_S, Gate, Work, _root
+from .gate import GENERATES, HEARTBEAT_S, MAX_BODY, PASS_IN, SPEAK_S, Gate, Work, _root
 from .line import PACES
 
 log = logging.getLogger("prometheus.modelq")
@@ -143,7 +143,7 @@ class Door:
             work.away_since = None
             return False
         work.away_since = work.away_since or g.clock()
-        limit = ask.wait_s if ask.wait_s is not None else AWAY_WAIT_S.get(ask.cls, 600.0)
+        limit = ask.wait_s if ask.wait_s is not None else g.patience(ask.cls)
         return g.clock() - work.away_since > limit
 
     async def _whole(self, work: Work, ask: Ask, send: Any, gone: "asyncio.Future[None]") -> None:

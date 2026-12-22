@@ -410,3 +410,47 @@ def test_a_time_gets_closer_and_the_night_gives_way():
     _call(line, clock, "p", "person", out=10**6)
     _call(line, clock, "soon", "due", due=clock() + 40)
     assert "soon" in _apply(line, line.plan())[0], "with the time it needs and no more, it goes in beside the person"
+
+
+def test_started_with_nothing_loaded_it_opens_for_the_house_and_says_which_model(tmp_path, monkeypatch):
+    """Prometheus may start with the Sparks unloaded and the model come hours later: the door is the same all along."""
+    import prometheus_hoard.modelq as modelq
+
+    here = {"now": False}
+    monkeypatch.setattr(modelq, "is_here", lambda host: host in ("127.0.0.1", "localhost") or (here["now"] and host == "10.9.8.7"))
+    state = {"targets": [], "why": "unloaded", "back_at": None, "usual": None}
+    conf = {"queue_enabled": True, "queue_port": free(), "queue_host": "", "queue_public_url": "", "queue_limits": {}}
+    q = ModelQueue(tmp_path / "q.sqlite3", lambda: state, conf)
+    empty = {"endpoints": [], "chat": {"first": None}}
+    q.start()
+    try:
+        assert q.wait_up() and q.host == "127.0.0.1" and q.catalog(empty) == empty, "nothing is known of any model"
+        r = httpx.post(q.address() + "/chat/completions", json={"model": MODEL, "messages": []}, headers={"X-Hoard-App": "writer", "X-Hoard-Class": "sight"})
+        assert r.status_code == 503 and r.json()["error"]["message"] == "Modelo descargado"
+        state["usual"], here["now"] = {"key": "ds", "base_url": "http://10.9.8.7:8888/v1", "models": [MODEL], "engine": "sglang"}, True
+        end = time.monotonic() + 12
+        while time.monotonic() < end and not (q.host == "0.0.0.0" and q.listening):
+            time.sleep(0.05)
+        assert q.host == "0.0.0.0", "it was left open only for this machine"
+        said = q.catalog(empty)["queue"]
+        assert said == {"base_url": f"http://10.9.8.7:{conf['queue_port']}/v1", "models": [MODEL], "recipe": "ds", "ready": False, "why": "unloaded", "back_at": None}
+        assert q.queue()["model"] == MODEL and q.queue()["state"] == "away"
+    finally:
+        q.stop()
+
+
+def test_nobody_is_kept_hanging_for_a_model_that_is_not_coming(house, monkeypatch):
+    from prometheus_hoard.modelq import gate
+
+    def away(**seen):
+        house.sim.away, house.seen = True, {"there": False, "why": "unloaded", "back_at": None, **seen}
+        assert house.until(lambda: not house.q.gate.ready and house.q.gate.back_at == house.seen["back_at"])
+
+    away(back_at=time.time() + 5 * 3600)
+    late = house.later("tarde", house.head("kafka", "mail", "back"))
+    assert late["join"](8) and late["error"]["error"]["code"] == "model_away" and late["error"]["error"]["retry_after"] > 4 * 3600, "it comes later than it can wait"
+    night = house.later("de noche", house.head("faustus", "night-piece", "night"))
+    assert house.until(lambda: night["notes"]) and night["error"] is None, "the night does wait for it"
+    monkeypatch.setattr(gate, "NOBODY_KNOWS_S", 0.6)
+    away()
+    assert night["join"](8) and night["error"]["error"]["code"] == "model_away"
