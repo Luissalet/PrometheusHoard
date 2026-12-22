@@ -579,3 +579,16 @@ def test_the_guard_pauses_the_gpu_jobs_before_the_heat_and_shares_out_the_cores(
     quotas = (tmp_path / "quota").read_text().split()
     assert quotas[:3] == ["CPUQuota=900%", "CPUQuota=400%", "CPUQuota=200%"] and quotas[-1] == "CPUQuota=750%"      # ended: the cores as they were
     assert not (tmp_path / "state.json").exists()
+
+
+def test_a_service_of_the_machine_is_never_part_of_the_workshop(monkeypatch, tmp_path, capsys):
+    import runpy
+
+    monkeypatch.setattr(sys, "argv", ["workshop.py", json.dumps({"op": "notice", "root": str(tmp_path)})])
+    from prometheus_hoard.workshop.core import REMOTE_DIR
+
+    ops = runpy.run_path(str(REMOTE_DIR / "workshop.py"))
+    groups = {"1": "0::/user.slice/user-1000.slice/user@1000.service/app.slice/faustus.service\n", "2": "0::/user.slice/user-1000.slice/session-41.scope\n",
+              "3": "0::/user.slice/user-1000.slice/user@1000.service/init.scope\n", "4": "0::/user.slice/user-1000.slice/user@1000.service/app.slice/run-r12ab.service\n", "5": "0::/system.slice/taller-guard.service\n"}
+    ops["service"].__globals__["read"] = lambda path, default="": groups.get(path.split("/")[2], default)
+    assert [ops["service"](n) for n in range(1, 6)] == ["faustus.service", "", "", "", ""]

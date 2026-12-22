@@ -54,8 +54,15 @@ def place(path):
     return "", parts[0]
 
 
+def service(pid):
+    """The service of the machine a process belongs to; empty for what somebody left running by hand or the workshop started itself."""
+    unit = read(f"/proc/{pid}/cgroup").strip().rsplit("/", 1)[-1]
+    return unit if unit.endswith(".service") and not re.match(r"(user@|run-|taller)", unit) else ""
+
+
 def mine():
-    """pid -> process of every process that lives in the workshop: by its folder, its program or a path in its command."""
+    """pid -> process of every process that lives in the workshop: by its folder, its program or a path in its command. A service of the
+    machine is never one of them, not even when it runs with a tool of this folder: that is what the house lives on."""
     skip, rows = ancestors(), {}
     for entry in os.listdir("/proc"):
         if not entry.isdigit() or int(entry) in skip:
@@ -64,9 +71,11 @@ def mine():
         argv = [a for a in read(f"/proc/{pid}/cmdline").split("\0") if a]
         if not argv:
             continue
-        spots = [place(link(f"/proc/{pid}/cwd"))] + [place(a) for a in argv] + [place(link(f"/proc/{pid}/exe"))]
+        if len(argv) == 1 and " -" in argv[0]:              # a browser writes its whole command as one word
+            argv = argv[0].split(" ")
+        spots = [place(link(f"/proc/{pid}/cwd"))] + [place(a.split("=", 1)[-1] if a.startswith("--") else a) for a in argv] + [place(link(f"/proc/{pid}/exe"))]
         spots = [s for s in spots if s]
-        if not spots:
+        if not spots or service(pid):
             continue
         kind, name = next((s for s in spots if s[0]), ("", ""))
         stat = read(f"/proc/{pid}/stat").rsplit(")", 1)[-1].split()
