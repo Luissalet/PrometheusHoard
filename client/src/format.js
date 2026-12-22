@@ -160,3 +160,7 @@ export function toLocal(ts) {
   return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}T${two(d.getHours())}:${two(d.getMinutes())}`;
 }
 export const fromLocal = (text) => new Date(text).getTime() / 1000;
+
+/** A recipe is called by the first part of its title; the rest («3 Sparks, 1M») is a detail. */
+export const shortName = (title) => String(title || "").split(" · ")[0];
+export const nameDetail = (title) => String(title || "").split(" · ").slice(1).join(", ");

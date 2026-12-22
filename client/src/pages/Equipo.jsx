@@ -1,7 +1,7 @@
 import React from "react";
 import { api } from "../api.js";
 import { useApp } from "../context.js";
-import { bytes, gib, num, pct, rate, uptime, rel } from "../format.js";
+import { bytes, gib, nameDetail, num, pct, rate, uptime, rel, shortName } from "../format.js";
 import { Bar, Icon, ICONS, MenuButton, Section, Spinner, useLoad, useNarrow } from "../components/ui.jsx";
 import { Sparkline, niceMax } from "../components/charts.jsx";
 import { useHistories, usePoll } from "../components/hooks.js";
@@ -153,9 +153,9 @@ function Model({ d, e }) {
   return (
     <li className="mod" data-hoard-thing={`hoard://prometheus/${d.detected ? "serving" : "recipe"}/${d.recipe}`}>
       <a className="mod-que" href={d.state === "running" ? servingHref(d.recipe) : d.detected ? servingHref(d.recipe) : recipeHref(d.recipe)}>
-        <b>{d.title}</b>
+        <b>{shortName(d.title)}</b>
         <span className={bad ? "mod-mal" : ""} role="status">{(moving || busy[`stop-${d.recipe}`]) && <span className="spinner spinner-xs" style={{ marginRight: 6 }} />}{said}</span>
-        <span className="help">{where}{d.ready_at ? `. ${t("since_when", { when: rel(d.ready_at, lang) })}` : ""}</span>
+        <span className="help">{where}{nameDetail(d.title) ? `. ${nameDetail(d.title)}` : ""}{d.ready_at ? `. ${t("since_when", { when: rel(d.ready_at, lang) })}` : ""}</span>
       </a>
       {d.state === "running" && has(now.decode_tps) ? (
         <div className="mod-vel">
@@ -180,7 +180,7 @@ function SparkRow({ node: n, samples, narrow }) {
   const fab = fabricOf(n);
   const disk = mainDisk(n);
   const go = (page) => () => { window.location.hash = `#/${page}/${id}`; };
-  const models = (n.deployments || []).filter((d) => d.state !== "failed").map((d) => d.title);
+  const models = (n.deployments || []).filter((d) => d.state !== "failed").map((d) => shortName(d.title));
   const shop = ["workshop", "preparing", "closing"].includes(n.mode);
   const sub = shop ? t(`mode_${n.mode}`) : models.length ? models.join(", ") : n.online ? t("free") : ps.label;
   const items = [

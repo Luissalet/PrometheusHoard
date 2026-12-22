@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { api } from "../api.js";
 import { useApp } from "../context.js";
-import { ctx, fromLocal, toLocal, when } from "../format.js";
+import { ctx, fromLocal, shortName, toLocal, when } from "../format.js";
 import { onDialog, openDialog } from "./dialogs.js";
 import { useDeploy } from "./deploy.jsx";
 import { Busy, ErrorBox, Modal, Spinner, useBusy, useLoad } from "./ui.jsx";
@@ -9,7 +9,7 @@ import { Busy, ErrorBox, Modal, Spinner, useBusy, useLoad } from "./ui.jsx";
 const WORKING = ["unloading", "loading", "opening"];
 const list = (names, lang) => new Intl.ListFormat(lang === "en" ? "en-GB" : "es-ES", { type: "conjunction" }).format(names);
 
-export const planTitle = (p, t, lang) => (p.kind === "open" ? t("plan_open", { title: list(p.node_names, lang) }) : t(p.kind === "load" ? "plan_load" : "plan_unload", { title: p.title }));
+export const planTitle = (p, t, lang) => (p.kind === "open" ? t("plan_open", { title: list(p.node_names, lang) }) : t(p.kind === "load" ? "plan_load" : "plan_unload", { title: shortName(p.title) }));
 
 export default function PlanList({ plans, shop }) {
   const { t, lang, ov } = useApp();
@@ -24,7 +24,7 @@ export default function PlanList({ plans, shop }) {
           <li className="plan">
             <time dateTime={back.at ? new Date(back.at * 1000).toISOString() : undefined}>{back.at ? when(back.at, lang) : ""}</time>
             <div className="plan-que">
-              <b>{shop.recipe ? t("plan_load", { title: ov.deployments.find((d) => d.recipe === shop.recipe)?.title || shop.recipe }) : t("to_model")}</b>
+              <b>{shop.recipe ? t("plan_load", { title: shortName(ov.deployments.find((d) => d.recipe === shop.recipe)?.title) || shop.recipe }) : t("to_model")}</b>
               <span>{[t("mode_workshop"), back.idle && t("back_idle", { n: Math.round(back.idle_min || 10) }), back.demand && t("back_demand")].filter(Boolean).join(". ")}</span>
             </div>
             <div className="plan-hacer"><a className="btn" href="#/taller">{t("nav_workshop")}</a></div>
