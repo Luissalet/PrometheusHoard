@@ -53,10 +53,24 @@ Es una app de la familia Hoard. Puedes abrirla por separado o desde el Hoard Hub
 
 Usa Python 3.11 o posterior.
 
-```
+Windows:
+
+```powershell
+git clone https://github.com/Luissalet/PrometheusHoard.git
+cd PrometheusHoard
 python -m venv venv
-venv\Scripts\pip install -r requirements.txt
-venv\Scripts\python -m prometheus_hoard        # http://127.0.0.1:5205
+venv\Scripts\python -m pip install -r requirements.txt
+venv\Scripts\python -m prometheus_hoard   # http://127.0.0.1:5205
+```
+
+Linux y macOS:
+
+```sh
+git clone https://github.com/Luissalet/PrometheusHoard.git
+cd PrometheusHoard
+python3 -m venv venv
+venv/bin/python -m pip install -r requirements.txt
+venv/bin/python -m prometheus_hoard   # http://127.0.0.1:5205
 ```
 
 Abre la URL que aparece al arrancar. El lanzador escucha en la dirección local por defecto y abre el navegador con `--browser`. Usa `--no-browser` o `HOARD_NO_BROWSER=1` para evitar que se abra. La interfaz se muestra inicialmente en castellano de España y guarda tu elección entre castellano e inglés. Puedes instalarla desde un navegador compatible.
