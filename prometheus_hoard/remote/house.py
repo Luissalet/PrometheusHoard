@@ -189,7 +189,8 @@ def services(known, deep):
         port = known.get(name) or {}
         port = port.get("port") if port.get("port") in listening or not listening else None
         health = None
-        for candidate in [port] if port else listening[:4]:
+        # The port known first, then the rest: a service with several (a page and a socket of its own) may have been met while only the other one was up.
+        for candidate in [port, *(p for p in listening if p != port)][:5] if port else listening[:4]:
             got = ask(f"http://127.0.0.1:{candidate}/api/health", timeout)
             if health is None or (got["code"] == 200 and got.get("json")):
                 health, port = got, candidate

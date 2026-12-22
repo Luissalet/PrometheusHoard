@@ -58,7 +58,9 @@ class Checks:
                 if not deep and s.get("pid") == was.get("pid"):      # what the deep look said stays until the next one
                     s.update({k: was[k] for k in ("page", "ready") if was.get(k)})
                 s["port"] = s.get("port") or (known.get(s["id"]) or {}).get("port")
-                known.setdefault(s["id"], {})["port"] = s["port"]
+                said = s.get("health") or {}
+                if said.get("code") == 200 and said.get("json", True):       # only a port that said it is the app is worth remembering
+                    known.setdefault(s["id"], {})["port"] = s["port"]
             got["at"], got["fresh"] = now, True
             self.looks[node.id] = got
             self._looked[node.id] = now
