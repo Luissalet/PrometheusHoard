@@ -512,10 +512,16 @@ class Gate:
         self._asked[ask.app] = now
         self._spawn(asyncio.to_thread(self._need, ask.app, ask.task, ask.cls == "person"))
 
-    def cancel(self, ticket: str) -> bool:
+    def cancel(self, ticket: str, mine: bool = False) -> bool:
+        """Stops an answer. ``mine``: said by the app that asked for it, so another one waiting for the same answer keeps it."""
         w = self.works.get(ticket) or next((x for x in self.works.values() if any(a.ticket == ticket for a in x.asks)), None)
         if w is None:
             return False
+        ask = next((a for a in w.asks if a.ticket == ticket), None)
+        if mine and ask is not None and len(w.asks) > 1:
+            ask.stopped = True
+            w.answer.bell.ring()
+            return True
         w.answer.refuse(499, json.dumps(words.error("cancelled", words.both("Cancelado", "Cancelled"))).encode())
         self._finish(w, "cancelled")
         return True

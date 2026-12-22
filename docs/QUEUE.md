@@ -42,7 +42,7 @@ answer written, and go in one by one when the model is back. The workshop is tol
 
 ## Reading and changing it
 
-On the queue's port: `GET /hoard/queue`, `/hoard/spend?days=`, `/hoard/recent`, `/hoard/waits`, `/hoard/place?ticket=`; `POST /hoard/cancel {ticket}`,
+On the queue's port: `GET /hoard/queue`, `/hoard/spend?days=`, `/hoard/recent`, `/hoard/waits`, `/hoard/place?ticket=`; `POST /hoard/cancel {ticket, mine}` (`mine`: only for whoever asked with that ticket, when two share the answer),
 `/hoard/pace {app, task?, pace}`, `/hoard/served {work, kept, discarded}`, `/hoard/turns {app, how, id?}`. In this app: `/api/model/queue`, `/api/model/spend`,
 `/api/model/recent` and `POST /api/model/{cancel,pace,served}`. Tools: `model_queue`, `model_spend`, `model_pace`, `model_cancel`, `model_served`.
 

@@ -91,7 +91,8 @@ class Ledger:
                              (r["work"], r["app"], r["task"], day, (r.get("prompt") or 0) + (r.get("out") or 0), r.get("seconds") or 0.0, r["t"]))
         if int(r["t"]) % 50 == 0:
             self._db.execute("DELETE FROM calls WHERE t < ?", (r["t"] - KEEP_DAYS * 86400,))
-            self._db.execute("DELETE FROM works WHERE last < ?", (r["t"] - 4 * KEEP_DAYS * 86400,))
+            self._db.execute("DELETE FROM works WHERE last < ? OR (last < ? AND work LIKE 'r\\_%' ESCAPE '\\' AND kept = 0 AND discarded = 0)",
+                             (r["t"] - 4 * KEEP_DAYS * 86400, r["t"] - 7 * 86400))       # a request of its own of which nothing was ever said
 
     def _add(self, day: str, app: str, task: str, add: dict[str, Any], t: Optional[float] = None) -> None:
         keys = list(add)

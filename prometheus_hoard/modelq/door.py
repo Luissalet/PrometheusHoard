@@ -148,11 +148,13 @@ class Door:
 
     async def _whole(self, work: Work, ask: Ask, send: Any, gone: "asyncio.Future[None]") -> None:
         a = work.answer
-        while not a.done:
+        while not a.done and not ask.stopped:
             await self._news(work, gone, 5.0, a.bell.rings)
             if not a.done and self._tired(work, ask):
                 self.gate._refuse_away(work)
         label = self._label(work, ask)
+        if ask.stopped:
+            return await _json(send, 499, words.error("cancelled", words.both("Cancelado", "Cancelled")), label)
         if a.error is not None:
             return await _bytes(send, a.status, a.error, {**label, "content-type": a.error_type, **_after(a.error)})
         if a.plain:
@@ -172,6 +174,11 @@ class Door:
 
         while True:
             data, seen = b"", a.bell.rings
+            if ask.stopped:
+                error = words.error("cancelled", words.both("Cancelado", "Cancelled"))
+                if not started:
+                    return await _json(send, 499, error, self._label(work, ask))
+                return await _send(send, b"data: " + json.dumps(error, ensure_ascii=False).encode() + b"\n\ndata: [DONE]\n\n", False)
             if a.plain:
                 if len(a.chunks) > i:
                     data, i = sse(a.chunks[i:]), len(a.chunks)
@@ -254,7 +261,7 @@ class Door:
     async def do(self, what: str, args: dict[str, Any]) -> tuple[int, dict[str, Any]]:
         g = self.gate
         if what == "cancel":
-            done = g.cancel(str(args.get("ticket") or ""))
+            done = g.cancel(str(args.get("ticket") or ""), bool(args.get("mine")))
             return (200, {"ok": True, "cancelled": args.get("ticket")}) if done else (404, {"ok": False, "error": "unknown ticket"})
         if what == "pace":
             app, task, pace = slug(args.get("app")), slug(args.get("task")), str(args.get("pace") or "").strip().lower()

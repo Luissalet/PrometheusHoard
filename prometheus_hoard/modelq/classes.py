@@ -119,6 +119,7 @@ class Ask:
     client: str = ""
     why: str = ""                           # why it is not served as it said
     asked: float = 0.0
+    stopped: bool = False                   # this one was cancelled; whoever asked for the same goes on
     headers: dict[str, str] = field(default_factory=dict)
 
 

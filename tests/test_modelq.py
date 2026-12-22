@@ -225,6 +225,12 @@ def test_one_of_two_leaving_does_not_stop_the_other_and_the_last_one_does(house)
     r.close()
     a.close()
     assert b["join"]() and words("w", b["text"]) == list(range(400)) and not house.sim.aborted
+    one = house.later("entre dos think=200 write=300", house.head("writer", "x", Ticket="q_uno"))
+    assert house.until(lambda: one["think"])
+    two = house.later("entre dos think=200 write=300", house.head("cicero", "x", Ticket="q_dos"))
+    assert house.until(lambda: two["think"])
+    assert house.q.do("cancel", {"ticket": "q_uno", "mine": True})[0] == 200 and one["join"]() and one["error"]["error"]["code"] == "cancelled"
+    assert two["join"]() and words("w", two["text"]) == list(range(300)) and not house.sim.aborted, "its own app stops its own, not the other's"
     c = house.later("cancelada think=400 write=900", house.head("writer", "long", Ticket="q_mia"))
     assert house.until(lambda: c["think"])
     status, out = house.q.do("cancel", {"ticket": "q_mia"})
