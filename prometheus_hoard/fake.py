@@ -771,6 +771,8 @@ class FakeTransport:
                 d["guard"] = {"up": False}
                 return d["guard"]
             if op == "gpu_cap":
+                if d.get("gpu_uncapped"):
+                    return {"ok": False, "mhz": args.get("mhz"), "said": "a password is required"}
                 d["gpu_mhz"] = args.get("mhz")
                 return {"ok": True, "mhz": args.get("mhz")}
             if op == "outputs":

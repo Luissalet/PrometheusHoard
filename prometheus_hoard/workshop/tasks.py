@@ -31,6 +31,7 @@ FINAL = ("done", "failed", "cancelled")
 KEEP = 300
 HEAVY, SPARE_GB = 8, 6.0       # cores from which a job counts as heavy on the processor
 UPLOAD_LIMIT = 40 * 2**30
+RISK_WAIT_S = 60.0
 NO_ROOM = re.compile(r"out of memory|OutOfMemory|MemoryAllocation|Cannot allocate memory", re.I)
 ROOM_TRIES, ROOM_WAIT_S = 3, 90.0       # memory is shared with whatever else runs on the Spark: a task that did not fit waits and tries again
 SAFE = re.compile(r"[^\w.()\- ]+", re.UNICODE)
@@ -186,6 +187,8 @@ class Tasks:
     def place(self, task: dict[str, Any], taken: Optional[set[str]] = None) -> tuple[Optional[Any], Optional[dict[str, str]]]:
         """The Spark this task goes to now, or why it waits."""
         if (task.get("not_before") or 0) > self.clock():
+            if task.get("held"):
+                return None, task["held"]
             when = time.strftime("%H:%M", time.localtime(task["not_before"]))
             return None, text(f"No cabía en la memoria: se intenta otra vez a las {when}", f"It did not fit in memory: next try at {when}")
         needs = self._needs(task)
@@ -255,6 +258,14 @@ class Tasks:
     def _send(self, task: dict[str, Any], node: Any) -> None:
         """Carry the files, the kind and the order to the Spark and start it there."""
         try:
+            risk = self.workshop.gpu_risk(node) if self._needs(task)["gpu"] else None
+            if risk:                                     # it waits, and it is looked at again: nothing is sent to a GPU that would switch the machine off
+                with self._lock:
+                    if task["state"] == "sending":
+                        task.update(state="queued", node="", started=None, step=None, waiting=risk, held=risk, not_before=self.clock() + RISK_WAIT_S)
+                self._save()
+                return
+            task["held"] = None
             kind = self.kinds.get(task["kind"])
             base = self._folder(node, task["id"])
             tag = f"{kind['id']}-{kind['version']}"

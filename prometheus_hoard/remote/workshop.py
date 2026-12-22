@@ -243,10 +243,14 @@ def gpu_cap():
     mhz = int(ARGS["mhz"])
     units = subprocess.run(["systemctl", "list-units", "--type=service", "--all", "--plain", "--no-legend", "*clock*"], capture_output=True, text=True, timeout=15).stdout
     own = next((ln.split()[0] for ln in units.splitlines() if re.match(r"(gpu|nvidia)-clock\S*\.service\s+loaded\s+active", ln.strip())), "")
-    if own:
-        return {"ok": True, "mhz": mhz, "own": own}
-    res = subprocess.run(["sudo", "-n", "nvidia-smi", "-lgc", f"0,{mhz}"], capture_output=True, text=True, timeout=20)
-    return {"ok": res.returncode == 0, "mhz": mhz, "said": (res.stdout + res.stderr).strip()[-200:]}
+    try:
+        now = int(float(subprocess.run(["nvidia-smi", "--query-gpu=clocks.gr", "--format=csv,noheader,nounits"], capture_output=True, text=True, timeout=15).stdout.split()[0]))
+    except Exception:
+        now = None
+    if own and (now is None or now <= mhz + 60):
+        return {"ok": True, "mhz": mhz, "own": own, "now": now}
+    res = subprocess.run(["sudo", "-n", "nvidia-smi", "-lgc", f"300,{mhz}"], capture_output=True, text=True, timeout=20)     # no service, or one whose ceiling somebody took away
+    return {"ok": res.returncode == 0, "mhz": mhz, "now": now, "said": (res.stdout + res.stderr).strip()[-200:]}
 
 
 # ------------------------------------------------------------------------------------------------ the guard against the heat

@@ -724,6 +724,21 @@ class Workshop:
             self._note(f"{n}: reloj de la GPU hasta {mhz} MHz" + (f" ({res['own']})" if res.get("own") else "") + ("" if res.get("ok") else f" no: {res.get('said') or res.get('error')}"))
         self._save()
 
+    def gpu_risk(self, node: Any) -> Optional[dict[str, str]]:
+        """Asked before each job that uses the GPU: ``None`` when its clock has its ceiling, seen on the machine now, or why it is not safe."""
+        mhz = int(self.cluster.settings["workshop_gpu_mhz"] or 0)
+        if not mhz:
+            return None
+        res = self._everywhere([node.id], "gpu_cap", mhz=mhz).get(node.id) or {}
+        if res.get("ok"):
+            self.data["capped"][node.id] = mhz
+            return None
+        self.data["capped"].pop(node.id, None)
+        name, said = node.conf["name"], res.get("said") or res.get("error") or ""
+        self._note(f"{node.id}: sin tope en el reloj de la GPU: {said}")
+        return text(f"{name}: el reloj de la GPU no tiene tope y un pico de consumo la apagaría. En ella: sudo nvidia-smi -lgc 300,{mhz}",
+                    f"{name}: the GPU clock has no ceiling and a peak of power would switch it off. On it: sudo nvidia-smi -lgc 300,{mhz}")
+
     def borrow(self, node: Any, paths: list[str], sources: list[str], tell: Optional[Callable[[str, int, int], None]] = None) -> list[str]:
         """Bring what another Spark already has in its ``tools`` instead of downloading it again: the house's network is faster than the street's.
         Only what is missing here, and only a courtesy: whoever needs it checks it and downloads what did not come."""

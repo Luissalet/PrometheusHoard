@@ -455,6 +455,26 @@ def test_the_gpu_clock_gets_a_ceiling_and_keeps_it(loaded, world):
     assert not world.workshop["spark1"]["guard"]["up"]
 
 
+def test_no_job_goes_to_a_gpu_without_a_ceiling_on_its_clock(loaded, call, tmp_path, world):
+    w, tasks = loaded.workshop, loaded.tasks
+    tasks.kinds = kind(tmp_path, gpu=True)
+    w.open(["spark1"])
+    finish(loaded)
+    world.workshop["spark1"]["gpu_uncapped"] = True              # somebody took it away after the workshop opened
+    x = tasks.get(call("workshop_task_start", {"kind": "eco"})["id"])
+    until = time.time() + 10
+    while time.time() < until and not x.get("held"):
+        time.sleep(0.02)
+    tasks.tick()
+    assert x["state"] == "queued" and not x["job"] and "nvidia-smi -lgc 300,2200" in x["waiting"]["es"] and "spark1" not in w.data["capped"]
+    world.workshop["spark1"]["gpu_uncapped"] = False
+    x["not_before"] = 0
+    tasks.tick()
+    while time.time() < until and x["state"] not in ("running", "done"):
+        time.sleep(0.02)
+    assert x["state"] in ("running", "done") and not x["held"] and w.data["capped"] == {"spark1": 2200}
+
+
 def test_the_gpu_or_the_cores_at_full_never_both_and_nothing_when_hot(loaded, call, tmp_path, world):
     w, tasks = loaded.workshop, loaded.tasks
     tasks.kinds = kind(tmp_path)
