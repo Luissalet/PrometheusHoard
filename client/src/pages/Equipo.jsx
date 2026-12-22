@@ -9,6 +9,7 @@ import { columns, fabricOf, mainDisk, memFrac } from "../components/node.js";
 import FabricPairs from "../components/FabricPairs.jsx";
 import Incidents from "../components/Incidents.jsx";
 import Heat from "../components/Heat.jsx";
+import { eventText } from "../event-text.js";
 
 const C = { gpu: "var(--hoard-accent)", cpu: "#5aa9e6", mem: "#b48ef0", net: "#e0a84a", net2: "#e07a5f" };
 
@@ -95,7 +96,7 @@ export default function Equipo() {
               {[...ov.events].reverse().slice(0, 8).map((e, i) => (
                 <div key={`${e.t}-${i}`} className="row-item">
                   <span className="dot" style={{ background: eventTone(e.type) }} />
-                  <span className="min-w-0 flex-1 trunc">{eventText(e, t, ov)}</span>
+                  <span className="min-w-0 flex-1 trunc">{eventText(e, t, ov, lang)}</span>
                   <span className="help shrink-0">{rel(e.t, lang)}</span>
                 </div>
               ))}
@@ -112,14 +113,6 @@ function eventTone(type) {
   if (/online|done|running|_up|_cool/.test(type)) return "var(--ok)";
   if (/power|stopp|cancel/.test(type)) return "var(--warn)";
   return "var(--hoard-text-dim)";
-}
-
-export function eventText(e, t, ov) {
-  const name = (ov?.nodes || []).find((n) => n.id === e.node)?.name || e.name || e.node || "";
-  const recipe = (ov?.deployments || []).find((d) => d.recipe === e.recipe)?.title || e.recipe || "";
-  const key = `ev_${e.type.replace(/\./g, "_")}`;
-  const text = t(key, { name, title: e.title || "", recipe, target: e.name || e.target || "" });
-  return text === key ? `${e.type} ${name || recipe || e.title || ""}` : text;
 }
 
 function SparkCard({ node: n, samples }) {

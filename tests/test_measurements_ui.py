@@ -20,7 +20,7 @@ for (const lang of ['es','en']) {
   const t=makeT(lang), rows=measurementRows(data,t,lang);
   assert.equal(rows.length,11);
   assert.equal(rows.find(r=>r.id==='needle_pass').value,'No');
-  assert.equal(rows.find(r=>r.id==='needle_depths').value,'10 %, 50 %, 90 %');
+  assert.equal(rows.find(r=>r.id==='needle_depths').value,'10 % · 50 % · 90 %');
   assert.match(rows.find(r=>r.id==='kv_cache_bytes').value,/8[,.]0 GB/);
   assert.match(rows.find(r=>r.id==='decode_tokens_s_estimate').value,/40[,.]1 tokens\/s/);
   assert.match(rows.find(r=>r.id==='baseline_64k/ttft_seconds').value,/20[,.]6 s/);

@@ -139,3 +139,6 @@ export const ext = (name) => {
   const i = (name || "").lastIndexOf(".");
   return i > 0 ? name.slice(i + 1).toLowerCase() : "";
 };
+
+/** A recipe is called by the first part of its title; the rest is a detail. */
+export const shortName = (title) => String(title || "").split(" · ")[0];
