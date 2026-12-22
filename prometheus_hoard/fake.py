@@ -194,6 +194,25 @@ class FakeWorld:
         self.pushes.append({**message, **how})
         return {"ok": True, "offline": False, "results": [{"phone": "demo", "ok": True, "status": 201, "gone": False}]}
 
+    def relay_view(self, host: str, port: int, timeout: float = 3.0) -> dict[str, Any]:
+        """What the invented posts say of themselves (relay/): Spark 3 has the apps until ``relay_do`` moves them."""
+        now, term = time.time(), self.home.setdefault("relay", {"n": 1, "holder": "Spark3", "since": time.time() - 86_400, "why": "first", "served": True})
+        name = "Spark" + host[-1]
+        out = {"me": name, "role": "home" if host == "spark3" else "stand", "at": now, "term": term, "phase": "", "why": ""}
+        if host != "spark3":
+            out["copy"] = {"at": now - 6, "until": now - 6 - 5 * int(host[-1]), "tried": self.home.get("tried"), "tried_ok": True if self.home.get("tried") else None}
+        return out
+
+    def relay_do(self, node: Any, command: str) -> dict[str, Any]:
+        what, *more = command.split(maxsplit=1)
+        if what == "rehearse":
+            self.home["tried"] = time.time()
+            return {"ok": True, "apps": {"faustus": {"ok": True, "seconds": 21.0}, "hermes": {"ok": True, "seconds": 3.0}}, "databases": 41, "damaged": [], "seconds": 34.0}
+        term = self.home.setdefault("relay", self.relay_view("spark3", 0)["term"])
+        to = (more[0].strip("'") if more else "Spark1") if what == "move" else "Spark3"
+        self.home["relay"] = {"n": term["n"] + 1, "holder": to, "since": time.time(), "why": "moved" if what == "move" else "back", "served": True}
+        return {"ok": True, "to": to}
+
     # ------------------------------------------------------------------ chat completions (the speed card)
     def speed_transport(self) -> Any:
         """An httpx transport that answers streaming chat completions of the running invented servers, a little slower the more streams are open."""

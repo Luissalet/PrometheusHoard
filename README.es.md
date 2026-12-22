@@ -54,6 +54,7 @@ Es una app de la familia Hoard. Puedes abrirla por separado o desde el Hoard Hub
 **Sin nadie en casa**
 - **La vigilancia**: pregunta de verdad a cada servicio de la familia y al modelo, reinicia lo que se cuelga, vuelve a cargar el modelo cuando no contesta o escribe sin sentido y lo levanta todo tras un corte de luz. Llama al móvil solo cuando hace falta alguien, con el botón para hacerlo, y fuera de casa manda una línea al día. Detalle en [la vigilancia](docs/HOUSE.md).
 - **Freno contra el calor**: un programa pequeño dentro de cada Spark baja sus relojes a medida que se calienta la placa y, en el último escalón, pausa el trabajo pesado del taller antes de que la máquina se apague sola.
+- **Relevo**: si la Spark de Faustus se apaga y nadie puede pulsar su botón, a los diez minutos sigue otra con una copia de hace segundos, y al volver la primera trae lo escrito mientras tanto. Nunca hay dos a la vez: antes de arrancar, cada una pregunta a las demás quién manda. Se ensaya sin tocar nada de verdad y se puede pasar de una a otra a propósito. Detalle en [el relevo](docs/RELAY.md).
 - **Copia de cada noche**: los datos de las apps que viven en una Spark van a otra, solo lo que ha cambiado, y cada copia se comprueba rehaciendo sus bases de datos. Una app vuelve a cualquiera de las últimas noches y lo que había queda al lado.
 - **Antes de irte** (`house_ready`): lo que tiene que cumplirse para marcharse, medido en ese momento, y qué hacer con lo que no.
 

@@ -59,6 +59,10 @@ class Views:
             add("lookouts", bool(far), t(f"{join(far, 'es')} vigilan a la {self.name(here)}" if len(far) > 1 else f"{far[0]} vigila a la {self.name(here)}" if far else f"Si la {self.name(here)} se apaga, nadie lo dirá",
                                          f"{join(far, 'en')} watch over {self.name(here)}" if len(far) > 1 else f"{far[0]} watches over {self.name(here)}" if far else f"If {self.name(here)} goes off nobody will say so"),
                 t("Poner los vigías", "Put the lookouts in place"), "install")
+        relay = self.s.relay.status() if here and getattr(self.s, "relay", None) else None
+        if relay:                                                # somebody else can go on with the apps, or they are somewhere else already
+            ready_on = [r for r in relay.get("sparks") or [] if r["role"] == "stand" and r.get("behind_s") is not None and r["behind_s"] < 600]
+            add("relay", bool(relay["installed"] and (ready_on or relay.get("holder") != relay.get("home_name"))), relay["sentence"], t("Prepararlo", "Set it up") if not relay["installed"] else None, "" if relay["installed"] else "relay_install")
         cools = {n.id: (self.looks.get(n.id) or {}).get("cool") or {} for n in self.nodes()}
         bare = [self.name(k) for k, c in cools.items() if not c.get("alive")]
         weak = [self.name(k) for k, c in cools.items() if c.get("alive") and c.get("clocks") is False]

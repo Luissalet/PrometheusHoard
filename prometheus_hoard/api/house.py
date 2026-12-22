@@ -41,3 +41,9 @@ def status(request: Request):
 @router.get("/api/house/ready")
 def ready(request: Request):
     return services(request).house.ready()
+
+
+@router.get("/api/relay")
+def relay(request: Request):
+    """Who runs Faustus and Hermes, and what another Spark has to go on with: ``Relay.status``."""
+    return services(request).relay.status()

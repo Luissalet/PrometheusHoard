@@ -33,6 +33,7 @@ from .speedcard import SpeedCards
 from .transport import run_script
 from . import APP_ID
 from .house import House
+from .relay.desk import Relay
 from .workshop import Tasks, Workshop
 from .xidwatch import XidWatch
 
@@ -100,6 +101,7 @@ class Services:
                                  **({"ask": self.world.ask, "sleep": self.recipes.sleep} if self.world is not None else {}))
         self.tasks = Tasks(self.workshop, self.jobs, self.files, config.tasks_path, config.data_dir / "workshop" / "in")
         self.house = House(self, config.house_path, **({"asker": self.world.quiz, "sleep": self.recipes.sleep, "sender": self.world.phone, "hub": None, "here": "spark-spark3"} if self.world is not None else {}))
+        self.relay = Relay(self, config.data_dir / "relay.json", demo=self.world)
         self.plans = Plans(self.cluster, self.recipes, config.data_dir / "plans.json", workshop=self.workshop, emit=self.emit,
                            notifier=None if self.world is not None else self._notify)
         self.modelq = ModelQueue(config.modelq_path, self.model_state, self.settings, names=lambda: self.settings["client_names"],
