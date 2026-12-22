@@ -319,13 +319,14 @@ class Services:
         address = norm_ip(ip)
         if not address:
             raise SparkError("invalid", f"{ip!r} is not an IP address.", hint="Use the address the server's log shows, e.g. 192.0.2.7.")
-        names = self.settings["client_names"]
         clean = " ".join(str(name or "").split())[:60]
-        if clean:
-            names[address] = clean
-        else:
-            names.pop(address, None)
-        self.settings.update({"client_names": names})
+        with self.settings._lock:                 # two names given at once are two names
+            names = self.settings["client_names"]
+            if clean:
+                names[address] = clean
+            else:
+                names.pop(address, None)
+            self.settings.update({"client_names": names})
         return self.clients.identity(address)
 
     # ------------------------------------------------------------------ views

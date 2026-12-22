@@ -16,8 +16,8 @@ PIECE = 1024 * 1024
 MAGIC = b"SQLite format 3\x00"
 PLACE = os.path.join(os.path.expanduser("~"), ".local", "share", "prometheus-house")
 # What an app makes again by itself, by the name of the folder or the file, anywhere in the tree.
-SKIP = ["__pycache__", "*.pyc", "*_cache", "*-cache", ".cache", "Code Cache", "GPUCache", "GrShaderCache", "ShaderCache", "node_modules", "*.tmp", "*.lock", "*.pid", "*-wal", "*-shm",
-        "*-journal", "*.sock", ".git", "*.antes-*", "*.copia-*"]
+SKIP = ["__pycache__", "*.pyc", "*_cache", "*-cache", ".cache", "Code Cache", "GPUCache", "GrShaderCache", "ShaderCache", "node_modules", "*.tmp", "*.lock", "*.pid",
+        "*.sock", ".git", "*.antes-*", "*.copia-*"]
 # These names are the app's own only near the top; deeper, a folder called «logs» may be somebody's notes.
 SKIP_NEAR = ["cache", "Cache", "logs", "tmp", "*.log", "*.log.*"]
 NEAR = 3
@@ -43,6 +43,11 @@ def left_out(rel, extra=()):
     name = os.path.basename(rel)
     names = [*SKIP, *extra, *(SKIP_NEAR if rel.count(os.sep) < NEAR else [])]
     return any(fnmatch.fnmatch(name, s) for s in names)
+
+
+def beside(path):
+    """What SQLite leaves beside a database is already inside its copy. A note or a folder called «viaje-journal» is somebody's."""
+    return any(path.endswith(tail) and os.path.isfile(path[:-len(tail)]) for tail in ("-wal", "-shm", "-journal"))
 
 
 def is_db(path):
@@ -118,7 +123,8 @@ def scan(a):
     files, links, folders, dbs, bad = [], [], [], {}, []
     for base in a.get("parts") or ["."]:
         top = os.path.normpath(os.path.join(root, base))
-        walk = [(os.path.dirname(top), [], [os.path.basename(top)])] if os.path.isfile(top) else os.walk(top)
+        shut = lambda exc: bad.append({"p": os.path.relpath(exc.filename or top, root), "error": f"{type(exc).__name__}: {exc}"[:200]})  # noqa: E731 - a folder that cannot be opened is said, not passed over
+        walk = [(os.path.dirname(top), [], [os.path.basename(top)])] if os.path.isfile(top) else os.walk(top, onerror=shut)
         for here, dirs, names in walk:
             for d in list(dirs):
                 full = os.path.join(here, d)
@@ -132,7 +138,7 @@ def scan(a):
             for n in sorted(names):
                 full = os.path.join(here, n)
                 rel = os.path.relpath(full, root)
-                if left_out(rel, skip):
+                if left_out(rel, skip) or beside(full):
                     continue
                 try:
                     st = os.lstat(full)
