@@ -155,6 +155,7 @@ class Source:
         self.names: list[str] = []
         self.links: dict[str, str] = {}
         self.walked = -1e9
+        self.took = 0.0
 
     def full(self, p: str) -> str:
         app, _, rel = p.partition("/")
@@ -251,6 +252,7 @@ class Source:
         alone = False                             # nobody has it open and it cannot be opened to read: it does not move either
         try:
             for turn in range(4):
+                self.took = time.monotonic()
                 paths = [self.full(p) for p in names]
                 before = [sign(x) for x in paths]
                 if before[0] is None:
@@ -261,7 +263,7 @@ class Source:
                     before = [sign(x) for x in paths]
                 busy = db and before[1] and before[1][1] > 0   # a WAL with something in it: read it with the door held
                 try:
-                    if db and (busy or turn == 3) and not alone:
+                    if db and (busy or turn > 1) and not alone:      # it does not stop: its writers wait while it is read
                         with pinned(paths[0]):
                             out = {names[0]: self._file(names[0], emit, there.get(names[0]))}
                             row = self._journal(names[1], emit)
@@ -345,7 +347,6 @@ class Sender:
             if db and not whole and time.monotonic() < self.source.rest.get(name, 0):
                 self.source.late.setdefault(name, t0)
                 continue
-            t1 = time.monotonic()
             try:
                 got = self.source.read(names, db, emit, void, {p: self.has[p][0] for p in names if p in self.has})
             except Moved:
@@ -354,7 +355,7 @@ class Sender:
                 continue
             self.source.late.pop(name, None)
             if db:
-                self.source.rest[name] = time.monotonic() + (REST_VITAL if name in self.source.vital else REST) * (time.monotonic() - t1)
+                self.source.rest[name] = time.monotonic() + (REST_VITAL if name in self.source.vital else REST) * (time.monotonic() - self.source.took)
             for p in names:
                 if p in got and got[p] is None:
                     seen.add(p)

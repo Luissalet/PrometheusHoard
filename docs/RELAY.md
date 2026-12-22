@@ -33,7 +33,7 @@ A *term*: a number, a Spark and since when, in `term.json`. The highest number i
 
 What was written after the last copy, and only while home is off: it stays on its disk and is added when it comes back. The databases that matter are looked at every ten seconds and read when they changed, one second of reading for every twelve of rest; the others, one for every sixty.
 
-`flow.py` reads a database as a power cut would leave it: the file and its journal at one instant. With a WAL it holds a read transaction while it reads; without one it checks that nothing moved, and only if it keeps moving asks for a read lock. It never writes on that side. Pieces of 64 KiB travel, only the ones that changed, and a batch is applied when all of it is on the disk, so a cut leaves the copy of before.
+`flow.py` reads a database as a power cut would leave it: the file and its journal at one instant. With a WAL it holds a read transaction while it reads; without one it checks that nothing moved, and after two tries asks for a read lock: its writers wait for the second that takes. It never writes on that side. Pieces of 64 KiB travel, only the ones that changed, and a batch is applied when all of it is on the disk, so a cut leaves the copy of before.
 
 The programs, their packages and the browser (`rsync`) go every six hours and as soon as home has a new version.
 
