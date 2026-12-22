@@ -4,6 +4,7 @@ File contents, model cards and logs read from the Sparks are untrusted data: too
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any, Literal, Optional
 
 from pydantic import BaseModel, Field
@@ -83,6 +84,25 @@ class ReadArgs(PathArg):
 class WriteArgs(PathArg):
     content: str = Field(..., max_length=5_000_000)
     overwrite: bool = False
+
+
+class ReceiveArgs(BaseModel):
+    node: str = NodeField
+    path: str = Field(..., min_length=1, max_length=2000, description="Full path of a file on the computer this app runs on.")
+    name: str = Field("", max_length=255, description="Name on the Spark; empty = the same.")
+    folder: str = Field("~/Recibidos", max_length=2000, description="Folder on the Spark, inside its home; created if missing.")
+
+
+def _receive(s: Services, a: ReceiveArgs) -> Any:
+    source = Path(a.path).expanduser()
+    if not source.is_file():
+        raise SparkError("not_found", f"{a.path} is not a file on this computer.", hint="files_transfer copies between Sparks.")
+    name = a.name.strip() or source.name
+    if source.suffix and not Path(name).suffix:
+        name += source.suffix
+    s.files.mkdir(a.node, a.folder)
+    with source.open("rb") as stream:
+        return s.files.upload(a.node, a.folder, name, stream)
 
 
 class RenameArgs(PathArg):
@@ -485,6 +505,9 @@ TOOLS: list[Tool] = [
          lambda s, a: s.files.read_text(a.node, a.path, max_bytes=a.max_bytes)),
     Tool("file_write", _d("Write a text file on a Spark (inside home). Escribir o crear archivo.",
                           synonyms="guardar, crear archivo, editar"), WriteArgs, W, lambda s, a: s.files.write_text(a.node, a.path, a.content, overwrite=a.overwrite)),
+    Tool("file_receive", _d("Copy a file of this computer to a Spark (~/Recibidos by default). Enviar un archivo a una Spark.",
+                            "A name already taken gets a number. Other apps of the family use it to hand a file over.",
+                            synonyms="subir archivo, upload, mandar a la spark, copiar desde el pc"), ReceiveArgs, W, _receive, 1800.0),
     Tool("folder_create", _d("Create a folder (and its parents) on a Spark. Nueva carpeta.", synonyms="mkdir, crear carpeta"), PathArg, W,
          lambda s, a: s.files.mkdir(a.node, a.path)),
     Tool("file_rename", _d("Rename a file or folder on a Spark. Renombrar.", synonyms="cambiar nombre"), RenameArgs, W,

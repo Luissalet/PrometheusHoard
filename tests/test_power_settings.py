@@ -55,7 +55,7 @@ def test_agent_route_needs_token(client, services):
     assert r.status_code == 401
     r = client.post("/api/agent/call", json={"name": "sparks_overview", "arguments": {}}, headers={"Authorization": f"Bearer {services.token}"})
     assert r.status_code == 200
-    tools = client.get("/api/agent/tools").json()["tools"]
+    tools = [t for t in client.get("/api/agent/tools").json()["tools"] if not t["name"].startswith("proposal_")]      # those are the family's own words
     assert all(len(t["description"].split("\n")[0]) <= 110 for t in tools)
 
 

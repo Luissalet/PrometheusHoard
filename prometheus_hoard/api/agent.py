@@ -44,6 +44,8 @@ async def route_link_health(request: Request, call_next):
     return JSONResponse(_call(LINK_HEALTH, {}, request))
 
 
-router = APIRouter()
-router.include_router(make_agent_router(tools_fn=tool_catalog, call_fn=_call, token_fn=lambda request: services(request).token,
-                                        instructions=AGENT_INSTRUCTIONS, app_name="prometheus"))
+def build_router(proposals: Any = None) -> APIRouter:
+    router = APIRouter()
+    router.include_router(make_agent_router(tools_fn=tool_catalog, call_fn=_call, token_fn=lambda request: services(request).token,
+                                            instructions=AGENT_INSTRUCTIONS, app_name="prometheus", proposals=proposals))
+    return router

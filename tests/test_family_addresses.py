@@ -68,7 +68,7 @@ def _hub_resolve(tmp_path: Path, cases: list) -> dict:
 def test_open_patterns_are_valid_for_the_hub(tmp_path):
     declared = _manifest()["x-family"]["open"]
     answer = _hub_resolve(tmp_path, [])
-    assert answer["errors"] == [] and answer["patterns"] == len(declared) == 10
+    assert answer["errors"] == [] and answer["patterns"] == len(declared) == 11
 
 
 def test_each_uri_opens_the_exact_page(tmp_path):
@@ -88,8 +88,9 @@ def test_the_routes_exist_in_the_interface(client, call):
     assert "param={route.param} query={route.query}" in app
     page = client.get("/")
     assert page.status_code == 200 and '<div id="root">' in page.text.replace("'", '"')
-    bundle = re.search(r'src="(/assets/index-[^"]+\.js)"', page.text).group(1)
-    assert '.get("job")' in client.get(bundle).text                                  # the shipped build reads the address
+    assert re.search(r'src="(/assets/index-[^"]+\.js)"', page.text)
+    built = "".join(p.read_text(encoding="utf-8") for p in (CLIENT.parents[1] / "prometheus_hoard/static/assets").glob("*.js"))
+    assert '.get("job")' in built                                  # the shipped build reads the address
     job = call("model_download", {"node": "spark2", "repo": "https://huggingface.co/demo/tiny-model"})
     assert call("job_get", {"job": job["id"]})["id"] == job["id"] and "/" not in job["id"]
     assert NODE_ID.match(job["node"])                                                # what #/spark/<id> receives

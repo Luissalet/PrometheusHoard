@@ -6,7 +6,7 @@ from fastapi.responses import JSONResponse, Response
 from . import APP_ID
 from .config import NODE_ID
 from .errors import SparkError
-from .hoard_link import fam_open, fam_related
+from .hoard_link import fam_known, fam_open, fam_related
 from .hoard_link.related_element import RELATED_JS
 from .recipes import NAME
 
@@ -23,6 +23,8 @@ def _saved_title(service, uri: str) -> str | None:
             return node.conf["name"] if node else None
         if kind == "incident":
             return service.alerts.get(identity)["name"]
+        if kind == "plan":
+            return service.plans.get(identity)["reason"] or None
         if kind == "recipe" and NAME.fullmatch(identity):
             return service.recipes.load(identity)["title"]
     except SparkError:
@@ -44,6 +46,7 @@ def related_for(service, uri: str) -> dict:
 
 def install_family_views(app: FastAPI) -> None:
     fam_open.install_fastapi(app)
+    fam_known.install_fastapi(app)
 
     @app.get(fam_related.SCRIPT_PATH, include_in_schema=False)
     def related_script():
