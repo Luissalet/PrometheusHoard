@@ -231,6 +231,7 @@ export function mount(root, options = {}) {
   async function refresh() {
     clearTimeout(timer);
     if (dead) return;
+    if (st && root.checkVisibility && !root.checkVisibility()) { timer = setTimeout(refresh, 1500); return; }      // on another tab of the page it sits in: nobody is looking
     try {
       st = await call("workshop_status");
       broken = "";
