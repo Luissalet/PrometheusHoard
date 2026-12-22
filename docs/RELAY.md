@@ -37,6 +37,14 @@ What was written after the last copy, and only while home is off: it stays on it
 
 The programs, their packages and the browser (`rsync`) go every six hours and as soon as home has a new version.
 
+## The Hub on a trip
+
+While the Hub and its apps are on a trip in that Spark (`docs/travel.md` of the Hub), they go on too. Nothing has to be set: the copy takes in the data of `~/hoard-travel` from the moment `state.json` says that the trip is there, and stops when the PC has it back. The programs travel with the others.
+
+On the Spark that goes on, Faustus and Hermes start first and do not depend on it. Then `travel_node.py adopt` raises the number of the trip and starts the Hub. That Spark may have no session of the user, so `hands/` answers there as `systemctl` and `tailscale`, and the post keeps the Hub up. Its addresses are the ones of that Spark, each app on its usual port. Home, when it is back, steps aside with `yield`, and takes the trip again together with Faustus. The PC brings back whichever copy has the highest number, wherever it is. While home waits, its own address leads to Faustus and Hermes only: the Hub is opened at the address of the notice.
+
+A trip that is on its way back to the PC is not touched.
+
 ## Coming back
 
 Home waits fifteen minutes up and five without anything being written, or for `relay_back`. While it waits, what arrives at its address goes on to the Spark in charge, so the phone notices nothing.

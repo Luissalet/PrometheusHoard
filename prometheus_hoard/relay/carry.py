@@ -30,6 +30,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import flow  # noqa: E402
 import keep  # noqa: E402
 import merge  # noqa: E402
+import trip  # noqa: E402
 from ground import HERE, clock, free, full, healthy, load, save, sound  # noqa: E402
 
 KIT_S = 6 * 3600.0
@@ -64,13 +65,18 @@ def end(proc, grace=5.0):
 
 class Mover:
     def __init__(self, post):
-        self.post, self.conf, self.apps = post, post.conf, post.conf["apps"]
+        self.post, self.conf, self.core = post, post.conf, post.conf["apps"]
         self.threads: dict[str, threading.Thread] = {}
         self.procs: dict[str, list] = {}
         self.kits: dict[str, tuple[float, str]] = {}
         self.ways: dict[str, int] = {}
         self.go = threading.Event()
         self.lent, self.lent_to, self.web, self.tail, self.held = None, "", None, None, -1e9
+
+    @property
+    def apps(self):
+        """Faustus and Hermes, and the Hub with its apps while they are on a trip here."""
+        return getattr(self.post, "apps", self.core)
 
     # ------------------------------------------------------------------ the other machines
     def ssh(self, name, command):
@@ -102,8 +108,12 @@ class Mover:
     # ------------------------------------------------------------------ home -> the others
     def keep_flows(self):
         self.go.set()
-        if not load("flow.json"):
-            save("flow.json", {"roots": roots_of(self.apps), "tick_s": self.conf.get("tick_s") or flow.TICK_S})
+        plan = {"roots": roots_of(self.apps), "tick_s": self.conf.get("tick_s") or flow.TICK_S}
+        if load("flow.json") != plan:              # also when a trip begins or ends
+            save("flow.json", plan)
+            for pair in list(self.procs.values()):
+                for p in pair:
+                    end(p)
         for name, node in self.post.nodes.items():
             if node["role"] != "stand":
                 continue
@@ -178,7 +188,7 @@ class Mover:
         out = []
         for a in self.apps:
             with contextlib.suppress(OSError):
-                out.append(str(os.stat(os.path.join(full(a["root"]), ".placement-revision")).st_mtime_ns))
+                out.append(str(os.stat(os.path.join(trip.folder(a), "front.json") if a["id"] == trip.ID else os.path.join(full(a["root"]), ".placement-revision")).st_mtime_ns))
         return " ".join(out)
 
     def _kit(self, name):
@@ -199,6 +209,8 @@ class Mover:
                 if not self.mine():
                     return
                 time.sleep(1)
+                if self._revision() != now:
+                    break
 
     def send_kit(self, name):
         def rsync(src, dst, *more):
@@ -210,6 +222,10 @@ class Mover:
         def there(path):
             return path.removeprefix("~/")
         for a in self.apps:
+            if a["id"] == trip.ID:
+                rsync(trip.folder(a) + "/", "./" * (a["root"] == "~") + os.path.join("" if a["root"] == "~" else there(a["root"]), a["data"]) + "/", *(f"--exclude=/{s[1:]}" for s in a["skip"] if s[0] == "!"),
+                      *(f"--exclude={s}" for s in trip.OURS), "--exclude=/*.lock", "--exclude=__pycache__")
+                continue
             rsync(full(a["root"]) + "/", there(a["root"]) + "/", f"--exclude=/{a['data']}", f"--exclude=/{a['data']}.antes-*", f"--exclude=/{a['data']}.new-relay", "--exclude=__pycache__")
             for k in a.get("kit") or []:
                 if os.path.isdir(os.path.join(full(a["root"]), a["data"], k)):
@@ -224,11 +240,13 @@ class Mover:
         keeper = flow.Keeper(HERE)
         with keeper.alone():
             keeper.settle()
-        notes, tag, moves = [], tagged(self.post.wall()), []
-        need = sum(os.path.getsize(os.path.join(d, f)) for a in self.apps for d, _s, fs in os.walk(os.path.join(HERE, "live", a["id"])) for f in fs if not os.path.islink(os.path.join(d, f)))
+        notes, tag, moves, apps = [], tagged(self.post.wall()), [], trip.apps(self.conf, "ready")
+        with contextlib.suppress(OSError):
+            os.remove(os.path.join(HERE, "trip.json"))
+        need = sum(os.path.getsize(os.path.join(d, f)) for a in apps for d, _s, fs in os.walk(os.path.join(HERE, "live", a["id"])) for f in fs if not os.path.islink(os.path.join(d, f)))
         if shutil.disk_usage(HERE).free < need + 5 * 10**9:
             raise OSError("there is no room to carry on here")
-        for a in self.apps:
+        for a in apps:
             data = os.path.join(full(a["root"]), a["data"])
             new = data + ".new-relay"
             shutil.rmtree(new, ignore_errors=True)
@@ -246,6 +264,8 @@ class Mover:
             os.replace(os.path.join(new, rel), os.path.join(new, rel + ".damaged"))
             notes.append(f"{a['id']}/{rel}: {bad}")
         for a, data, new in moves:
+            if a["id"] == trip.ID and os.path.isdir(data):
+                self.carry_over(a, data, new, [])
             for k in a.get("kit") or []:
                 if os.path.isdir(os.path.join(data, k)) and not os.path.exists(os.path.join(new, k)):
                     os.makedirs(os.path.dirname(os.path.join(new, k)), exist_ok=True)
@@ -254,6 +274,12 @@ class Mover:
                 os.rename(data, f"{data}.antes-{tag}")
             os.rename(new, data)
             self.prune(data)
+            if a["id"] == trip.ID:
+                said = self.keep_door() if self.conf.get("address") is not None else {}
+                name, was = str(said.get("url") or "").split("//")[-1].split(":")[0], (self.conf.get("url") or "").split("//")[-1].split(":")[0].split("/")[0]
+                bins = full((self.conf.get("address") or {}).get("bin") or PLACE + "/../tailscale")
+                trip.ready_to_adopt(a, self.post.term.get("from") or self.post.home, address=(os.path.join(bins, "tailscale"), os.path.join(HERE, "address", "sock")) if name else None, was=was, now=name)
+                save("trip.json", {"at": self.post.wall(), "name": name})
         return notes
 
     @staticmethod
@@ -269,7 +295,15 @@ class Mover:
             if not os.path.isdir(data):
                 continue
             shutil.rmtree(live, ignore_errors=True)
+            programs = data + ".new-relay"
+            if a["id"] == trip.ID:                 # the programs stay where they are, and nothing of ours among them
+                shutil.rmtree(programs, ignore_errors=True)
+                os.makedirs(programs, mode=0o700)
+                self.carry_over(a, data, programs, [])
+                shutil.rmtree(os.path.join(programs, "hands"), ignore_errors=True)
             os.rename(data, live)
+            if a["id"] == trip.ID:
+                os.rename(programs, data)
             for k in a.get("kit") or []:
                 if os.path.isdir(os.path.join(live, k)):
                     os.makedirs(os.path.dirname(os.path.join(data, k)), exist_ok=True)
@@ -283,6 +317,8 @@ class Mover:
                             shutil.rmtree(p, ignore_errors=True)
                         else:
                             os.remove(p)
+        with contextlib.suppress(OSError):
+            os.remove(os.path.join(HERE, "trip.json"))
         save("live.json", {"from": self.post.me, "seq": 0, "at": self.post.wall(), "late": {}, "kept": self.post.wall()})
 
     # ------------------------------------------------------------------ and back home
@@ -323,11 +359,13 @@ class Mover:
         try:
             self.fetch(name, "data", back)                   # only what it wrote while the rest was travelling
             theirs = self.over_ssh(name, "sums", timeout=600)
-            mine = flow.sums(roots_of(self.apps, os.path.join(back, "live")))
+            here = [a for a in [*self.core, *([self.conf["trip"]] if self.conf.get("trip") else [])] if a["id"] != trip.ID or os.path.isdir(os.path.join(back, "live", trip.ID))]
+            mine = flow.sums(roots_of(here, os.path.join(back, "live")))
             if not theirs or theirs.get("sums") != mine:
                 raise RuntimeError("what came back is not what is there")
-            kept = merge.last_minutes(roots_of(self.apps), os.path.join(base, "live"), os.path.join(back, "live"), old) if old else {}
-            moved = self.swap(os.path.join(back, "live"), tagged(post.wall()))
+            old = [p for p in old if p.partition("/")[0] in {a["id"] for a in here} and p != f"{trip.ID}/state.json"]
+            kept = merge.last_minutes(roots_of(here), os.path.join(base, "live"), os.path.join(back, "live"), old) if old else {}
+            moved = self.swap(os.path.join(back, "live"), tagged(post.wall()), here)
             said = self.over_ssh(name, "cede", n + 1, timeout=60)
             for _ in range(12):
                 if said is not None or post.term["n"] > n:
@@ -345,11 +383,11 @@ class Mover:
         post.cleared = True
         save("cleared.json", {"boot": post.boot, "at": post.wall()})
         bad = ""
-        for a in self.apps:
+        for a in self.core:
             bad = bad or (post.hands.start(a) if post.hands.wanted(a) else "")
         with contextlib.suppress(RuntimeError):
             post.wait_healthy()
-        if bad or not all(healthy(a) for a in self.apps if post.hands.wanted(a)):
+        if bad or not all(healthy(a) for a in self.core if post.hands.wanted(a)):
             for a in self.apps:
                 post.hands.stop(a)
             self.unswap(moved, keep=True)
@@ -359,38 +397,52 @@ class Mover:
             else:
                 post.owe = True
             raise RuntimeError(f"the apps did not answer at home with what came back: {bad}")
+        for a in here:
+            if a["id"] == trip.ID:
+                trip.arrived(a, name)
+                post.start_trip(a)
         shutil.rmtree(back, ignore_errors=True)
         shutil.rmtree(base, ignore_errors=True)
-        for a in self.apps:
+        for a in here:
             self.prune(os.path.join(full(a["root"]), a["data"]))
-        names, names_en = " y ".join(a["name"] for a in self.apps), " and ".join(a["name"] for a in self.apps)
+        names, names_en = post.names()
         more = merge.words(kept)
         post.tell(f"back-{n + 1}", (f"{names} han vuelto a la {post.me}", " ".join(x for x in (f"Con todo lo escrito en la {name}.", more[0]) if x)),
                   (f"{names_en} are back in {post.me}", " ".join(x for x in (f"With everything written in {name}.", more[1]) if x)))
 
-    def swap(self, new, tag):
+    @staticmethod
+    def carry_over(a, old, new, carried):
+        """What never travels (caches, logs, profiles, programs) goes from one folder to the other; ``carried`` gets what went."""
+        only = [s[1:] for s in a.get("skip") or [] if s.startswith("!")]
+        for d, dirs, files in os.walk(old):
+            for n in [*dirs, *files]:
+                rel = os.path.relpath(os.path.join(d, n), old)
+                if not flow.left_out(rel, a.get("skip") or []):
+                    continue
+                if n in dirs:
+                    dirs.remove(n)
+                to, program = os.path.join(new, rel), bool(only) and not any(flow.matches(rel, s) and rel.count("/") >= s.count("/") for s in only)
+                if program:
+                    os.makedirs(os.path.dirname(to), exist_ok=True)
+                elif n.endswith(("-shm", ".pid", ".lock", ".sock")) or not os.path.isdir(os.path.dirname(to)):
+                    continue
+                if os.path.lexists(to):
+                    continue
+                os.rename(os.path.join(d, n), to)
+                carried.append(rel)
+
+    def swap(self, new, tag, apps):
         """What came back takes the place of what there was, which stays beside it. What never travels (caches, logs, profiles) goes along."""
         done = []
         try:
-            for a in self.apps:
+            for a in apps:
                 data = os.path.join(full(a["root"]), a["data"])
                 aside, row = f"{data}.antes-{tag}", {"data": data, "carried": []}
                 row["aside"] = aside
                 os.rename(data, aside)
                 done.append(row)
                 os.rename(os.path.join(new, a["id"]), data)
-                for d, dirs, files in os.walk(aside):
-                    for n in [*dirs, *files]:
-                        rel = os.path.relpath(os.path.join(d, n), aside)
-                        if not flow.left_out(rel, a.get("skip") or []):
-                            continue
-                        if n in dirs:
-                            dirs.remove(n)
-                        to = os.path.join(data, rel)
-                        if n.endswith(("-shm", ".pid", ".lock", ".sock")) or os.path.lexists(to) or not os.path.isdir(os.path.dirname(to)):
-                            continue
-                        os.rename(os.path.join(d, n), to)
-                        row["carried"].append(rel)
+                self.carry_over(a, aside, data, row["carried"])
         except OSError:
             self.unswap(done)
             raise
@@ -431,6 +483,8 @@ class Mover:
         try:
             if left:
                 raise RuntimeError(", ".join(left) + " did not stop")
+            if any(a["id"] == trip.ID and not post.hands.wanted(a) for a in self.apps):
+                raise RuntimeError("the trip is on its way back to the PC")
             self.stop_flows()
             for t in list(self.threads.values()):
                 t.join(20)
@@ -466,8 +520,8 @@ class Mover:
         if self.lent is not None and (self.lent.poll() is not None or self.lent_to != name):
             end(self.lent)
             self.lent = None
-        if name and self.lent is None and all(free(a["port"]) for a in self.apps):
-            ports = [x for a in self.apps for x in ("-L", f"127.0.0.1:{a['port']}:127.0.0.1:{a['port']}")]
+        if name and self.lent is None and all(free(a["port"]) for a in self.core):
+            ports = [x for a in self.core for x in ("-L", f"127.0.0.1:{a['port']}:127.0.0.1:{a['port']}")]
             cmd = self.ssh(name, "true")
             self.lent, self.lent_to = subprocess.Popen([*cmd[:-2], "-N", "-o", "ExitOnForwardFailure=yes", *ports, cmd[-2]], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL), name
         if name:
@@ -621,7 +675,7 @@ class Mover:
         home = next((p.get("Online") for p in (said.get("Peer") or {}).values() if str(p.get("DNSName") or "").rstrip(".") == host), None)
         plain, first = a.get("plain"), self.apps[0]["port"]
         if (self.tail or {}).get("url") is None or not (self.tail or {}).get("url"):
-            for port, to in [[443, first], *([x["port"], x["port"]] for x in self.apps[1:])]:
+            for port, to in [[443, first], *([x["port"], x["port"]] for x in self.core[1:])]:
                 self.cli("serve", "--bg", f"--http={port}" if plain else f"--https={port}", f"http://127.0.0.1:{to}", timeout=30)
         self.tail = {"at": time.monotonic(), "url": f"http://{name}:443" if plain else f"https://{name}", "home": home}
         return self.tail
@@ -651,14 +705,14 @@ class Mover:
             with keeper.alone():
                 keeper.settle()
                 said = keeper.said()
-                for a in self.apps:
+                for a in self.core:
                     if not os.path.isdir(os.path.join(HERE, "live", a["id"])):
                         return {"ok": False, "why": "there is no copy here"}
                     root = os.path.join(base, a["id"])
                     os.makedirs(os.path.join(root, a["data"]), mode=0o700)
                     copy_tree(os.path.join(HERE, "live", a["id"]), os.path.join(root, a["data"]))
-            swap = [(full(a["root"]), os.path.join(base, a["id"])) for a in self.apps]
-            for a in self.apps:
+            swap = [(full(a["root"]), os.path.join(base, a["id"])) for a in self.core]
+            for a in self.core:
                 r = subprocess.run(["rsync", "-a", f"--exclude=/{a['data']}", f"--exclude=/{a['data']}.*", full(a["root"]) + "/", os.path.join(base, a["id"]) + "/"], capture_output=True, text=True)
                 if r.returncode:
                     return {"ok": False, "why": f"the program of {a['id']} is not here: {r.stderr[-200:]}"}

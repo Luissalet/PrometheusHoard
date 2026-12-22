@@ -18,7 +18,7 @@ from ..hoard_link.atomic import read_json, write_json_atomic
 log = logging.getLogger("prometheus.relay")
 PLACE = "~/.local/share/prometheus-house/relay"
 FOLDER = Path(__file__).resolve().parent
-PROGRAMS = ("ground.py", "flow.py", "merge.py", "carry.py", "post.py")
+PROGRAMS = ("ground.py", "flow.py", "merge.py", "trip.py", "carry.py", "post.py")
 PORT = 5297
 #: What each app keeps apart: ``skip`` is made again by itself, ``kit`` is big and changes little (it goes with the programs), ``vital`` must be sound to go on.
 APPS: dict[str, dict[str, Any]] = {
@@ -28,6 +28,9 @@ APPS: dict[str, dict[str, Any]] = {
     "hermes": {"name": "Hermes", "vital": ["native/products/data/tantalus.db", "native/shipments/data/phileas.db"], "kit": ["native/products/data/browser-profile"],
                "skip": ["logs", "cache", "legacy-material", "native/*/data/cache", "native/*/data/logs", "native/*/data/browser-profile"]},
 }
+#: The Hub and its apps while they are on a trip on that Spark (``docs/travel.md`` of the Hub). ``!``: only that is data, the rest of the folder are programs.
+TRIP = {"id": "trip", "name": "el Hub", "name_en": "the Hub", "root": "~", "data": "hoard-travel", "port": 8810, "health": "/api/health", "vital": ["state.json"], "kit": [],
+        "skip": ["!state.json", "!hub/data", "!hub/extra", "!apps/*/data", "!apps/*/extra"]}
 EXTRAS = ["node", "hub-link.json", "hub-token", "agora-person-mcp-token", "mail_helper.py", "placement_process.py"]
 GUARD = """# written by Prometheus's Hoard: before starting, ask whether another Spark is in charge (docs/RELAY.md)
 [Service]
@@ -85,7 +88,7 @@ class Relay:
             rows[name[i]] = {"role": role, "hosts": hosts, "user": node(i).transport.target().get("user") or getpass.getuser(), **({"order": plan["stands"].index(i) + 1} if role == "stand" else {})}
         stack = plan["apps"][0]["root"].rsplit("/", 1)[0]
         key = "~/.ssh/id_ed25519_dsv41_fabric"
-        common = {"home": name[plan["home"]], "nodes": rows, "port": PORT, "off_s": 600, "lease_s": 480, "back_s": 900, "quiet_s": 300, "apps": plan["apps"], "stack": stack,
+        common = {"home": name[plan["home"]], "nodes": rows, "port": PORT, "off_s": 600, "lease_s": 480, "back_s": 900, "quiet_s": 300, "apps": plan["apps"], "trip": TRIP, "stack": stack,
                   "extras": [f"{stack}/{x}" for x in EXTRAS] + ["~/.cache/ms-playwright"],
                   "ssh": ["ssh", "-i", key, "-o", "IdentitiesOnly=yes", "-o", "BatchMode=yes", "-o", "ConnectTimeout=8", "-o", "ServerAliveInterval=5", "-o", "ServerAliveCountMax=3",
                           "-o", "StrictHostKeyChecking=accept-new", "-c", CIPHERS],
@@ -191,13 +194,14 @@ class Relay:
                          **({"address": v["address"]} if (v or {}).get("address") else {}),
                          **({"flows": v["flows"]} if (v or {}).get("flows") else {})})
         home = names.get(self.data["home"], "")
-        out = {"installed": True, "home": self.data["home"], "home_name": home, "holder": term["holder"] if term else None, "term": term, "sparks": rows, "now": now}
+        who = next((v["who"] for v in said if term and v["me"] == term["holder"] and v.get("who")), ["Faustus y Hermes", "Faustus and Hermes"])
+        out = {"installed": True, "who": {"es": who[0], "en": who[1]}, "home": self.data["home"], "home_name": home, "holder": term["holder"] if term else None, "term": term, "sparks": rows, "now": now}
         out["sentence"] = self.sentence(out)
         return out
 
     @staticmethod
     def sentence(s: dict[str, Any]) -> dict[str, str]:
-        t, home = s["term"], s["home_name"]
+        t, home, who = s["term"], s["home_name"], s.get("who") or {"es": "Faustus y Hermes", "en": "Faustus and Hermes"}
         if not t:
             return {"es": "Ninguna Spark contesta al relevo.", "en": "No Spark answers the relay."}
         when = time.strftime("%H:%M", time.localtime(t["since"]))
@@ -206,8 +210,8 @@ class Relay:
         if t["holder"] != home:
             if t.get("failed"):
                 return {"es": f"La {t['holder']} intentó seguir y no pudo.", "en": f"{t['holder']} tried to go on and could not."}
-            es = f"Faustus y Hermes están en la {t['holder']} desde las {when}."
-            en = f"Faustus and Hermes are on {t['holder']} since {when}."
+            es = f"{who['es']} están en la {t['holder']} desde las {when}."
+            en = f"{who['en']} are on {t['holder']} since {when}."
             back = next((r for r in s["sparks"] if r["id"] == s["home"] and r["on"]), None)
             return {"es": es + (f" La {home} ya contesta y los traerá cuando no los uses." if back else f" La {home} no contesta."), "en": en + (f" {home} answers and will bring them back when they are quiet." if back else f" {home} does not answer.")}
         ready = sorted((r for r in s["sparks"] if r["role"] == "stand" and "behind_s" in r), key=lambda r: r["behind_s"])
@@ -215,7 +219,8 @@ class Relay:
             return {"es": f"Aún no hay copia en otra Spark: si se apaga la {home}, no sigue nadie.", "en": f"There is no copy on another Spark yet: if {home} goes off, nobody goes on."}
         best = ready[0]
         ago = f"{best['behind_s']} s" if best["behind_s"] < 120 else f"{round(best['behind_s'] / 60)} min"
-        return {"es": f"Si se apaga la {home}, sigue la {best['name']} a los 10 minutos con todo hasta {ago} antes.", "en": f"If {home} goes off, {best['name']} goes on after 10 minutes with everything up to {ago} before."}
+        return {"es": f"Si se apaga la {home}, {who['es']} siguen en la {best['name']} a los 10 minutos, con todo hasta {ago} antes.",
+                "en": f"If {home} goes off, {who['en']} go on in {best['name']} after 10 minutes, with everything up to {ago} before."}
 
     # ------------------------------------------------------------------ buttons
     def _home(self) -> Any:

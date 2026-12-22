@@ -17,6 +17,7 @@ Standard library only (and ``webpush.py`` beside it to tell the phone).
 
     post.py serve | tick | restart | remove | status | may-start <app> | move <Spark> | back | here | rehearse | address
     post.py lookout off|back                 what ``lookout.py`` calls
+    post.py unit <start|stop|is-active...> <service>   what a trip folder asks here instead of to systemctl
     post.py rest <n> | cede <n> | take <n>   what home asks of the one in charge, over its own SSH"""
 
 from __future__ import annotations
@@ -36,6 +37,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import flow  # noqa: E402
+import trip  # noqa: E402
 from carry import Mover, roots_of  # noqa: E402
 from ground import HERE, Own, Units, ask, boot_id, clock, full, healthy, knock, load, ping, save, uptime, way_out  # noqa: E402
 
@@ -52,8 +54,8 @@ class Post:
         self.role = self.nodes[self.me]["role"]
         self.off_s, self.look_s = conf["off_s"], conf.get("look_s") or LOOK_S      # every other wait is a part of these two
         self.wall, self.mono, self.out = wall, mono, out
-        self.apps, self.boot = conf["apps"], boot_id()
-        self.hands = apps or (Units(conf) if conf.get("hands", "units" if self.role == "home" else "own") == "units" else Own(conf))
+        self.core, self.boot, own = conf["apps"], boot_id(), conf.get("hands", "units" if self.role == "home" else "own") == "own"
+        self.hands = apps or trip.Hands(Own(conf) if own else Units(conf), trip.Trip(conf, own))
         self.look_at = look_at or self._look_at
         self.push = push or self._push
         self.lock = threading.RLock()
@@ -69,10 +71,20 @@ class Post:
         self.flows: dict[str, dict] = {}
         self.told = load("told.json", {}) or {}
         self.doored, self.doorman = -1e9, None
-        self.wanted, self.wanted_at = True, -1e9
+        self.wanted, self.wanted_at, self.trip_up, self.yielded = True, -1e9, False, -1e9
         self.mover = mover or Mover(self)
         self.pool = ThreadPoolExecutor(16)
         self.stopping = threading.Event()
+
+    @property
+    def apps(self):
+        """Faustus and Hermes, and the Hub with its apps while they are on a trip here (``trip.py``)."""
+        return trip.apps(self.conf, "home" if self.role == "home" else "data" if self.term["holder"] == self.me else "ready")
+
+    def names(self, up=True):
+        more = [a for a in self.apps if a["id"] == trip.ID] if self.trip_up or not up else []
+        rows = [[a["name"] for a in [*self.core, *more]], [a.get("name_en") or a["name"] for a in [*self.core, *more]]]
+        return tuple(", ".join(r[:-1]) + (word if len(r) > 1 else "") + r[-1] for r, word in zip(rows, (" y ", " and ")))
 
     # ------------------------------------------------------------------ what is known of the others
     def _look_at(self, name):
@@ -147,7 +159,7 @@ class Post:
             save("term.json", term)
             self.term = term
             if moved:
-                self.intent, self.rest = None, 0.0
+                self.intent, self.rest, self.trip_up = None, 0.0, False
                 self.log(f"term {term['n']}: {term['holder']}" + (f" ({why})" if why else ""))
 
     def log(self, text):
@@ -169,7 +181,7 @@ class Post:
     def quiet(self):
         """Seconds since the last thing written that matters."""
         last = 0.0
-        for a in self.apps:
+        for a in self.core:
             for v in a.get("vital") or []:
                 for tail in ("", "-wal"):
                     with contextlib.suppress(OSError):
@@ -184,8 +196,11 @@ class Post:
                 out["copy"] = self.copy()
                 out["address"] = (self.mover.tail or {}).get("url") or (None if self.conf.get("address") is None else "")
             if self.term["holder"] == self.me:
-                out["quiet"] = self.quiet()
+                out["quiet"], out["who"] = self.quiet(), self.names(up=False)
                 out["apps"] = {a["id"]: self.hands.running(a) for a in self.apps}
+                if trip.ID in out["apps"]:
+                    r = trip.record(trip.folder(self.conf["trip"]))
+                    out["trip"] = {"epoch": r.get("epoch"), "hub": r.get("hub"), "phase": r.get("phase"), "name": (load("trip.json", {}) or {}).get("name") or ""}
             if self.role == "home":
                 out["flows"] = {n: {k: f.get(k) for k in ("at", "sent", "late", "seconds", "error", "kit", "kit_error")} for n, f in self.flows.items()}
         return out
@@ -195,7 +210,7 @@ class Post:
         sys.path.insert(0, os.path.dirname(HERE))
         import webpush
         keys = self.conf.get("phone") or {}
-        for base in ([os.path.join(HERE, "live", "faustus")] if self.role == "stand" else []) + [os.path.join(full(a["root"]), a["data"]) for a in self.apps if a["id"] == "faustus"]:
+        for base in ([os.path.join(HERE, "live", "faustus")] if self.role == "stand" else []) + [os.path.join(full(a["root"]), a["data"]) for a in self.core if a["id"] == "faustus"]:
             with contextlib.suppress(OSError, ValueError, KeyError):      # the phone may have renewed its subscription since this was installed
                 with open(os.path.join(base, "push", "vapid.json"), encoding="utf-8") as a, open(os.path.join(base, "push", "subscriptions.json"), encoding="utf-8") as b:
                     keys = {"vapid": json.load(a), "phones": json.load(b)["subscriptions"]}
@@ -246,7 +261,7 @@ class Post:
     # ------------------------------------------------------------------ on a Spark that can carry on
     def usable(self):
         c = self.copy()
-        return c if c and all(os.path.isfile(os.path.join(HERE, "live", a["id"], v)) for a in self.apps for v in a.get("vital") or []) and os.path.isdir(os.path.join(HERE, "live", self.apps[0]["id"])) else None
+        return c if c and all(os.path.isfile(os.path.join(HERE, "live", a["id"], v)) for a in self.core for v in a.get("vital") or []) and os.path.isdir(os.path.join(HERE, "live", self.core[0]["id"])) else None
 
     def stand(self):
         t = self.term
@@ -312,7 +327,7 @@ class Post:
                 return
             self.phase = "start"
             self.mark(served=True, notes=notes)
-            for a in self.apps:
+            for a in self.core:
                 bad = self.hands.start(a)
                 if bad:
                     raise RuntimeError(f"{a['id']}: {bad}")
@@ -326,14 +341,28 @@ class Post:
                 self.tell(f"failed-{n}", (f"La {self.home} no responde y la {self.me} no ha podido seguir", "Nada se ha perdido. Lo intenta la siguiente Spark; si no, hay que pulsar el botón."),
                           (f"{self.home} does not answer and {self.me} could not carry on", "Nothing is lost. The next Spark tries; if not, somebody has to press the button."))
             raise
+        for a in self.apps:
+            if a["id"] == trip.ID:
+                self.start_trip(a)
         self.phase = "door"
         door = self.mover.door()
         self.mark(ready=self.wall(), door=door)
         self.tell_carrying(planned)
 
+    def start_trip(self, app):
+        """After the others, and without them depending on it: what fails here is said, and tried again."""
+        self.phase, bad = "trip", self.hands.start(app)
+        end = self.mono() + (self.conf.get("health_s") or HEALTH_S)
+        while not bad and self.hands.wanted(app) and self.mono() < end and not healthy(app):
+            time.sleep(1)
+        self.trip_up = not bad and self.hands.wanted(app) and healthy(app)
+        if not self.trip_up and self.hands.wanted(app):
+            self.log(f"the Hub of the trip did not start: {bad or 'no answer'}")
+            self.mark(notes=[*(self.term.get("notes") or []), f"trip: {bad or 'no answer'}"])
+
     def wait_healthy(self, limit=None):
         end = self.mono() + (limit or self.conf.get("health_s") or HEALTH_S)
-        left = list(self.apps)
+        left = list(self.core)
         while left and self.mono() < end:
             left = [a for a in left if not healthy(a)]
             if left:
@@ -345,13 +374,15 @@ class Post:
             raise RuntimeError(", ".join(a["id"] for a in left) + " did not answer")
 
     def tell_carrying(self, planned=False):
-        t, names = self.term, " y ".join(a["name"] for a in self.apps)
-        names_en, src = " and ".join(a["name"] for a in self.apps), t.get("from")
+        t, (names, names_en) = self.term, self.names()
+        src = t.get("from")
+        name = (load("trip.json", {}) or {}).get("name") if self.trip_up else ""
+        hub = f"{name}:{self.conf['trip']['port']}" if name else ""
         lost = max(0.0, t.get("gone_at", t["since"]) - t.get("until", t["since"]))
         es = [f"Con todo hasta las {clock(t['until'])}." if t.get("until") else "", "" if planned else f"Falta encender la {src} con su botón; hasta entonces no hay modelo.",
-              "" if (t.get("door") or {}).get("ok") else "Desde fuera de casa aún no se puede abrir."]
+              "" if (t.get("door") or {}).get("ok") else "Desde fuera de casa aún no se puede abrir.", f"El Hub, en {hub}." if hub else ""]
         en = [f"With everything up to {clock(t['until'])}." if t.get("until") else "", "" if planned else f"{src} still needs its button pressed; there is no model until then.",
-              "" if (t.get("door") or {}).get("ok") else "It cannot be opened from outside home yet."]
+              "" if (t.get("door") or {}).get("ok") else "It cannot be opened from outside home yet.", f"The Hub, at {hub}." if hub else ""]
         self.log(f"carrying on; what may be missing: {lost:.0f} s")
         self.tell(f"carry-{t['n']}", (f"{names} siguen en la {self.me}" if planned else f"La {src} se ha apagado. {names} siguen en la {self.me}", " ".join(x for x in es if x)),
                   (f"{names_en} go on in {self.me}" if planned else f"{src} is off. {names_en} go on in {self.me}", " ".join(x for x in en if x)), (t.get("door") or {}).get("url") or "")
@@ -397,7 +428,9 @@ class Post:
     def at_home(self):
         if self.mono() - self.wanted_at > 6 * self.look_s:
             self.wanted_at, before = self.mono(), self.wanted
-            self.wanted = any(self.hands.wanted(a) for a in self.apps)
+            self.wanted = any(self.hands.wanted(a) for a in self.core)
+            if self.conf.get("trip"):
+                trip.lay_witness(self.conf["trip"])
             mine, now = self.term["holder"] == self.me and self.cleared, {"holder": self.me, "since": self.wall(), "served": True}
             if mine and not self.wanted and not before:       # their services were disabled: they live in the PC again
                 self.mover.stop_flows()
@@ -464,6 +497,12 @@ class Post:
                 save("cleared.json", {"boot": self.boot, "at": self.wall()})
             return None
         self.mover.close_page()
+        for a in self.apps:                        # the record of the trip, for whoever asks this machine: another one went on with it
+            r, on = trip.record(trip.folder(a)) if a["id"] == trip.ID else {}, there.get("trip") or {}
+            if r.get("phase") == "active" and (on.get("epoch") or 0) > r.get("epoch", 0) and self.mono() - self.yielded > 60:
+                self.yielded = self.mono()
+                self.start_job(self.hands.trip.node, a, "yield", on["epoch"], h)
+                return None
         now = there["term"] if there["term"]["n"] == t["n"] else t
         if now.get("failed") or not now.get("served"):
             if now.get("failed") or self.mono() - self.born > self.off_s / 5:
@@ -519,7 +558,8 @@ class Post:
         if self.term["holder"] != self.me:
             return {"ok": False, "error": f"{self.term['holder']} is in charge"}
         if what == "rest":
-            if n != self.term["n"] or (self.job and self.job.is_alive()):
+            r = trip.record(trip.folder(self.conf["trip"])) if any(a["id"] == trip.ID for a in self.apps) else {}
+            if n != self.term["n"] or (self.job and self.job.is_alive()) or (r.get("hub") == "node" and r.get("phase") != "active"):
                 return {"ok": False, "error": "busy" if n == self.term["n"] else f"this is term {self.term['n']}"}
             with self.lock:
                 self.rest = self.mono() + self.rest_s
@@ -681,10 +721,16 @@ def cron(on=True):
 def main(argv):
     conf, what = load("relay.json"), argv[0] if argv else ""
     if what == "may-start":
-        return may_start(conf)
+        try:
+            return may_start(conf)
+        except Exception as exc:  # noqa: BLE001 - a fault of this program does not keep the apps from their own home: only another one in charge does
+            print(f"{type(exc).__name__}: {exc}")
+            return 1 if (load("term.json") or {"holder": conf.get("me")}).get("holder") not in (conf.get("me"), NOBODY) else 0
     if not conf:
         print(json.dumps({"ok": False, "error": "relay.json is not there"}))
         return 1
+    if what == "unit":                              # hands/systemctl of a trip folder
+        return trip.Bench(conf).main(argv[1:])
     if what == "serve":
         return serve(conf)
     if what == "tick":
@@ -699,12 +745,13 @@ def main(argv):
         return 0
     if what == "send":
         live = os.path.join(HERE, "live") if argv[1:] == ["live"] else None
-        out = flow.Sender(flow.Source(roots_of(conf["apps"], live)), sys.stdin.buffer, sys.stdout.buffer)
+        out = flow.Sender(flow.Source(roots_of(trip.apps(conf, "live" if live else "data"), live)), sys.stdin.buffer, sys.stdout.buffer)
         out.join()
         out.batch(whole=True)
         return 0
     if what == "sums":
-        print(json.dumps({"ok": True, "sums": flow.sums(roots_of(conf["apps"], os.path.join(HERE, "live") if argv[1:] == ["live"] else None))}))
+        live = os.path.join(HERE, "live") if argv[1:] == ["live"] else None
+        print(json.dumps({"ok": True, "sums": flow.sums(roots_of(trip.apps(conf, "live" if live else "data"), live))}))
         return 0
     if what in ("rehearse", "address"):
         post = type("Seen", (), {"conf": conf, "me": conf["me"], "wall": staticmethod(time.time)})()

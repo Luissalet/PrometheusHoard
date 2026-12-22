@@ -209,7 +209,7 @@ class FakeWorld:
             self.home["tried"] = time.time()
             return {"ok": True, "apps": {"faustus": {"ok": True, "seconds": 21.0}, "hermes": {"ok": True, "seconds": 3.0}}, "databases": 41, "damaged": [], "seconds": 34.0}
         term = self.home.setdefault("relay", self.relay_view("spark3", 0)["term"])
-        to = (more[0].strip("'") if more else "Spark1") if what == "move" else "Spark3"
+        to = ((more[0].strip("'") if more else "") or "Spark1") if what == "move" else "Spark3"
         self.home["relay"] = {"n": term["n"] + 1, "holder": to, "since": time.time(), "why": "moved" if what == "move" else "back", "served": True}
         return {"ok": True, "to": to}
 

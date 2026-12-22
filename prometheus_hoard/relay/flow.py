@@ -54,8 +54,16 @@ def digest(data) -> bytes:
     return hashlib.sha256(data).digest()[:12]
 
 
+def matches(rel: str, pattern: str) -> bool:
+    """``rel`` is what the pattern names, is inside it, or is on the way to it."""
+    return all(fnmatch.fnmatch(a, b) for a, b in zip(rel.split("/"), pattern.split("/")))
+
+
 def left_out(rel: str, skip: list[str]) -> bool:
-    name = rel.rsplit("/", 1)[-1]
+    """``skip`` says what does not go; when some of it starts with ``!``, only that goes."""
+    name, only = rel.rsplit("/", 1)[-1], [s[1:] for s in skip if s.startswith("!")]
+    if only and not any(matches(rel, s) for s in only):
+        return True
     return any(fnmatch.fnmatch(name, s) for s in NEVER) or any(rel == s or fnmatch.fnmatch(rel, s) for s in skip)
 
 
@@ -374,9 +382,10 @@ class Sender:
                 else:
                     seen.discard(p)
         gone = sorted(set(self.has) - seen)
-        if len(gone) > max(200, len(self.has) // 3):         # a folder being changed for another, or a disk that went away: the copy is worth more
-            slow.append(f"{len(gone)} files missing")
-            gone = []
+        ended = [p for p in gone if p.partition("/")[0] not in self.source.roots]      # an app that does not live here any more
+        if len(gone) - len(ended) > max(200, len(self.has) // 3):         # a folder being changed for another, or a disk that went away: the copy is worth more
+            slow.append(f"{len(gone) - len(ended)} files missing")
+            gone = ended
         for p in gone:
             del self.has[p]
         links = self.source.links if self.source.links != self.links else None

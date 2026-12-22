@@ -38,6 +38,51 @@ APP = textwrap.dedent('''
             self.send_response(200); self.send_header("Content-Length", str(len(who))); self.end_headers(); self.wfile.write(who.encode())
     http.server.ThreadingHTTPServer(("127.0.0.1", port), H).serve_forever()
 ''')
+# The program of a trip folder, as the Hub's own (docs/travel.md there) answers from outside: adopt, yield, may-run and serve, over systemctl.
+NODE = textwrap.dedent('''
+    import http.server, json, os, pathlib, subprocess, sys, time
+    HOME = pathlib.Path(os.environ["HOARD_TRAVEL_HOME"]); STATE = HOME / "state.json"
+    def read(): return json.loads(STATE.read_text())
+    def ctl(*a): return subprocess.run(["systemctl", "--user", *a], capture_output=True, text=True)
+    what = sys.argv[1]
+    if what == "may-run":
+        d = read()
+        if d["hub"] != "node" or d["phase"] != "active": sys.exit(1)
+        w = HOME / "witness"
+        sys.exit(subprocess.run([str(w), str(d["epoch"])]).returncode if w.exists() else 0)
+    if what == "serve":
+        while True: time.sleep(1)
+    if what == "adopt":
+        d = read(); assert d["hub"] == "node"
+        STATE.write_text(json.dumps({**d, "epoch": d["epoch"] + 1000, "phase": "active", "adopted": sys.argv[2]}))
+        me = f"{sys.executable} {HOME}/bin/travel_node.py"
+        (HOME / "units").mkdir(exist_ok=True)
+        (HOME / "units" / "t-front.service").write_text(f"[Service]\\nWorkingDirectory={HOME}\\nExecStart={me} serve\\nEnvironment=HOARD_TRAVEL_HOME={HOME}\\n")
+        (HOME / "units" / "t-hub.service").write_text(f"[Service]\\nWorkingDirectory={HOME}/hub\\nExecCondition={me} may-run\\nExecStart={sys.executable} hub.py\\nEnvironment=HOARD_TRAVEL_HOME={HOME}\\n")
+        ctl("restart", "t-front.service"); r = ctl("start", "t-hub.service")
+        print(json.dumps({"ok": r.returncode == 0, "error": r.stderr}))
+    if what == "yield":
+        d = read(); assert int(sys.argv[2]) > d["epoch"]
+        STATE.write_text(json.dumps({**d, "phase": "moved", "to": sys.argv[3]}))
+        ctl("stop", "t-hub.service"); ctl("stop", "t-front.service"); print(json.dumps({"ok": True}))
+''')
+# Its Hub: a page, and an app of the trip that it starts, writing in its own folder.
+HUB = textwrap.dedent('''
+    import http.server, json, os, pathlib, subprocess, sys
+    HOME = pathlib.Path(os.environ["HOARD_TRAVEL_HOME"])
+    subprocess.Popen([sys.executable, "app.py"], cwd=HOME / "apps" / "notes", start_new_session=True)
+    class H(http.server.BaseHTTPRequestHandler):
+        def log_message(self, *a): pass
+        def do_GET(self):
+            b = str(HOME).encode(); self.send_response(200); self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b)
+    http.server.ThreadingHTTPServer(("127.0.0.1", int(os.environ.get("TRIP_PORT") or json.loads((HOME / "node.json").read_text())["hub_port"])), H).serve_forever()
+''')
+NOTES = textwrap.dedent('''
+    import os, sqlite3, time
+    d = sqlite3.connect("data/notes.db", timeout=20, isolation_level=None); d.execute("PRAGMA journal_mode=WAL"); d.execute("CREATE TABLE IF NOT EXISTS notes (id TEXT PRIMARY KEY)")
+    while True:
+        d.execute("INSERT INTO notes VALUES (?)", (f"{os.path.basename(os.path.dirname(os.path.dirname(os.path.dirname(os.getcwd()))))}-{time.time()}",)); time.sleep(0.05)
+''')
 SSH = '#!/bin/sh\nhost="$1"; [ -e "%s/off-$host" ] && exit 255\n[ -e "%s/off-$RELAY_ME" ] && exit 255\nshift; exec sh -c "$(printf %%s "$*" | sed "s#%s/A/#%s/$host/#g")"\n'
 
 
@@ -63,7 +108,9 @@ class House:
                 "me": n, "home": "A", "nodes": self.nodes, "port": PORT + i, "listen": "127.0.0.1", "ping": False, "refusal": False, "off_s": OFF, "look_s": 0.4, "lease_s": OFF * 0.8, "back_s": 1e9, "quiet_s": 0, "rest_s": 60,
                 "tick_s": 0.3, "health_s": 20, "hands": "own", "ssh": [str(ssh)], "lang": "es", "url": "https://home.example",
                 "apps": [{"id": "app", "name": "Faustus", "root": str(root), "data": "data", "skip": ["cache"], "port": PORT + 10 + i, "health": "/", "cmd": [sys.executable, "app.py", str(PORT + 10 + i)],
-                          "env": {"WHO": n}, "vital": ["app.db"]}]}))
+                          "env": {"WHO": n}, "vital": ["app.db"]}],
+                "trip": {"id": "trip", "name": "el Hub", "name_en": "the Hub", "root": str(base / n), "data": "hoard-travel", "port": PORT + 20, "health": "/api/health", "vital": ["state.json"], "kit": [],
+                         "skip": ["!state.json", "!hub/data", "!hub/extra", "!apps/*/data", "!apps/*/extra"]}}))
 
     def up(self, n, boot="1"):
         (self.base / f"off-{n}").unlink(missing_ok=True)
@@ -270,3 +317,74 @@ def test_apps_taken_away_on_purpose_are_not_started_from_an_old_copy(house):
     (h.base / "A" / "relay" / "unwanted").unlink()
     h.up("A", "2")
     h.until(lambda: h.writing() == ["A"] and h.view("B")["term"]["holder"] == "A", 20)
+
+
+def notes(h, n, where="hoard-travel/apps/notes/data"):
+    db = sqlite3.connect(f"file:{h.base / n / where / 'notes.db'}?mode=rw", uri=True, timeout=10)
+    try:
+        assert db.execute("PRAGMA integrity_check").fetchall() == [("ok",)]
+        return {r[0] for r in db.execute("SELECT id FROM notes")}
+    finally:
+        db.close()
+
+
+def hub_at(h):
+    """Which Spark answers as the Hub of the trip."""
+    try:
+        with urllib.request.urlopen(f"http://127.0.0.1:{PORT + 20}/", timeout=2) as r:
+            return Path(r.read().decode()).parent.name
+    except OSError:
+        return ""
+
+
+def test_the_hub_and_its_apps_on_a_trip_go_on_too_and_come_back(house):
+    h, place = house, house.base / "A" / "hoard-travel"
+    for d in ("bin", "hub/data", "apps/notes/data", "apps/notes/node_modules/x"):
+        (place / d).mkdir(parents=True)
+    (place / "bin" / "travel_node.py").write_text(NODE)
+    (place / "hub" / "hub.py").write_text(HUB)
+    (place / "apps" / "notes" / "app.py").write_text(NOTES)
+    (place / "apps" / "notes" / "uv.lock").write_text("programs")
+    (place / "apps" / "notes" / "node_modules" / "x" / "i.js").write_text("programs")
+    (place / "node.json").write_text(json.dumps({"units": "t", "hub_port": PORT + 20}))
+    (place / "front.json").write_text(json.dumps({"routes": [{"app": "hub", "public": "https://home.example:8810"}]}))
+    sys.path.insert(0, str(RELAY))
+    import trip
+    was, trip.HERE = trip.HERE, str(h.base / "A" / "relay")
+    trip.lay_hands(str(place), None)                         # this home has no services either
+    trip.HERE = was
+    (place / "state.json").write_text(json.dumps({"v": 1, "epoch": 0, "hub": "node", "phase": "active", "apps": {"notes": "node"}}))
+    subprocess.run([sys.executable, str(place / "bin" / "travel_node.py"), "adopt", "pc"], env={**os.environ, "HOARD_TRAVEL_HOME": str(place), "RELAY_BOOT": "A1", "PATH": f"{place}/hands:{os.environ['PATH']}"}, check=True)
+    h.until(lambda: hub_at(h) == "A" and (h.base / "B" / "relay" / "live" / "trip" / "apps" / "notes" / "data" / "notes.db").exists() and (h.base / "B" / "hoard-travel" / "apps" / "notes" / "uv.lock").exists())
+    assert not (h.base / "B" / "hoard-travel" / "state.json").exists() and not (h.base / "B" / "relay" / "live" / "trip" / "apps" / "notes" / "uv.lock").exists()
+    h.until((place / "witness").exists)
+    time.sleep(1.5)
+    h.down("A")
+    before = notes(h, "A")
+    h.until(lambda: hub_at(h) == "B" and h.writing() == ["B"], never=lambda: two(h))
+    h.until(lambda: h.phone())
+    assert "Faustus y el Hub siguen en la B" in h.phone()[0][1]["title"], h.phone()
+    state = json.loads((h.base / "B" / "hoard-travel" / "state.json").read_text())
+    assert (state["epoch"], state["phase"], state["adopted"]) == (2000, "active", "A") and len(before - notes(h, "B")) < 60
+    hub = json.loads((h.base / "B" / "relay" / "units.json").read_text())["t-hub.service"]["pid"]
+    os.kill(hub, signal.SIGKILL)                             # it falls there: the post brings it back
+    h.until(lambda: hub_at(h) == "B" and json.loads((h.base / "B" / "relay" / "units.json").read_text())["t-hub.service"]["pid"] != hub)
+    h.up("A", "2")
+    h.until(lambda: json.loads((place / "state.json").read_text())["phase"] == "moved")
+    time.sleep(1)
+    assert h.cmd("A", "back") == {"ok": True}
+    h.until(lambda: hub_at(h) == "A" and h.writing() == ["A"], 60, never=lambda: two(h))
+    h.until(lambda: any("han vuelto" in x[1]["title"] for x in h.phone()))
+    state, now = json.loads((place / "state.json").read_text()), notes(h, "A")
+    assert (state["epoch"], state["phase"], state["adopted"]) == (3000, "active", "B")
+    assert before <= now and any(x.startswith("B-") for x in now)
+    assert (place / "apps" / "notes" / "uv.lock").read_text() == "programs" and (place / "apps" / "notes" / "node_modules" / "x" / "i.js").exists()
+    gone = h.base / "B" / "hoard-travel"
+    assert not (gone / "state.json").exists() and not (gone / "hands").exists() and (gone / "apps" / "notes" / "uv.lock").exists()
+    # The person came back to the PC: from then on there is nothing of the trip to go on with.
+    (place / "state.json").write_text(json.dumps({**state, "hub": "pc", "phase": "home", "epoch": 3001}))
+    h.until(lambda: not any((h.base / "B" / "relay" / "live" / "trip").rglob("*.db")))
+    h.down("A")
+    h.until(lambda: h.writing() == ["B"], never=lambda: two(h))
+    time.sleep(2)
+    assert hub_at(h) == ""

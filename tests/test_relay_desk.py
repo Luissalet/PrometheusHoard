@@ -98,7 +98,7 @@ def test_what_it_says_in_one_line(sparks):
     at = {"n": 1, "holder": "Tres", "since": time.time()}
     row = {"id": "uno", "name": "Uno", "role": "stand", "on": True, "behind_s": 14}
     said = {"home": "tres", "home_name": "Tres", "term": at, "sparks": [row, {"id": "tres", "on": True, "role": "home", "name": "Tres"}]}
-    assert Relay.sentence(said)["es"] == "Si se apaga la Tres, sigue la Uno a los 10 minutos con todo hasta 14 s antes."
+    assert Relay.sentence(said)["es"] == "Si se apaga la Tres, Faustus y Hermes siguen en la Uno a los 10 minutos, con todo hasta 14 s antes."
     said["term"] = {**at, "n": 2, "holder": "Uno"}
     assert "están en la Uno desde" in Relay.sentence(said)["es"] and "los traerá" in Relay.sentence(said)["es"]
 

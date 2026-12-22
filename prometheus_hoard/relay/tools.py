@@ -38,7 +38,7 @@ R, W = ann(read_only=True), ann()
 
 RELAY_TOOLS: list[Tool] = [
     Tool("relay_status", _d("Who runs Faustus and Hermes, and what another Spark has to go on with. ¿Quién sigue si se apaga la Spark3?",
-                            "sentence says it in one line. sparks[].behind_s: how old the copy there is; tried: the last rehearsal. term: who is in charge, since when and why.", "relevo, conmutación, alta disponibilidad"),
+                            "sentence says it in one line; who: the apps it covers (the Hub too while it is on a trip there). sparks[].behind_s: how old the copy there is; tried: the last rehearsal. term: who is in charge, since when and why.", "relevo, conmutación, alta disponibilidad"),
          Empty, R, lambda s, a: s.relay.status()),
     Tool("relay_install", _d("Get two other Sparks ready to go on with Faustus and Hermes if theirs goes off. Preparar el relevo.",
                              "Leaves small programs on every Spark, started by cron, and a check before each service starts. The live copy begins by itself (minutes the first time). Asking again refreshes it.", "activar el relevo"),
