@@ -12,7 +12,9 @@ from cryptography.hazmat.primitives.asymmetric.utils import encode_dss_signature
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives import serialization
 
-from prometheus_hoard.house import cool, lookout, webpush
+pytest.importorskip("fcntl", reason="these programs run on the Sparks")
+
+from prometheus_hoard.house import cool, lookout, webpush  # noqa: E402
 
 
 # ---------------------------------------------------------------------------------------------- the brake

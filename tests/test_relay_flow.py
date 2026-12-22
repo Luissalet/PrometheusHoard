@@ -16,6 +16,7 @@ import pytest
 
 HERE = Path(__file__).resolve().parents[1] / "prometheus_hoard" / "relay"
 sys.path.insert(0, str(HERE))
+pytest.importorskip("fcntl", reason="the relay runs on the Sparks")
 import flow  # noqa: E402
 
 WRITER = textwrap.dedent('''
