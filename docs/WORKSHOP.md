@@ -11,7 +11,7 @@ A Spark is for the language model or it is a workshop: free hands for agents tha
 | `model`, `loading`, `unloading` | a deployment holds it, or a server started elsewhere answers on it |
 | `workshop` | it was opened and no model is on it |
 | `preparing`, `closing` | the change under way includes it |
-| `free` | no model, and nobody opened it |
+| `free` | no model, and nobody opened it; `working` counts what is going on there all the same |
 | `offline` | it does not answer |
 
 `doing` lists what runs in its workshop folder (`workshop_dir`, `~/work`): agents that said so (`workshop_hold`), heavy jobs and anything else, read from the processes (`remote/workshop.py`): processor, memory, GPU, ports. Only processes that live in that folder are ever listed or stopped. A model server started inside a workshop is work, not the model of the house.
@@ -46,7 +46,7 @@ A Spark with its GPU at full clock and every core at full switches itself off, s
 
 ## Heavy jobs
 
-`workshop_task_start {kind, inputs, params, node}` queues one. It waits for a Spark that is a workshop and has room (one GPU job per Spark, memory and cores counted), its files are carried there, the kind is installed the first time and it runs as a detached job. Programs and weights that another Spark already has are brought from it. A job that did not fit in memory waits and tries again.
+`workshop_task_start {kind, inputs, params, node}` queues one. It waits for a Spark that is a workshop and has room (one GPU job per Spark, memory and cores counted); when none is, one without a model is opened for it, never a reserved one, and nothing is unloaded. Its files are carried there, the kind is installed the first time and it runs as a detached job. Programs and weights that another Spark already has are brought from it. A job that did not fit in memory waits and tries again.
 
 Inputs: `{upload}` from `POST /api/workshop/files`, `"spark2:/path"`, a URL, or `{name, b64}`.
 
