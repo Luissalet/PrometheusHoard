@@ -22,7 +22,7 @@ prometheus-hoard = "prometheus_hoard.__main__:main"
 include = ["prometheus_hoard*"]
 
 [tool.setuptools.package-data]
-prometheus_hoard = ["static/**/*", "remote/*.py", "workshop/assets/*", "workshop/kinds/**/*"]
+prometheus_hoard = ["static/**/*", "remote/*.py", "workshop/assets/*", "workshop/kinds/**/*", "workshop/ui/*", "house/ui/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

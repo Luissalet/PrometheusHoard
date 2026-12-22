@@ -1,0 +1,40 @@
+# The house: the Sparks with nobody around
+
+Prometheus looks after the Sparks, the model and the services of the family that live on them. It asks for real, puts right what it can, writes down what it did, and calls a person only when one is needed.
+
+## What it watches and what it does
+
+| What | How it knows | What it does before calling |
+| --- | --- | --- |
+| Services (units marked `(Hoard Hub placement)`, and the Hub on a trip) | `GET /api/health` on the port they really listen on, every minute; their page and `/api/ready` every ten | A service that is up and does not answer three times in a row is restarted: now, after 5 and after 15 minutes. One that falls again and again rests before the next start. What `systemd` is already restarting is left to it; one stopped in order has 20 minutes of courtesy; one that is disabled is not watched |
+| The model | A sum, different every time, every 10 minutes. One good answer settles it; bad needs three in a row. A silent server whose counters move is busy, not hung | Loads the recipe again: now, after 15 and after 45 minutes. Never while the Sparks are a workshop, or after somebody unloaded it. With a Hub around, only if nobody holds the model |
+| A power cut | A new boot that nobody ordered; two Sparks in the same quarter of an hour is the power | Waits for all of them, wakes the ones that are off, loads the model and asks it something |
+| Heat | See *The brake* | Clocks down, then a pause of the heavy work; if the model alone is too much, it rests until the Spark is cool |
+| Disk | Free space, free files and the pace of the last three days | Deletes what comes back by itself: image builds, unnamed images, old logs, package caches |
+| Memory | Less than 1.2 GB available | Sends cold pages of the services to swap; nothing stops |
+| Internet and the private address | Router, names, internet and Tailscale, each on its own; every published door opened with its certificate | Nothing for the internet; restarts the private network; publishes again a door that has gone |
+| What expires | The key of the Spark and of the phones, the certificates | Tells 30, 14 and 7 days before |
+
+## Calling
+
+With the Hub of the PC around, notices go through it as always. Without it for two hours, or on a trip, they go straight to the phone, with the subscription the phone gave to Faustus: Faustus itself may be what is down. A notice says what happened and what to do and carries the button for it. When the trouble goes away by itself, the notice on the phone changes in silence. Without internet it waits.
+
+Away, one line a day: `Todo bien: el modelo contesta en 0,4 s y la copia de esta noche se puede restaurar.` or what happened and was put right.
+
+## The copy
+
+Every night the data of each app goes to another Spark, in pieces named by their SHA-256: only what changed travels. Databases are copied with SQLite's online copy, so the app keeps working. A copy counts after its proof: every database is rebuilt on the other Spark, opened, checked and counted against the original, and every new piece is read back. Seven nights are kept, and besides them the last one with nothing damaged.
+
+`house_restore` rebuilds and checks the data first, stops the app, changes the folders and starts it; if it does not answer, everything goes back. What there was stays beside it as `data.antes-<date>`. `house_boot_copy` starts the app with a copy in a network of its own, where it can reach nothing.
+
+## The programs on each Spark
+
+`house_install` leaves them in `~/.local/share/prometheus-house` and starts them with cron; `house_uninstall` takes them out.
+
+**The brake** (`house/cool.py`). A Spark that asks for too much power or gets too hot switches off at once, leaves nothing in its log and may not wake over the network. Two things keep it on, and both live inside the machine. A ceiling on the GPU clock, always: the one a service of that Spark sets at boot, else `house_gpu_cap`, else `workshop_gpu_mhz` (2200). And below it, steps: it reads the board every 2 seconds, looks where it will be in 15, and from 92 °C on the board or 84 °C on the GPU lowers the clocks of the GPU (2000, 1700, 1300, 900 MHz) and of the processor (85 to 40 %). In the last step it pauses the heavy work of the workshop folder, which goes on when it cools; while the guard of the [workshop](WORKSHOP.md) is there, pausing is left to it. It never touches the model nor the services, and climbs back slowly. The clocks need `sudo -n`.
+
+**The lookouts** (`house/lookout.py`). The one beside Prometheus restarts it when it stops giving signs of life. The ones on two other Sparks look for its Spark by all its addresses; if none answers and their own network works, they wake it at 2, 5 and 10 minutes and tell the phone at 30. If there is a program called `relevo` in that folder they call it instead (`relevo off|back`, with the facts as JSON on its input) and, when it answers 0, leave the telling to it.
+
+## Working on the machines
+
+`house_hold` with some minutes before an update or before stopping something by hand: nothing is repaired nor told until then. Closing Prometheus gives the lookouts 20 minutes of courtesy.

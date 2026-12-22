@@ -93,6 +93,18 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "thermal_resume_c": 82.0,        # GPU temperature at or under which a hot Spark may go back to full pace
     "thermal_slow_c": 88.0,          # from here: one piece of work at a time
     "thermal_pause_c": 92.0,         # from here: start nothing and tell a person
+    "house_watch": True,             # look after the Sparks, the model and the family's services, and put right what fails (docs/HOUSE.md)
+    "house_mode": "auto",            # away or home; auto: away without the Hub of the PC for two hours, or on a trip
+    "house_lang": "es",              # language of what is sent to the phone: es, en
+    "house_ask_min": 10,             # minutes between two questions to the model
+    "house_copy": True,              # copy every night the data of the apps that live on a Spark to another one, and prove it can be restored
+    "house_copy_at": "04:30",
+    "house_copy_to": "",             # the Spark that keeps the copies; empty = the one with most room
+    "house_copy_keep": 7,            # nights kept
+    "house_copy_skip": [],           # more names of files and folders to leave out
+    "house_report": "away",          # the line of the day on the phone: away, always, never
+    "house_report_at": "09:00",
+    "house_gpu_cap": {},             # {spark: MHz}: the top GPU clock of that Spark, instead of workshop_gpu_mhz; it is put back after every restart
     "energy_price_kwh": 0.0,         # price of a kWh to show what the Sparks cost in the history page; 0 = do not show
     "router_advertise": "auto",      # offer the request router (/router/v1) in the endpoint catalog: auto (models with 2+ replicas), always, never
     "router_extra": [],              # replicas that are not Spark recipes (a server on the PC): [{name, base_url, models, served}]
@@ -148,6 +160,10 @@ class Config:
     @property
     def history_path(self) -> Path:
         return self.data_dir / "history.sqlite3"
+
+    @property
+    def house_path(self) -> Path:
+        return self.data_dir / "house.json"
 
     @property
     def workshop_path(self) -> Path:
@@ -227,6 +243,7 @@ class Settings:
             data["ssh_timeout_s"] = min(max(float(data["ssh_timeout_s"]), 2.0), 60.0)
             data["client_names"] = normalize_client_names(data["client_names"])
             data["workshop_dir"] = normalize_workshop_dir(data["workshop_dir"])
+            normalize_house(data, ids, changes)
             data["xid_watch"] = bool(data["xid_watch"])
             data["xid_notify"] = bool(data["xid_notify"])
             data["xid_interval_s"] = min(max(float(data["xid_interval_s"]), 15.0), 3600.0)
@@ -253,6 +270,31 @@ class Settings:
             self._data = data
             write_json_atomic(self.path, data)
             return copy.deepcopy(data)
+
+
+def normalize_house(data: dict[str, Any], ids: list[str], changes: dict[str, Any]) -> None:
+    if "house_copy_to" not in changes and data["house_copy_to"] not in ids:      # that Spark was removed
+        data["house_copy_to"] = ""
+    if "house_gpu_cap" not in changes:
+        data["house_gpu_cap"] = {k: v for k, v in data["house_gpu_cap"].items() if k in ids}
+    for key in ("house_watch", "house_copy"):
+        data[key] = bool(data[key])
+    for key, choices in (("house_mode", ("auto", "away", "home")), ("house_report", ("away", "always", "never")), ("house_lang", ("es", "en"))):
+        if data[key] not in choices:
+            raise ValueError(f"{key} must be one of: " + ", ".join(choices))
+    for key in ("house_copy_at", "house_report_at"):
+        if not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", str(data[key])):
+            raise ValueError(f"{key} must be a time such as 04:30")
+    data["house_ask_min"] = int(min(max(int(data["house_ask_min"]), 2), 240))
+    data["house_copy_keep"] = int(min(max(int(data["house_copy_keep"]), 1), 60))
+    if data["house_copy_to"] and data["house_copy_to"] not in ids:
+        raise ValueError(f"house_copy_to: unknown Spark {data['house_copy_to']!r}")
+    if not isinstance(data["house_copy_skip"], list) or not all(isinstance(x, str) and x.strip() for x in data["house_copy_skip"]):
+        raise ValueError("house_copy_skip must be a list of names")
+    caps = data["house_gpu_cap"]
+    if not isinstance(caps, dict) or any(k not in ids for k in caps):
+        raise ValueError("house_gpu_cap must be {spark id: MHz}")
+    data["house_gpu_cap"] = {k: int(min(max(int(v), 500), 4000)) for k, v in caps.items() if v}
 
 
 def normalize_workshop_dir(value: Any) -> str:

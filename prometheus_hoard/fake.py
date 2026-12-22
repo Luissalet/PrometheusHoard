@@ -127,6 +127,10 @@ class FakeWorld:
         self.throttled: set[str] = set()             # nodes whose GPU says it lowers its clocks because of heat
         self.workshop: dict[str, dict[str, Any]] = {}   # node -> {state, uses, notice, bell}: what the invented workshop folders hold
         self.mute = False                            # the invented model is up but does not answer the workshop's question
+        self.mood = ""                               # what is wrong with the invented model's answers: garbage, silent, wrong
+        self.asked: list[str] = []                   # what each question of the house got
+        self.pushes: list[dict[str, Any]] = []       # messages the invented phone has received
+        self.home: dict[str, Any] = {}               # what the invented family says of itself, over the defaults (see _op_house)
         self._streams = 0                            # streaming completions in flight, to slow the invented decode down
 
     recipe_source = None   # set by the app: a callable returning the recipes (name, port, nodes, served_model_name, max_model_len)
@@ -175,6 +179,20 @@ class FakeWorld:
         if code != 200 or self.mute:
             return {"ok": False, "error": "no answer (demo)"}
         return {"ok": True, "text": "listo", "seconds": 0.4}
+
+    def quiz(self, base_url: str, model: str, **_: Any) -> dict[str, Any]:
+        """The answer of the invented model to the question of the house: ``mood`` is what is wrong with it, "" when nothing is."""
+        code, _body = self.http(base_url + "/models")
+        kind = "refused" if code != 200 else self.mood or "ok"
+        self.asked.append(kind)
+        return {"kind": kind, "text": "85" if kind == "ok" else "", "first_s": 0.3, "seconds": 0.4, "tokens": 2, "expected": "85", **({} if kind == "ok" else {"error": f"{kind} (demo)"})}
+
+    def phone(self, keys: dict[str, Any], message: dict[str, Any], **how: Any) -> dict[str, Any]:
+        """The invented phone keeps what it gets; without internet it gets nothing."""
+        if self.home.get("net") is False:
+            return {"ok": False, "offline": True, "results": [{"phone": "demo", "ok": False, "status": 0, "gone": False}]}
+        self.pushes.append({**message, **how})
+        return {"ok": True, "offline": False, "results": [{"phone": "demo", "ok": True, "status": 201, "gone": False}]}
 
     # ------------------------------------------------------------------ chat completions (the speed card)
     def speed_transport(self) -> Any:
@@ -587,6 +605,49 @@ class FakeTransport:
                                                 "labels": "", "ports": "", "command": ""} for r, n in self.world.serving.items() if self.node_id in n],
             "docker": True,
         }
+
+    def _op_house(self, args: dict[str, Any]) -> Any:
+        """The family's services on the third invented Spark, and what the house does to them."""
+        home, now, lives = self.world.home, time.time(), self.node_id == "spark3"
+        units = home.setdefault("units", {})
+        op = args.get("op", "look")
+        if op == "mend":
+            home.setdefault("mended", []).append((self.node_id, args.get("what"), args.get("unit", "")))
+            if args.get("what") in ("restart", "start") and not home.get("stubborn"):
+                units[args["unit"]] = {"since": now - 600}
+            if args.get("what") == "door" and not home.get("stubborn"):
+                home.pop("door", None)
+            return {"ok": True, "error": "", "freed": 0}
+        if op == "clean":
+            if args.get("do"):
+                home.setdefault("mended", []).append((self.node_id, "clean", ""))
+            return {"rows": [{"id": "builds", "bytes": 12_000_000_000}], "bytes": 12_000_000_000, "done": bool(args.get("do"))}
+        if op == "sizes":
+            return {"rows": {"~/models/demo": 150_000_000_000}, "complete": True}
+        if op == "pulse":
+            home.setdefault("pulses", []).append((self.node_id, args["pulse"]))
+            return {"ok": True}
+        services = []
+        for name, title, port, memory in (("faustus", "Faustus", 7000, 1_900_000_000), ("hermes", "Hermes's Hoard", 5221, 420_000_000), ("prometheus", "Prometheus's Hoard", 5205, 180_000_000)) if lives else ():
+            row = {"id": name, "title": title, "state": "active", "sub": "running", "result": "success", "restarts": 0, "pid": 100 + port, "memory": memory, "swap": 0, "memory_max": 6 * 2**30, "exit": 0,
+                   "since": now - 86_400, "stopped": None, "enabled": "enabled", "folder": f"{HOME}/family/{name}", "cmd": [], "env": {}, "port": port, "health": {"code": 200, "ms": 9, "json": {}}}
+            services.append({**row, **units.get(name, {})})
+        door = {"state": "Running", "online": True, "name": "spark3.demo.ts.net", "expires": now + 140 * 86_400, "health": [], "phones": [{"name": "Pixel", "expires": now + 90 * 86_400, "seen": now - 600, "online": True}],
+                "doors": [{"host": "spark3.demo.ts.net", "port": p, "to": f"http://127.0.0.1:{t}", "cert_days": 61.0, "error": ""} for p, t in ((443, 7000), (5205, 5205), (5221, 5221))]}
+        up = now - self.world.started + 3600 if self.node_id not in home.get("booted", {}) else now - home["booted"][self.node_id]
+        total = 4_000_000_000_000
+        out = {"host": f"spark-{self.node_id}", "boot": f"boot-{home.get('booted', {}).get(self.node_id, 0)}", "up_s": up, "clock": {"now": now, "synced": True},
+               "disks": [{"path": "/", "total": total, "free": home.get("free", {}).get(self.node_id, total * 0.6), "files_free": 200_000_000, "files": 240_000_000, "read_only": False}],
+               "heat": {"temp_c": 61.0, "sensor": "demo"}, "memory": {"total": 121 * 1024**3, "available": home.get("available", 9 * 1024**3), "swap_total": 16 * 1024**3, "swap_free": 14 * 1024**3},
+               "services": services, "trip": home.get("trip") if lives else None,
+               "cool": home.get("cool", {}).get(self.node_id, {"level": 0, "board_c": 61.0, "gpu_c": 55.0, "gpu_mhz": None, "cpu_share": 1.0, "clocks": True, "since": None, "last": None, "peak_c": 61.0, "at": now, "paused": 0, "alive": True})}
+        if args.get("boot") and args["boot"] != out["boot"]:
+            out["last_end"] = {"ordered": False, "at": now - up - 30}
+        if args.get("net"):
+            online = home.get("net") is not False
+            out["net"] = {"gateway": "198.51.100.1", "router": True, "names": online, "internet": online, "phone": online}
+            out["door"] = {**door, **home.get("door", {})} if lives else None
+        return out
 
     def _desk(self) -> dict[str, Any]:
         return self.world.desktop.setdefault(self.node_id, {"installed": False, "running": False, "password": "", "viewers": 0})

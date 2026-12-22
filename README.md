@@ -42,6 +42,12 @@ It is one app of the Hoard family. Run it on its own or from the Hoard Hub. It p
 - **Recipes**: a folder with `recipe.json` and the scripts that start and stop a server (`start.sh`, `stop.sh`, optional `health.sh` and `logs.sh`). **Check load** shows free memory and any shortfall per Spark, identifies conflicting recipes and external servers and flags conflicts with the default chat recipe. It uses the latest readings without reserving resources. Loading copies the folder to each Spark it uses, starts it as a detached job and waits until the head answers on its port; conflicts with another loaded recipe are reported and the other can be unloaded first. Two recipes can serve the same model name on the same Sparks and port (two checkpoints of one model): only the one that was loaded is shown as running, and loading the other replaces it. Measured recipes show input tokens, generation speed, time to first token and retrieval results from their recorded data.
 - **Recovery**: after a report of a structural problem, the app can reload a managed recipe if each of the two completed canary runs confirms a structural failure and fresh metrics show the server is idle. The reload uses the principal-model lock and a Hub lease. See [recovery](docs/recovery.md).
 
+**With nobody around**
+- **The house**: asks every service of the family and the model for real, restarts what hangs, loads the model again when it does not answer or writes nonsense, and brings everything back after a power cut. It calls the phone only when a person is needed, with the button to press, and away from home sends one line a day. See [the house](docs/HOUSE.md).
+- **Brake against heat**: a small program inside each Spark lowers its clocks as the board gets hot, and pauses the heavy work of the workshop in the last step, before the machine switches itself off.
+- **Nightly copy**: the data of the apps that live on a Spark goes to another one, only what changed, and each copy is proved by rebuilding its databases. An app goes back to any of the last nights and what there was is kept beside it.
+- **Before leaving** (`house_ready`): what has to be true to go away, measured at that moment, and what to do about what is not.
+
 **Power and desktop**
 - Lock, sleep, shut down and restart one Spark or all of them. Waking uses wake-on-LAN with the wired MAC address learnt while the Spark was on. Before sleep, shutdown or restart, the app attempts to unload the affected deployments by default.
 - **Desktop**: from a Spark's page, open and control its XFCE session on a virtual screen over VNC, including from a mobile browser. The built-in noVNC client supports fullscreen, resizing and two-way clipboard for text and images when the browser grants access. Installation is a confirmed job. Drop files on the viewer to upload them to the Spark. The session stops after 30 minutes without a viewer by default.
@@ -103,6 +109,7 @@ The app reads the host computer's SSH configuration (`~/.ssh/config` and its `In
 | Models and jobs | `models_list`, `model_download`, `model_copy`, `model_delete`, `jobs_list`, `job_get`, `job_cancel`, `hf_token_set` |
 | Files | `files_list`, `files_search`, `file_info`, `file_read`, `file_write`, `file_rename`, `files_copy`, `files_move`, `files_transfer`, `files_delete`, `folder_create`, `trash_list`, `trash_restore`, `trash_empty` |
 | Power and desktop | `power`, `spark_exec`, `desktop_status`, `desktop_start`, `desktop_stop`, `desktop_install`, `desktop_clipboard_get`, `desktop_clipboard_set` |
+| The house | `house_status`, `house_act`, `house_ready`, `house_hold`, `house_reload_model`, `house_copy_now`, `house_copies`, `house_restore`, `house_boot_copy`, `house_install`, `house_uninstall`, `house_phone_test`, `house_phone_seen` |
 | Settings | `settings_get`, `settings_set` |
 
 - **Copilot**: a floating Faustus button opens the assistant in a side panel. It is told which Spark, deployments and settings are open and any unsaved fields (the model-hub token and file contents are never sent); the view reloads in place after each turn and settings send only the fields you changed (`nodes_patch`, `nodes_remove`).

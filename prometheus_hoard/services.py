@@ -30,6 +30,7 @@ from .serving import Serving
 from .speedcard import SpeedCards
 from .transport import run_script
 from . import APP_ID
+from .house import House
 from .workshop import Tasks, Workshop
 from .xidwatch import XidWatch
 
@@ -96,6 +97,7 @@ class Services:
                                  notify=None if self.world is not None else self._notify,
                                  **({"ask": self.world.ask, "sleep": self.recipes.sleep} if self.world is not None else {}))
         self.tasks = Tasks(self.workshop, self.jobs, self.files, config.tasks_path, config.data_dir / "workshop" / "in")
+        self.house = House(self, config.house_path, **({"asker": self.world.quiz, "sleep": self.recipes.sleep, "sender": self.world.phone, "hub": None, "here": "spark-spark3"} if self.world is not None else {}))
         self._bg: Optional[threading.Thread] = None
         self._stop = threading.Event()
 
@@ -112,6 +114,7 @@ class Services:
         self.clients.start()
         self.xid.start()
         self.workshop.start()
+        self.house.start()
         self._stop.clear()
         self._bg = threading.Thread(target=self._housekeeping, name="prometheus-housekeeping", daemon=True)
         self._bg.start()
@@ -135,7 +138,7 @@ class Services:
 
     def stop(self) -> None:
         self._stop.set()
-        steps = (self.workshop.close_app, self.recovery.close, self.xid.stop, self.clients.stop, self.serving.stop,
+        steps = (self.house.close, self.workshop.close_app, self.recovery.close, self.xid.stop, self.clients.stop, self.serving.stop,
                  self.cluster.stop, self.recipes.close, self.metrics.close)
         with ExitStack() as cleanup:
             for close in reversed(steps):
