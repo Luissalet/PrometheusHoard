@@ -28,8 +28,8 @@ export function Activity({ data }) {
   }, [data]);
   return data.activity?.map(({ recipe, running, waiting }) => (
     <p key={recipe} className="help break-anywhere">
-      <a className="btn-link" href={servingHref(recipe)}>{t("nav_serving")}, {recipe}</a>
-      {", "}{expired ? t("compare_expired") : running == null && waiting == null ? t("compare_unknown") :
+      <a className="btn-link" href={servingHref(recipe)}>{t("nav_serving")} · {recipe}</a>
+      {" · "}{expired ? t("compare_expired") : running == null && waiting == null ? t("compare_unknown") :
         t("compare_counts", { running: running ?? "?", waiting: waiting ?? "?" })}
     </p>
   ));
@@ -95,16 +95,16 @@ export default function DeploymentOptions() {
           {matches.map((r) => (
             <article key={r.recipe} className="panel min-w-0 space-y-2 break-anywhere">
               <h3><a className="btn-link" href={recipeHref(r.recipe)}>{r.title || r.recipe}</a></h3>
-              <p className="help">{r.recipe}, {r.kind}, {t("context")} {ctx(r.max_model_len, lang)}</p>
+              <p className="help">{r.recipe} · {r.kind} · {t("context")} {ctx(r.max_model_len, lang)}</p>
               <div className="flex flex-wrap gap-1">
                 {r.preferred && <Chip className="chip-accent">{t("default_endpoint")}</Chip>}
                 {r.nodes.map((n) => <Chip key={n.id} className={!n.online ? "chip-danger" : ""}>
-                  {n.name}{!n.online ? ", " + t("preview_offline_node") :
+                  {n.name}{!n.online ? " · " + t("preview_offline_node") :
                     r.status !== "running" && n.shortfall_bytes > 0 &&
-                    ", " + t("preview_deficit", { value: num(Math.ceil(n.shortfall_bytes / 1e8) / 10, 1, lang) + " GB" })}
+                    " · " + t("preview_deficit", { value: num(Math.ceil(n.shortfall_bytes / 1e8) / 10, 1, lang) + " GB" })}
                 </Chip>)}
               </div>
-              <p className="help">{t("memory_per_spark")}, {r.memory_gb ? r.memory_gb + " GB" : t("sv_no_data")}</p>
+              <p className="help">{t("memory_per_spark")} · {r.memory_gb ? r.memory_gb + " GB" : t("sv_no_data")}</p>
               <strong className="block">{t("preview_" + r.status)}</strong>
               {r.preferred_conflict && <p className="banner banner-warn">{t("preview_preferred", { name: r.preferred_conflict })}</p>}
               {r.external_conflicts.length > 0 && <p className="banner banner-warn">{t("preview_external", { names: r.external_conflicts.join(", ") })}</p>}

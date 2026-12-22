@@ -72,7 +72,7 @@ export default function RouterPanel() {
                   <span className="break-all">{c.title}</span>
                   {best && <Chip className="chip-accent">{t("rt_best")}</Chip>}
                   {!c.up && <Chip className="chip-amber">{t("rt_down")}</Chip>}
-                  <span className="help">{t("rt_score", { n: num(c.score, 2, lang) })}, {c.why}</span>
+                  <span className="help">{t("rt_score", { n: num(c.score, 2, lang) })} · {c.why}</span>
                   <span className="help">{t("rt_sent", st)}</span>
                 </li>
               );
@@ -94,7 +94,7 @@ export default function RouterPanel() {
         </ul>
         <form className="flex flex-wrap items-end gap-2" onSubmit={add}>
           <input className="input" required aria-label={t("rt_name")} placeholder={t("rt_name")} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
-          <input className="input" required aria-label="base_url" placeholder="http://192.168.0.54:8080/v1" value={form.base_url} onChange={(e) => setForm({ ...form, base_url: e.target.value })} />
+          <input className="input" required aria-label="base_url" placeholder="http://192.168.0.140:8080/v1" value={form.base_url} onChange={(e) => setForm({ ...form, base_url: e.target.value })} />
           <input className="input" required aria-label={t("rt_models")} placeholder={t("rt_models")} value={form.models} onChange={(e) => setForm({ ...form, models: e.target.value })} />
           <input className="input" aria-label={t("rt_served")} placeholder={t("rt_served")} value={form.served} onChange={(e) => setForm({ ...form, served: e.target.value })} />
           <button type="submit" className="btn btn-sm" disabled={busy}>{t("rt_add")}</button>
@@ -106,8 +106,8 @@ export default function RouterPanel() {
           <summary>{t("rt_recent")}</summary>
           <ul className="help space-y-1">
             {data.decisions.map((d, i) => (
-              <li key={i}>{shortTime(d.t, lang)}, <span className="mono">{d.model}</span> → <b>{d.to}</b>, {d.why}
-                {d.skipped && d.skipped.length ? `, ${t("rt_skipped", { list: d.skipped.join(", ") })}` : ""}</li>
+              <li key={i}>{shortTime(d.t, lang)} · <span className="mono">{d.model}</span> → <b>{d.to}</b> · {d.why}
+                {d.skipped && d.skipped.length ? ` · ${t("rt_skipped", { list: d.skipped.join(", ") })}` : ""}</li>
             ))}
           </ul>
         </details>

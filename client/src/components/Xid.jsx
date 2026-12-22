@@ -26,8 +26,8 @@ export default function XidPanel() {
       <section className="xid xid-quiet" aria-label={t("xid_title")}>
         <span className="dot" style={{ background: unreadable.length ? "var(--warn)" : "var(--ok)" }} />
         <span className="help">
-          <b>{t("xid_title")}</b>, {t("xid_none", { n: watched })}
-          {unreadable.length > 0 && `, ${t("xid_unreadable", { names: unreadable.join(", ") })}`}
+          <b>{t("xid_title")}</b> · {t("xid_none", { n: watched })}
+          {unreadable.length > 0 && ` · ${t("xid_unreadable", { names: unreadable.join(", ") })}`}
         </span>
       </section>
     );

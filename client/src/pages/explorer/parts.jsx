@@ -105,7 +105,7 @@ export function Preview({ node, entry, entries, writable, onOpen, onSaved, onClo
         <KindIcon kind={entry.kind} size={22} />
         <div className="min-w-0 flex-1">
           <div className="preview-name">{entry.name}</div>
-          <div className="help">{typeLabel(entry, t)}{!entry.dir && `, ${bytes(entry.size, lang)}`}</div>
+          <div className="help">{typeLabel(entry, t)}{!entry.dir && ` · ${bytes(entry.size, lang)}`}</div>
         </div>
         {home && <FamilyCopy address={fileAddress(entry.dir ? "folder" : "file", node, entry.path, home)} />}
         {onClose && <button type="button" className="btn btn-sm btn-icon btn-ghost" onClick={onClose} aria-label={t("close_preview")}><Icon d={ICONS.close} size={14} /></button>}
@@ -180,7 +180,7 @@ export function Properties({ node, nodeName, entries, onClose }) {
             <div className="min-w-0"><div className="font-semibold" style={{ overflowWrap: "anywhere" }}>{one.name}</div><div className="help">{typeLabel(one, t)}</div></div>
           </div>
           <dl className="props">
-            <div className="prop"><dt>{t("location")}</dt><dd className="mono">{nodeName}, {dirname(one.path)}</dd></div>
+            <div className="prop"><dt>{t("location")}</dt><dd className="mono">{nodeName} · {dirname(one.path)}</dd></div>
             <div className="prop"><dt>{t("col_size")}</dt><dd>
               {one.dir ? (info.loading ? <span className="inline-flex items-center gap-2"><Spinner />{t("calculating")}</span> : d?.bytes != null ? <>{bytes(d.bytes, lang)} <span className="help">({num(d.bytes, 0, lang)} B)</span></> : "—")
                 : <>{bytes(one.size, lang)} <span className="help">({num(one.size, 0, lang)} B)</span></>}
@@ -196,7 +196,7 @@ export function Properties({ node, nodeName, entries, onClose }) {
         <dl className="props">
           <div className="prop"><dt>{t("contents")}</dt><dd>{t("n_files_folders", { files: entries.filter((e) => !e.dir).length, folders: entries.filter((e) => e.dir).length })}</dd></div>
           <div className="prop"><dt>{t("size_files")}</dt><dd>{bytes(entries.filter((e) => !e.dir).reduce((s, e) => s + (e.size || 0), 0), lang)}</dd></div>
-          <div className="prop"><dt>{t("location")}</dt><dd className="mono">{nodeName}, {dirname(entries[0]?.path)}</dd></div>
+          <div className="prop"><dt>{t("location")}</dt><dd className="mono">{nodeName} · {dirname(entries[0]?.path)}</dd></div>
         </dl>
       )}
     </Modal>
@@ -296,7 +296,7 @@ export function TrashView({ node, nodeName }) {
                   <span className="min-w-0">
                     <span className="flex items-center gap-2 min-w-0"><KindIcon kind={i.names.length === 1 ? kindOfName(i.names[0]) : "folder"} size={16} /><span style={{ overflowWrap: "anywhere" }}>{i.names.join(", ") || i.id}</span></span>
                     <span className="block help mono" style={{ overflowWrap: "anywhere" }}>{dirname(i.origin)}</span>
-                    <span className="block help">{clock(i.deleted, lang)}, {bytes(i.bytes, lang)}</span>
+                    <span className="block help">{clock(i.deleted, lang)} · {bytes(i.bytes, lang)}</span>
                   </span>
                 </div>
               ))}

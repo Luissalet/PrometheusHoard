@@ -7,14 +7,12 @@ import { Sparkline, niceMax } from "../components/charts.jsx";
 import { useCopilotRefresh, usePoll } from "../components/hooks.js";
 import { FamilyCopy, useFamilyArrival } from "../components/Family.jsx";
 import { historyHref, recipeHref } from "../components/DeploymentOptions.jsx";
-import { openDialog } from "../components/dialogs.js";
 import Clients from "../components/Clients.jsx";
 import RouterPanel from "../components/Router.jsx";
 import SpeedPanel from "../components/Speed.jsx";
 import XidPanel from "../components/Xid.jsx";
 
-const INK = "var(--hoard-tinta-2)";
-const C = { decode: INK, prefill: INK, running: INK, kv: INK };
+const C = { decode: "var(--hoard-accent)", prefill: "#5aa9e6", running: "#e0a84a", kv: "#b48ef0" };
 
 const has = (v) => v !== null && v !== undefined;
 
@@ -39,39 +37,47 @@ export default function Sirviendo() {
   const total = data.totals || {};
   return (
     <div className="space-y-6">
-      <h1 className="sr-only">{t("sv_title")}</h1>
-      {total.generation_tokens > 0 && <p className="min-w-0 help">{t("sv_total", { n: compact(total.generation_tokens, lang), when: clock(total.since, lang) })}</p>}
+      <header className="page-head">
+        <div className="min-w-0">
+          <h1>{t("sv_title")}</h1>
+          <p className="help">{t("sv_help")}</p>
+        </div>
+        <div className="kpi serve-total" title={t("sv_served_since", { when: clock(total.since, lang) })}>
+          <span>{t("sv_served_total")}</span>
+          <b className="num">{compact(total.generation_tokens, lang)}</b>
+          <span className="help">{t("sv_served_since", { when: clock(total.since, lang) })}</span>
+        </div>
+      </header>
 
       {load.error && <ErrorBox error={load.error} onRetry={load.reload} />}
 
-      {recipe && !target && <div className="panel space-y-2 break-anywhere" tabIndex={-1} ref={titleRef}>
-        <p>{t("compare_missing", { name: recipe })}</p>
-        <a className="btn-link" href={historyHref(recipe)}>{t("incident_incidents")}</a>
-      </div>}
-
-      {!eps.length ? (
-        <Empty icon={ICONS.activity} title={t("sv_empty_title")} action={<button type="button" className="btn btn-primary" onClick={() => openDialog("load")}>{t("load_model")}</button>} />
-      ) : (
-        <div className="serve-grid">
-          {eps.map((e) => <EndpointCard titleRef={target === e ? titleRef : null} key={e.recipe} e={e} onChanged={load.reload} />)}
-        </div>
-      )}
-
-      <XidPanel />
-
-      <section className="space-y-3">
+      <section className="panel space-y-3">
         <button type="button" className="btn btn-sm" aria-expanded={offerOpen} onClick={() => setOfferOpen(!offerOpen)}>
           <span aria-hidden="true">{offerOpen ? "▾" : "▸"}</span>{t("chat_offer")}
         </button>
         {offerOpen && <ChatOffer />}
       </section>
 
-      <section className="space-y-3">
+      <section className="panel space-y-3">
         <button type="button" className="btn btn-sm" aria-expanded={routerOpen} onClick={() => setRouterOpen(!routerOpen)}>
           <span aria-hidden="true">{routerOpen ? "▾" : "▸"}</span>{t("rt_title")}
         </button>
         {routerOpen && <RouterPanel />}
       </section>
+
+      {recipe && !target && <div className="panel space-y-2 break-anywhere" tabIndex={-1} ref={titleRef}>
+        <p>{t("compare_missing", { name: recipe })}</p>
+        <a className="btn-link" href={historyHref(recipe)}>{t("incident_incidents")}</a>
+      </div>}
+      <XidPanel />
+
+      {!eps.length ? (
+        <Empty icon={ICONS.activity} title={t("sv_empty_title")} action={<a className="btn btn-primary" href="#/modelos">{t("go_models")}</a>}>{t("sv_empty_help")}</Empty>
+      ) : (
+        <div className="serve-grid">
+          {eps.map((e) => <EndpointCard titleRef={target === e ? titleRef : null} key={e.recipe} e={e} onChanged={load.reload} />)}
+        </div>
+      )}
     </div>
   );
 }
@@ -141,7 +147,7 @@ function EndpointCard({ e, onChanged, titleRef }) {
   const itl = lag("itl");
 
   return (
-    <article className="serve-card" aria-label={e.title} data-hoard-thing={`hoard://prometheus/serving/${e.recipe}`}>
+    <article className={`serve-card ${failed ? "is-offline" : ""}`} aria-label={e.title}>
       <header className="serve-head">
         <span className="dot" style={{ background: failed ? "var(--danger)" : e.ok ? "var(--ok)" : "var(--hoard-text-dim)" }} />
         <div className="min-w-0 flex-1">
@@ -199,17 +205,17 @@ function EndpointCard({ e, onChanged, titleRef }) {
               chart={<Sparkline series={[{ data: col("kv_pct"), color: C.kv }]} max={100} label={t("sv_kv")} />} />
             {has(now.tokens_per_step) ? (
               <Metric label={t("sv_spec")} color={C.decode} value={`× ${num(now.tokens_per_step, 2, lang)}`}
-                sub={<>{t("sv_spec_sub", { pct: has(now.acceptance) ? `${num(now.acceptance, 1, lang)} %` : "—" })}{now.spec_cumulative ? `, ${t("sv_spec_all")}` : ""}</>} />
+                sub={<>{t("sv_spec_sub", { pct: has(now.acceptance) ? `${num(now.acceptance, 1, lang)} %` : "—" })}{now.spec_cumulative ? ` · ${t("sv_spec_all")}` : ""}</>} />
             ) : null}
             {ttft && (
               <Metric label={t("sv_ttft")} color={C.prefill} value={latency(ttft.p50, lang)}
-                sub={`${t("sv_median")}, ${t("sv_p95", { value: latency(ttft.p95, lang) })}, ${ttft.cumulative ? t("sv_all_time") : t("sv_last_5")}`} />
+                sub={`${t("sv_median")} · ${t("sv_p95", { value: latency(ttft.p95, lang) })} · ${ttft.cumulative ? t("sv_all_time") : t("sv_last_5")}`} />
             )}
             {itl && (
               <Metric label={t("sv_itl")} color={C.running} value={latency(itl.p50, lang)}
-                sub={[`${t("sv_median")}, ${t("sv_p95", { value: latency(itl.p95, lang) })}`,
+                sub={[`${t("sv_median")} · ${t("sv_p95", { value: latency(itl.p95, lang) })}`,
                   has(lat.stream_tps) && t("sv_per_stream", { n: num(lat.stream_tps, 1, lang) }),
-                  itl.cumulative ? t("sv_all_time") : t("sv_last_5")].filter(Boolean).join(", ")} />
+                  itl.cumulative ? t("sv_all_time") : t("sv_last_5")].filter(Boolean).join(" · ")} />
             )}
           </div>
         </>

@@ -500,7 +500,7 @@ export default function Archivos({ param, query }) {
         )}
         <span className="xp-name"><KindIcon kind={e.kind} size={18} />{e.link && <span className="xp-link" aria-hidden="true">↗</span>}{nameEl}
           {search && <span className="xp-where help mono">{data?.home && dirname(e.path).startsWith(data.home) ? `~${dirname(e.path).slice(data.home.length)}` : dirname(e.path)}</span>}
-          {narrow && <span className="xp-sub help">{clock(e.mtime, lang)}{!e.dir ? `, ${bytes(e.size, lang)}` : ""}</span>}
+          {narrow && <span className="xp-sub help">{clock(e.mtime, lang)}{!e.dir ? ` · ${bytes(e.size, lang)}` : ""}</span>}
         </span>
         {!narrow && <span className="xp-cell xp-c-date help">{clock(e.mtime, lang)}</span>}
         {!narrow && <span className="xp-cell xp-c-type help trunc">{typeLabel(e, t)}</span>}
@@ -638,7 +638,7 @@ export default function Archivos({ param, query }) {
               {listing.error ? (
                 <div className="p-4 space-y-3">
                   <ErrorBox error={listing.error} onRetry={listing.reload} />
-                  <button type="button" className="btn" onClick={() => { go(node, "~"); listing.reload(); }}><Icon d={ICONS.home} size={15} />{t("go_home")}</button>
+                  <button type="button" className="btn" onClick={() => go(node, "~")}><Icon d={ICONS.home} size={15} />{t("go_home")}</button>
                 </div>
               ) : (listing.loading && !data) || search?.loading ? (
                 <div className="p-4 help flex items-center gap-2"><Spinner />{search?.loading ? t("searching") : t("loading")}</div>
@@ -671,7 +671,7 @@ export default function Archivos({ param, query }) {
       {view === "files" && (
         <div className="statusbar">
           <span>{search ? t("n_results", { n: entries.length }) : t("n_items", { n: entries.length })}</span>
-          {selected.length > 0 && <span>{t("n_selected", { n: selected.length })}{selSize ? `, ${bytes(selSize, lang)}` : ""}</span>}
+          {selected.length > 0 && <span>{t("n_selected", { n: selected.length })}{selSize ? ` · ${bytes(selSize, lang)}` : ""}</span>}
           {clip && <span className="hide-sm">{t(clip.mode === "cut" ? "clip_state_cut" : "clip_state_copy", { n: clip.paths.length })}</span>}
           <span className="flex-1" />
           {upload && (

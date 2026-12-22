@@ -139,28 +139,3 @@ export const ext = (name) => {
   const i = (name || "").lastIndexOf(".");
   return i > 0 ? name.slice(i + 1).toLowerCase() : "";
 };
-
-/** "14:32" */
-export const hourMinute = (ts, lang) => (ts ? new Date(ts * 1000).toLocaleTimeString(locale(lang), { hour: "2-digit", minute: "2-digit" }) : "—");
-
-/** A time to come as short as it can be: "07:00" today, "mié 07:00" this week, "24 ene 07:00" later. */
-export function when(ts, lang, now = new Date()) {
-  if (!ts) return "—";
-  const d = new Date(ts * 1000);
-  const days = Math.round((new Date(d).setHours(0, 0, 0, 0) - new Date(now).setHours(0, 0, 0, 0)) / 86400000);
-  if (days === 0) return hourMinute(ts, lang);
-  const day = Math.abs(days) < 7 ? { weekday: "short" } : { day: "numeric", month: "short" };
-  return `${d.toLocaleDateString(locale(lang), day)} ${hourMinute(ts, lang)}`;
-}
-
-// A <input type="datetime-local"> speaks local time without a zone.
-export function toLocal(ts) {
-  const d = new Date(ts * 1000);
-  const two = (n) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}T${two(d.getHours())}:${two(d.getMinutes())}`;
-}
-export const fromLocal = (text) => new Date(text).getTime() / 1000;
-
-/** A recipe is called by the first part of its title; the rest («3 Sparks, 1M») is a detail. */
-export const shortName = (title) => String(title || "").split(" · ")[0];
-export const nameDetail = (title) => String(title || "").split(" · ").slice(1).join(", ");

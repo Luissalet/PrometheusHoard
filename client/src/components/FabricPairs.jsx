@@ -22,8 +22,8 @@ export function FabricSnapshot({ data, queriedAt, nodes }) {
     <p className="help">{t("fabric_queried", { at:new Date(queriedAt).toLocaleString(locale(lang)) })}</p>
     {data.pairs.length ? <ul className="fabric-pairs">{data.pairs.map(pair =>
       <li key={`${pair.a}/${pair.b}`}>
-        <h3>{name(pair.a)}, {name(pair.b)}</h3>
-        <p className="help mono">{pair.a}, {pair.b}</p>
+        <h3>{name(pair.a)} · {name(pair.b)}</h3>
+        <p className="help mono">{pair.a} · {pair.b}</p>
         <div className="fabric-directions">
           <Direction from={name(pair.a)} to={name(pair.b)} address={pair.ip_b_from_a} />
           <Direction from={name(pair.b)} to={name(pair.a)} address={pair.ip_a_from_b} />
@@ -42,7 +42,7 @@ export function FabricSnapshot({ data, queriedAt, nodes }) {
               <span>{link.up == null ? t("fabric_unknown") : t(link.up ? "link_up" : "link_down")}</span>
               <span>{t("fabric_reported_speed")}: {link.speed_mbps == null ? t("fabric_unknown") : link.speed_mbps === 0 ? `0 Mb/s` : linkSpeed(link.speed_mbps,lang)}</span>
               <span>MTU: {link.mtu == null ? t("fabric_unknown") : num(link.mtu,0,lang)}</span>
-              <span className="mono">{link.v4?.length ? link.v4.join(", ") : t("fabric_no_ipv4")}</span>
+              <span className="mono">{link.v4?.length ? link.v4.join(" · ") : t("fabric_no_ipv4")}</span>
             </dd>
           </div>)}</dl>}
       </section>)}

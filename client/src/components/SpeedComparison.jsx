@@ -27,7 +27,7 @@ export default function SpeedComparison({ cards, recipe }) {
       selected: { t: selected.t, model: selected.model, settings: selected.settings } } } : null);
   if (!base || !selected) return <p className="help sc-comparison">{t('sc_cmp_need_two')}</p>;
 
-  const label = card => `${clock(card.t, lang)}, ${card.model || t('sc_cmp_unknown')}`;
+  const label = card => `${clock(card.t, lang)} · ${card.model || t('sc_cmp_unknown')}`;
   const value = (reading, unit) => reading === null ? '—' : unit === 'latency' ? latency(reading, lang)
     : unit === 'rate' ? `${num(reading, 1, lang)} ${t('sc_tps')}` : num(reading, 0, lang);
   const conditionValue = reading => reading === undefined || reading === null || reading === '' ? t('sc_cmp_unknown')
@@ -69,7 +69,7 @@ export default function SpeedComparison({ cards, recipe }) {
       </tr>)}</tbody>
     </table>
     <details className="sc-cmp-conditions" open={differences.length > 0}>
-      <summary>{t('sc_cmp_conditions')}{differences.length ? `, ${t('sc_cmp_different')}` : `, ${t('sc_cmp_same')}`}</summary>
+      <summary>{t('sc_cmp_conditions')}{differences.length ? ` · ${t('sc_cmp_different')}` : ` · ${t('sc_cmp_same')}`}</summary>
       <dl>{comparison.conditions.map(condition => <div key={condition.key} className={condition.changed ? 'is-different' : ''}>
         <dt>{t(`sc_cmp_setting_${condition.key}`)}</dt>
         <dd><span>{t('sc_cmp_base')}: </span>{conditionValue(condition.base)}</dd>

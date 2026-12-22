@@ -1,44 +1,33 @@
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { api, onKept } from "./api.js";
+import { api } from "./api.js";
 import { initialLang, makeT, saveLang } from "./i18n.js";
 import { AppContext } from "./context.js";
 import { createSerialPoll } from "./polling.js";
-import { installGestures } from "./gestures.js";
-import { hourMinute } from "./format.js";
 import { ConfirmDialog, Icon, ICONS, Spinner } from "./components/ui.jsx";
 import { useCopilotRefresh } from "./components/hooks.js";
 import Equipo from "./pages/Equipo.jsx";
 import { incidentHref } from "./components/Incidents.jsx";
-import { alertLine } from "./components/alerts.js";
-import { Dialogs } from "./components/Plans.jsx";
-const Spark = lazy(() => import("./pages/Spark.jsx"));
+import Spark from "./pages/Spark.jsx";
 // the remote desktop page carries the VNC client: loaded only when someone opens it
 const Escritorio = lazy(() => import("./pages/Escritorio.jsx"));
-const Sirviendo = lazy(() => import("./pages/Sirviendo.jsx"));
-const Historial = lazy(() => import("./pages/Historial.jsx"));
-const Archivos = lazy(() => import("./pages/Archivos.jsx"));
-const Modelos = lazy(() => import("./pages/Modelos.jsx"));
-const Taller = lazy(() => import("./pages/Taller.jsx"));
-const Vigilancia = lazy(() => import("./pages/Vigilancia.jsx"));
-const Ajustes = lazy(() => import("./pages/Ajustes.jsx"));
+import Sirviendo from "./pages/Sirviendo.jsx";
+import Historial, { alertLine } from "./pages/Historial.jsx";
+import Archivos from "./pages/Archivos.jsx";
+import Modelos from "./pages/Modelos.jsx";
+import Ajustes from "./pages/Ajustes.jsx";
 
 export { useApp } from "./context.js";
 
 const PAGES = [
-  { path: "", key: "nav_cluster", icon: ICONS.computer, component: Equipo, fast: true, tab: true },
+  { path: "", key: "nav_cluster", icon: ICONS.computer, component: Equipo, fast: true },
   { path: "spark", key: "nav_cluster", icon: ICONS.computer, component: Spark, hidden: true, parent: "", fast: true },
   { path: "escritorio", key: "nav_desktop", icon: ICONS.desktop, component: Escritorio, hidden: true, parent: "" },
-  { path: "taller", key: "nav_workshop", icon: ICONS.wrench, component: Taller, tab: true },
-  { path: "modelos", key: "nav_models", icon: ICONS.models, component: Modelos, badge: "work", tab: true },
-  { path: "sirviendo", key: "nav_serving", icon: ICONS.activity, component: Sirviendo, fast: true, tab: true },
-  { path: "vigilancia", key: "nav_watch", icon: ICONS.check, component: Vigilancia, badge: "waits" },
+  { path: "sirviendo", key: "nav_serving", icon: ICONS.activity, component: Sirviendo, fast: true },
   { path: "historial", key: "nav_history", icon: ICONS.clock, component: Historial, badge: "alerts" },
   { path: "archivos", key: "nav_files", icon: ICONS.folder, component: Archivos },
+  { path: "modelos", key: "nav_models", icon: ICONS.models, component: Modelos, badge: "work" },
   { path: "ajustes", key: "nav_settings", icon: ICONS.settings, component: Ajustes },
 ];
-const PROPOSALS = "/api/family/proposals.js";      // served by the app, not part of this build
-const THEME = "M12 4a8 8 0 1 0 0 16zM12 4a8 8 0 0 1 0 16";
-const BURGER = "M4 7h16M4 12h16M4 17h16";
 
 function readHash() {
   const raw = window.location.hash.replace(/^#\/?/, "");
@@ -55,7 +44,7 @@ function useHashRoute() {
     const onChange = () => {
       const next = readHash();
       setRoute((cur) => {
-        if (cur.page !== next.page || cur.param !== next.param) window.scrollTo(0, 0);
+        if (cur.page !== next.page) window.scrollTo(0, 0);
         return next;
       });
     };
@@ -84,30 +73,23 @@ function ToastItem({ toast, onClose }) {
       <div className="min-w-0 flex-1">
         <div>{toast.message}</div>
         {toast.hint && <div className="help">{toast.hint}</div>}
-        {toast.action && (toast.action.run
-          ? <button type="button" className="btn-link" onClick={() => { onClose(toast.id); toast.action.run(); }}>{toast.action.label}</button>
-          : <a className="btn-link" href={toast.action.href} onClick={() => onClose(toast.id)}>{toast.action.label}</a>)}
+        {toast.action && <a className="btn-link" href={toast.action.href} onClick={() => onClose(toast.id)}>{toast.action.label}</a>}
       </div>
       <button type="button" className="btn-icon btn-ghost toast-x" onClick={() => onClose(toast.id)} aria-label="×"><Icon d={ICONS.close} size={13} /></button>
     </div>
   );
 }
 
-function useTheme() {
-  const paint = () => {
-    const light = document.documentElement.dataset.theme === "light";
-    let meta = document.querySelector('meta[name="theme-color"]');
-    if (!meta) { meta = document.createElement("meta"); meta.name = "theme-color"; document.head.append(meta); }
-    meta.content = light ? "#f3f4f2" : "#2a2a29";
-  };
-  useEffect(paint, []);
-  return () => {
-    const root = document.documentElement;
-    const light = root.dataset.theme !== "light";
-    if (light) root.dataset.theme = "light"; else delete root.dataset.theme;
-    try { localStorage.setItem("hoard-theme", light ? "light" : "dark"); } catch { /* it lasts this visit */ }
-    paint();
-  };
+function ClusterLight({ ov, t }) {
+  if (!ov) return null;
+  const c = ov.cluster || {};
+  const color = !c.total ? "var(--muted)" : c.online === c.total ? "var(--ok)" : c.online ? "var(--warn)" : "var(--danger)";
+  return (
+    <div className="flex items-center gap-2 text-[12.5px]" aria-live="polite">
+      <span className="dot" style={{ background: color }} />
+      <span>{t("sparks_online_of", { n: c.online ?? 0, total: c.total ?? 0 })}</span>
+    </div>
+  );
 }
 
 export default function App() {
@@ -117,23 +99,12 @@ export default function App() {
   const [health, setHealth] = useState(null);
   const [ov, setOv] = useState(null);
   const [ovError, setOvError] = useState(null);
-  const [kept, setKept] = useState(0);
   const [toasts, setToasts] = useState([]);
   const [confirmReq, setConfirmReq] = useState(null);
   const [version, setVersion] = useState(0);
-  const [menu, setMenu] = useState(false);
   const confirmResolve = useRef(null);
-  const toggleTheme = useTheme();
 
   useEffect(() => { document.documentElement.lang = lang; }, [lang]);
-  useEffect(() => onKept(setKept), []);
-  useEffect(() => { setMenu(false); }, [route.hash]);
-  useEffect(() => {
-    document.body.classList.toggle("pt-abierto", menu);
-    const onKey = (e) => { if (e.key === "Escape") setMenu(false); };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [menu]);
 
   const refreshOv = useCallback(async () => {
     try {
@@ -152,26 +123,24 @@ export default function App() {
     || (ov.nodes || []).some((n) => !["on", "off", "unknown", "unreachable"].includes(n.power_state))));
   const every = page.fast ? 2000 : busy ? 3000 : 10000;
   useEffect(() => {
-    const poll = createSerialPoll(refreshOv, { intervalMs: every, isHidden: () => document.hidden });
+    const poll = createSerialPoll(refreshOv, {
+      intervalMs: every,
+      isHidden: () => document.hidden,
+    });
     const onVisible = () => poll.wake();
     document.addEventListener("visibilitychange", onVisible);
-    window.addEventListener("online", onVisible);
     return () => {
       poll.stop();
       document.removeEventListener("visibilitychange", onVisible);
-      window.removeEventListener("online", onVisible);
     };
   }, [refreshOv, every]);
-  useEffect(() => { import(/* @vite-ignore */ PROPOSALS).catch(() => {}); }, []);
-  useEffect(() => { document.addEventListener("hoard-proposal-applied", changed); return () => document.removeEventListener("hoard-proposal-applied", changed); }, [changed]);
   useEffect(() => { api.health().then(setHealth).catch(() => {}); }, []);
 
   const closeToast = useCallback((id) => setToasts((list) => list.filter((x) => x.id !== id)), []);
-  const pushToast = useCallback((toast) => setToasts((list) => [...list.filter((x) => x.kind === "error").slice(-1), { ...toast, id: Math.random().toString(36).slice(2) }]), []);
+  const pushToast = useCallback((toast) => setToasts((list) => [...list.slice(-2), { ...toast, id: Math.random().toString(36).slice(2) }]), []);
   const notify = useCallback((message, kind = "ok", action) => pushToast({ message, kind, action }), [pushToast]);
   const errorText = useCallback((error) => {
     if (!error) return "";
-    if (error.code === "network" || error.code === "offline") return t("needs_network");
     const label = error.code && t.has(`err_${error.code}`) ? t(`err_${error.code}`) : "";
     const base = error.message || String(error);
     return label && label !== base ? `${label}: ${base}` : base;
@@ -191,24 +160,17 @@ export default function App() {
   const nodeName = useCallback((id) => (ov?.nodes || []).find((n) => n.id === id)?.name || id, [ov]);
 
   const value = useMemo(() => ({
-    t, lang, setLang: changeLang, health, ov, ovError, kept, refreshOv, changed, version, notify, toastError, errorText, confirm, route, nodeName,
-  }), [t, lang, changeLang, health, ov, ovError, kept, refreshOv, changed, version, notify, toastError, errorText, confirm, route, nodeName]);
-  const latest = useRef(value);
-  latest.current = value;
-  useEffect(() => installGestures(() => latest.current), []);
+    t, lang, setLang: changeLang, health, ov, ovError, refreshOv, changed, version, notify, toastError, errorText, confirm, route, nodeName,
+  }), [t, lang, changeLang, health, ov, ovError, refreshOv, changed, version, notify, toastError, errorText, confirm, route, nodeName]);
 
   const Component = page.component;
   const current = page.hidden ? page.parent : page.path;
-  const alarms = (ov?.alerts?.active || []).filter((a) => !a.expected);
   const badges = {
     work: (ov?.jobs || []).length + (ov?.deployments || []).filter((d) => d.state === "starting" || d.state === "stopping").length,
-    alerts: alarms.length,
-    waits: (ov?.waits || []).length,
+    alerts: (ov?.alerts?.active || []).filter((a) => !a.expected).length,
   };
+  const alarms = (ov?.alerts?.active || []).filter((a) => !a.expected);
   const demo = health?.demo || ov?.demo;
-  const old = kept || (ovError && ov);
-  const count = (p) => { const n = p.badge ? badges[p.badge] : 0; return n > 0 ? <small aria-label={t("badge_n", { n })}>{n > 99 ? "99+" : n}</small> : null; };
-  const where = page.path === "spark" || page.path === "escritorio" ? nodeName(route.param) : t(page.key);
 
   return (
     <AppContext.Provider value={value}>
@@ -218,55 +180,66 @@ export default function App() {
         main.focus({ preventScroll: true });
         main.scrollIntoView();
       }}>{t("skip")}</a>
-      <div className="pt">
-        <header className="pt-top h-barra h-arriba">
-          {page.hidden
-            ? <a className="h-btn h-btn-0 h-btn-i pt-menu" href="#/" aria-label={t("nav_cluster")}><Icon d={ICONS.back} size={18} /></a>
-            : <button type="button" className="h-btn h-btn-0 h-btn-i pt-menu" aria-label={t("sections")} aria-expanded={menu} aria-controls="pt-lado" onClick={() => setMenu(!menu)}><Icon d={BURGER} size={18} /></button>}
-          <a className="pt-marca" href="#/"><i className="h-canal" /><b>Prometheus</b></a>
-          <b className="pt-donde">{where}</b>
-          <button type="button" className="pt-buscar h-campo" aria-label={t("search_all")} onClick={() => window.hoardGestures?.palette?.({})}>
-            <Icon d={ICONS.search} size={15} /><span className="h-crece">{t("search_all")}</span><kbd className="h-tecl">Ctrl K</kbd>
-          </button>
-          {old && ov && <span className="pt-red" role="status">{kept ? t("no_network_since", { time: hourMinute(kept / 1000, lang) }) : t("no_answer")}</span>}
-          <button type="button" className="h-btn h-btn-0 h-btn-i pt-tema" aria-label={t("light_dark")} title={t("light_dark")} onClick={toggleTheme}><Icon d={THEME} size={18} /></button>
-        </header>
-        <nav className="pt-lado h-panel" id="pt-lado" aria-label={t("sections")}>
-          {PAGES.filter((p) => !p.hidden).map((p) => (
-            <a key={p.path} href={`#/${p.path}`} className="h-fila" aria-current={p.path === current ? "true" : undefined} onClick={() => setMenu(false)}>
-              <span className="h-crece">{t(p.key)}</span>{count(p)}
-            </a>
-          ))}
-          <div className="pt-fin">
-            <button type="button" className="btn-link" onClick={() => changeLang(lang === "es" ? "en" : "es")}>{t("language")}</button>
-            {health?.version && <span>{health.version}</span>}
-            {demo && <span className="chip chip-amber">{t("demo_short")}</span>}
+      <div className="min-h-dvh md:grid md:grid-cols-[220px_minmax(0,1fr)]">
+        <aside className="sticky top-0 z-30 border-b md:flex md:h-dvh md:flex-col md:self-start md:border-b-0 md:border-r">
+          <div className="brand">
+            <img src="/icon-192.png" alt="" width="32" height="32" />
+            <div className="min-w-0">Prometheus's Hoard<small>{t("subtitle")}</small></div>
+            <div className="ml-auto flex items-center gap-2 md:hidden">
+              {demo && <span className="chip chip-amber">{t("demo_short")}</span>}
+              <button type="button" className="btn btn-sm" onClick={() => changeLang(lang === "es" ? "en" : "es")} aria-label={t("language_label")}>{lang === "es" ? "EN" : "ES"}</button>
+            </div>
           </div>
-        </nav>
-        <main id="main" tabIndex={-1} className={route.page === "archivos" ? "main-explorer" : ""}>
+          <nav aria-label={t("sections")} className="mainnav">
+            {PAGES.filter((p) => !p.hidden).map((p) => {
+              const n = p.badge ? badges[p.badge] : 0;
+              return (
+                <a key={p.path} href={`#/${p.path}`} className="nav-link shrink-0" aria-current={p.path === current ? "page" : undefined}>
+                  <Icon d={p.icon} />
+                  <span>{t(p.key)}</span>
+                  {n > 0 && <span className="nav-badge" aria-label={t("badge_n", { n })}>{n > 99 ? "99+" : n}</span>}
+                </a>
+              );
+            })}
+          </nav>
+          <div className="hidden flex-1 md:block" />
+          <div className="hidden space-y-3 border-t px-4 py-3 md:block" style={{ borderColor: "var(--line)" }}>
+            <ClusterLight ov={ov} t={t} />
+            {demo && <span className="chip chip-amber">{t("demo_on")}</span>}
+            <div className="flex items-center gap-2">
+              <button type="button" className="btn btn-sm" onClick={() => changeLang(lang === "es" ? "en" : "es")}>{t("language")}</button>
+              {health?.version && <span className="help">v{health.version}</span>}
+            </div>
+          </div>
+        </aside>
+        <main id="main" tabIndex={-1} className={`min-w-0 ${route.page === "archivos" ? "main-explorer" : "px-4 py-4 md:px-7 md:py-6"}`}>
           {ovError && !ov && (
             <div className="banner banner-danger mb-4" role="alert">
-              {t("unreachable")}. <button type="button" className="btn-link" onClick={refreshOv}>{t("retry")}</button>
+              {t("unreachable")}: {ovError.message}. <button type="button" className="btn-link" onClick={refreshOv}>{t("retry")}</button>
             </div>
           )}
-          {alarms.length > 0 && !["", "historial", "archivos"].includes(route.page) && (
+          {ovError && ov && route.page !== "archivos" && (
+            <div className="banner banner-warn mb-4" role="status">
+              {t("stale")}: {ovError.message}. <button type="button" className="btn-link" onClick={refreshOv}>{t("retry")}</button>
+            </div>
+          )}
+          {alarms.length > 0 && route.page !== "historial" && route.page !== "archivos" && (
             <div className="banner banner-danger mb-4" role="alert">
-              {alarms.map((a) => <div key={a.id}><a href={incidentHref(a.id)}>{alertLine(a, t, lang)}</a></div>)}
+              {alarms.map((a) => (
+                <div key={a.id}>
+                  <a className="btn-link text-left" href={incidentHref(a.id)}>{alertLine(a, t, lang)}</a>
+                </div>
+              ))}
+              <a className="btn-link" href="#/historial">{t("alert_see")}</a>
             </div>
           )}
           <Suspense fallback={<div className="help flex items-center gap-2"><Spinner /> {t("loading")}</div>}>
-            <Component key={page.path === "spark" || page.path === "escritorio" || page.path === "historial" ? `${page.path}/${route.param}` : page.path} param={route.param} query={route.query} />
+          <Component key={page.path === "spark" || page.path === "escritorio" || page.path === "historial" ? `${page.path}/${route.param}` : page.path} param={route.param} query={route.query} />
           </Suspense>
         </main>
-        <nav className="pt-pie h-barra h-abajo" aria-label={t("destinations")}>
-          {PAGES.filter((p) => p.tab).map((p) => (
-            <a key={p.path} href={`#/${p.path}`} aria-current={p.path === current ? "true" : undefined}><Icon d={p.icon} size={20} />{t(p.key)}{count(p)}</a>
-          ))}
-        </nav>
       </div>
       <div id="family-arrival-status" className="sr-only" role="status" aria-atomic="true" />
       <Toasts toasts={toasts} onClose={closeToast} />
-      <Dialogs />
       <ConfirmDialog request={confirmReq} onClose={closeConfirm} />
     </AppContext.Provider>
   );
