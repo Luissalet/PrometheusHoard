@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="es" data-hoard-app="prometheus" style="--hoard-tono:oklch(.74 .08 61)">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#212120">
+<title>Vigilancia</title>
+<link rel="icon" href="/icon-192.png">
+<link rel="stylesheet" href="/house/ui.css">
+<link rel="stylesheet" href="/house/hoard-theme.css">
+</head>
+<body class="h vg-sola">
+<main id="v"></main>
+<script type="module">
+import { mount } from "/house/ui.js";
+const lang = new URLSearchParams(location.search).get("lang") || (/^en/i.test(navigator.language || "") ? "en" : "es");
+document.documentElement.lang = lang;
+document.title = lang === "en" ? "Watch" : "Vigilancia";
+mount(document.getElementById("v"), { lang, query: new URLSearchParams(location.search) });
+</script>
+</body>
+</html>
