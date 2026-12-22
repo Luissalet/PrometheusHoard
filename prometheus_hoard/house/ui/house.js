@@ -12,6 +12,7 @@ const ES = {
   c_last: "Última copia, {t}, en la {k}", c_none: "Aún no hay ninguna copia", c_run: "Copiando", c_app: "App", c_night: "Hecha", c_size: "Datos", c_sent: "Viajó", c_state: "Restaurable", c_yes: "Comprobada", c_no: "No", c_hurt: "{p} ya estaba dañada", c_left: "Sin poder leer: {p}", c_back: "Volver", c_all: "Todas las noches", c_ask: "{a} vuelve a como estaba {t}. Se para un momento y lo de ahora se guarda aparte.", c_restoring: "Volviendo a la copia. Sigue en Modelos, Trabajos",
   st_mode: "Avisos", mode_auto: "Automático", mode_away: "Al móvil", mode_home: "En casa", st_report: "Parte del día", rep_away: "Si estoy fuera", rep_always: "Siempre", rep_never: "Nunca", st_at: "Hora", st_copy: "Copia de cada noche", st_ask: "Preguntar al modelo cada", min: "min", st_watch: "Vigilar", st_keep: "Noches que se guardan", saved: "Guardado", st_programs: "Programas en las Sparks", st_brake: "Frenar antes de apagarse por calor", st_brakes: "Freno en {b}", st_looks: "Vigías en {l}", none: "ninguna", put: "Poner o actualizar", put_done: "Puestos", take: "Quitar", ago_now: "ahora mismo", ago: "hace {t}", at: "a las {t}",
   rl: "Relevo", rl_set: "Preparar", rl_try: "Ensayar", rl_go: "Pasar a la {s}", rl_back: "Volver a la {s}", rl_copy: "Copia de {t}", rl_no: "Sin copia todavía", rl_off: "No contesta", rl_has: "Tiene Faustus y Hermes", rl_tried: "Ensayo correcto, {t}", rl_bad: "El ensayo falló, {t}", rl_well: "Ha arrancado en {s} s con {n} bases sanas", rl_ask: "Faustus y Hermes se paran alrededor de un minuto y siguen en la {s}. No se pierde nada.", rl_wait: "En marcha. Tarda uno o dos minutos",
+  rl_door: "Dirección para el móvil", rl_doors: "Abre cada enlace una vez y acepta. Desde entonces el móvil entra en Faustus y Hermes aunque la {h} esté apagada.", rl_accept: "Aceptar la {s}", rl_give: "Dársela", rl_opens: "Falta que aceptes los enlaces", rl_has_door: "El móvil entra en {u}", rl_doored: "Las Sparks de relevo ya tienen dirección",
 };
 const EN = {
   now: "Now", ready: "Before leaving", copies: "Copies", settings: "Settings", loading: "Reading the Sparks", err: "Prometheus does not answer", retry: "Try again", seen_at: "Offline. This is how it was {t}",
@@ -23,12 +24,13 @@ const EN = {
   c_last: "Last copy, {t}, on {k}", c_none: "There is no copy yet", c_run: "Copying", c_app: "App", c_night: "Made", c_size: "Data", c_sent: "Sent", c_state: "Restorable", c_yes: "Proved", c_no: "No", c_hurt: "{p} was already damaged", c_left: "Could not be read: {p}", c_back: "Go back", c_all: "Every night", c_ask: "{a} goes back to how it was {t}. It stops for a moment and what there is now is set aside.", c_restoring: "Going back to the copy. Follow it in Models, Jobs",
   st_mode: "Notices", mode_auto: "Automatic", mode_away: "To the phone", mode_home: "At home", st_report: "Line of the day", rep_away: "When away", rep_always: "Always", rep_never: "Never", st_at: "Time", st_copy: "Copy every night", st_ask: "Ask the model every", min: "min", st_watch: "Watch", st_keep: "Nights kept", saved: "Saved", st_programs: "Programs on the Sparks", st_brake: "Slow down before the heat turns them off", st_brakes: "Brake on {b}", st_looks: "Lookouts on {l}", none: "none", put: "Install or update", put_done: "Installed", take: "Remove", ago_now: "just now", ago: "{t} ago", at: "at {t}",
   rl: "Relay", rl_set: "Set up", rl_try: "Rehearse", rl_go: "Move to {s}", rl_back: "Back to {s}", rl_copy: "Copy from {t}", rl_no: "No copy yet", rl_off: "Does not answer", rl_has: "Has Faustus and Hermes", rl_tried: "Rehearsed, {t}", rl_bad: "The rehearsal failed, {t}", rl_well: "It started in {s} s with {n} sound databases", rl_ask: "Faustus and Hermes stop for about a minute and go on in {s}. Nothing is lost.", rl_wait: "Under way. It takes a minute or two",
+  rl_door: "Address for the phone", rl_doors: "Open each link once and accept. From then on the phone reaches Faustus and Hermes even with {h} off.", rl_accept: "Accept {s}", rl_give: "Give it one", rl_opens: "The links wait for you to accept", rl_has_door: "The phone opens {u}", rl_doored: "The Sparks in line already have an address",
 };
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const KEEP = "hoard-house-last";
 
 export function mount(root, { lang = "es", call, query } = {}) {
-  let T = lang === "en" ? EN : ES, st = null, ready = null, nights = null, relay = null, tab = "now", error = "", offline = null, ask = null, toast = null, timer = 0, closed = false, busy = "", shown = "";
+  let T = lang === "en" ? EN : ES, st = null, ready = null, nights = null, relay = null, doors = null, tab = "now", error = "", offline = null, ask = null, toast = null, timer = 0, closed = false, busy = "", shown = "";
   root.classList.add("vg");
   const w = (k, v = {}) => (T[k] ?? k).replace(/\{(\w+)\}/g, (_, n) => v[n] ?? "");
   const pick = (t) => (t && typeof t === "object" ? t[lang] || t.es || "" : t || "");
@@ -102,20 +104,24 @@ export function mount(root, { lang = "es", call, query } = {}) {
 
   function viewReady() {
     if (!ready) return `<p class="vg-nada" role="status">${w("loading")}</p>`;
-    const keys = { phone_test: w("test"), copy: w("copy"), install: w("install"), relay_install: w("rl_set") };
+    const keys = { phone_test: w("test"), copy: w("copy"), install: w("install"), relay_install: w("rl_set"), relay_address: w("rl_give") };
     return `<section><div class="vg-cab"><h2>${ready.left ? w(ready.left === 1 ? "r_left1" : "r_left", { n: ready.left }) : w("r_ok")}</h2><button class="h-btn h-btn-0 h-btn-s" data-do="measure">${w("r_again")}</button></div>
-      <ul class="vg-lista">${ready.rows.map((r) => `<li data-ok="${r.ok === null ? "q" : r.ok}"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="${r.ok ? "M3 8.500l3.200 3.200L13 4.800" : r.ok === null ? "M4 8h8" : "M4.500 4.500l7 7M11.500 4.500l-7 7"}"/></svg>
+      ${doorLinks()}<ul class="vg-lista">${ready.rows.map((r) => `<li data-ok="${r.ok === null ? "q" : r.ok}"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="${r.ok ? "M3 8.500l3.200 3.200L13 4.800" : r.ok === null ? "M4 8h8" : "M4.500 4.500l7 7M11.500 4.500l-7 7"}"/></svg>
         <div><b>${esc(pick(r.text))}</b>${r.fix ? `<span>${esc(pick(r.fix))}</span>` : ""}</div>${r.act ? `<button class="h-btn" data-do="${r.act}"${busy === r.act || (r.act === "copy" && st.copy.running) ? ' disabled aria-busy="true"' : ""}>${r.act === "copy" && st.copy.running ? w("c_run") : keys[r.act]}</button>` : ""}</li>`).join("")}</ul></section>`;
   }
 
+  // The link that makes a Spark in line one more device of the person's private network: only they can open it.
+  const doorLinks = () => doors?.length ? `<div class="vg-puertas"><p>${esc(w("rl_doors", { h: relay?.home_name || "" }))}</p>${doors.map((d) => `<a class="h-btn" href="${esc(d.open)}" target="_blank" rel="noopener">${esc(w("rl_accept", { s: d.name }))}</a>`).join("")}</div>` : "";
+
   function viewRelay() {
     if (!relay) return "";
+    const bare = relay.installed && relay.sparks.some((s) => s.role === "stand" && s.on && !s.address);
     const away = relay.installed && relay.holder && relay.holder !== relay.home_name, first = relay.sparks?.find((s) => s.role === "stand" && s.behind_s != null);
     const age = (s) => s < 120 ? w("ago", { t: `${s} s` }) : ago((st?.now || Date.now() / 1000) - s);
     const state = (s) => !s.on ? w("rl_off") : s.name === relay.holder ? w("rl_has") : s.role === "stand" ? (s.behind_s != null ? w("rl_copy", { t: age(s.behind_s) }) : w("rl_no")) : w("a_ok");
     const key = (what, text, main) => `<button class="h-btn${main ? "" : " h-btn-0"}" data-do="${what}"${busy === what ? ' disabled aria-busy="true"' : ""}>${esc(text)}</button>`;
-    return `<section><div class="vg-cab vg-relevo"><h2>${esc(pick(relay.sentence))}</h2>${!relay.installed ? key("relay_install", w("rl_set"), 1) : away ? key("relay_back", w("rl_back", { s: relay.home_name }), 1) : first ? key("relay_rehearse", w("rl_try"), 1) + key("relay_move", w("rl_go", { s: first.name })) : ""}</div>
-      ${relay.installed ? `<ul class="vg-copias">${relay.sparks.filter((s) => s.role !== "witness").map((s) => `<li><div><b>${esc(s.name)}</b><span>${esc(state(s))}</span></div><small><i>${s.tried ? esc(w(s.tried_ok ? "rl_tried" : "rl_bad", { t: when(s.tried) })) : ""}</i></small></li>`).join("")}</ul>` : ""}</section>`;
+    return `<section><div class="vg-cab vg-relevo"><h2>${esc(pick(relay.sentence))}</h2>${!relay.installed ? key("relay_install", w("rl_set"), 1) : away ? key("relay_back", w("rl_back", { s: relay.home_name }), 1) : first ? key("relay_rehearse", w("rl_try"), 1) + key("relay_move", w("rl_go", { s: first.name })) : ""}${bare && !doors?.length ? key("relay_address", w("rl_door")) : ""}</div>${doorLinks()}
+      ${relay.installed ? `<ul class="vg-copias">${relay.sparks.filter((s) => s.role !== "witness").map((s) => `<li><div><b>${esc(s.name)}</b><span>${esc(state(s))}</span>${s.address ? `<span>${esc(w("rl_has_door", { u: s.address.replace("https://", "") }))}</span>` : ""}</div><small><i>${s.tried ? esc(w(s.tried_ok ? "rl_tried" : "rl_bad", { t: when(s.tried) })) : ""}</i></small></li>`).join("")}</ul>` : ""}</section>`;
   }
 
   function viewCopies() {
@@ -186,6 +192,7 @@ export function mount(root, { lang = "es", call, query } = {}) {
     relay_rehearse: () => relays("relay_rehearse", {}, (r) => r.ok ? w("rl_well", { s: Math.round(r.seconds), n: r.databases }) : w("failed", { e: r.why || r.damaged?.join(", ") || Object.values(r.apps || {}).map((a) => a.why).filter(Boolean).join(", ") })),
     relay_move() { const s = relay.sparks.find((x) => x.role === "stand" && x.behind_s != null); confirm(w("rl_go", { s: s.name }), w("rl_ask", { s: s.name }), w("go"), () => relays("relay_move", { to: s.id, confirm: true }, () => w("rl_wait"))); },
     relay_back: () => confirm(w("rl_back", { s: relay.home_name }), w("rl_ask", { s: relay.home_name }), w("go"), () => relays("relay_back", {}, () => w("rl_wait"))),
+    relay_address: () => relays("relay_address", {}, (r) => { doors = r.sparks.filter((s) => /^https:/.test(s.open || "")); const bad = r.sparks.find((s) => s.error); return bad ? w("failed", { e: bad.error }) : doors.length ? w("rl_opens") : w("rl_doored"); }),
     again: refresh, measure, nights: readNights,
     no() { ask = null; paint(); },
     yes() { const then = ask?.then; ask = null; paint(); then?.(); },

@@ -63,6 +63,12 @@ class Views:
         if relay:                                                # somebody else can go on with the apps, or they are somewhere else already
             ready_on = [r for r in relay.get("sparks") or [] if r["role"] == "stand" and r.get("behind_s") is not None and r["behind_s"] < 600]
             add("relay", bool(relay["installed"] and (ready_on or relay.get("holder") != relay.get("home_name"))), relay["sentence"], t("Prepararlo", "Set it up") if not relay["installed"] else None, "" if relay["installed"] else "relay_install")
+            line = [r for r in relay.get("sparks") or [] if r["role"] == "stand" and r.get("on")]
+            if line:                                             # without it, the apps go on in the other Spark but nobody can open them from outside
+                doors, home = [r["name"] for r in line if r.get("address")], relay.get("home_name") or ""
+                add("relay-door", bool(doors), t(f"Con la {home} apagada, el móvil entra por la {join(doors, 'es')}" if doors else f"Con la {home} apagada, el móvil no podría abrir Faustus",
+                                                 f"With {home} off, the phone goes in through {join(doors, 'en')}" if doors else f"With {home} off, the phone could not open Faustus"),
+                    t("Dale una dirección a la Spark que sigue. Te toca aceptarla una vez", "Give the Spark that goes on an address. You accept it once") if not doors else None, "" if doors else "relay_address")
         cools = {n.id: (self.looks.get(n.id) or {}).get("cool") or {} for n in self.nodes()}
         bare = [self.name(k) for k, c in cools.items() if not c.get("alive")]
         weak = [self.name(k) for k, c in cools.items() if c.get("alive") and c.get("clocks") is False]

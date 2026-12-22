@@ -34,6 +34,9 @@ body.vg-sola{margin:0;min-height:100dvh;background:var(--hoard-base);overflow:au
 .vg-cab h2{flex:1;min-width:0}
 .vg-relevo{flex-wrap:wrap}
 .vg-relevo h2{flex:1 1 260px;text-wrap:pretty}
+.vg-puertas{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:4px 0 12px}
+.vg-puertas p{flex:1 1 100%;margin:0;color:var(--hoard-tinta-2);text-wrap:pretty}
+.vg-puertas a{text-decoration:none}
 .vg-nada{color:var(--hoard-tinta-3);padding:10px 0}
 .vg-mal{color:var(--hoard-peligro-tinta)}
 .vg-vacio{display:grid;gap:12px;justify-items:start;padding:24px 0}

@@ -62,7 +62,7 @@ A cut before the signature leaves the other one in charge: it goes on by itself 
 
 One notice: what happened, where it goes on, up to when it has everything and what is missing. The next one takes its place.
 
-While home is off its address is off too. `relay_address` gives each Spark in line its own in the same private network, with no privileges and nothing installed in the system, and answers a link for each: the person opens it once and accepts. From then on the notice opens that address, and the icon of Faustus on the phone goes there until home answers.
+While home is off its address is off too. `relay_address` gives each Spark in line its own in the same private network, with no privileges and nothing installed in the system, and answers a link for each: the person opens it once and accepts (Copies, «Dirección para el móvil»; Before leaving says so while no Spark in line has one). From then on the notice opens that address, and the icon of Faustus on the phone goes there until home answers.
 
 The private network also says, from outside the house, whether home is on: while it does, nobody goes on.
 

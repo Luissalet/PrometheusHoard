@@ -203,6 +203,7 @@ class FakeWorld:
             out["flows"] = {f"Spark{i}": {"at": now - 6, "kit": now - 3600, "error": ""} for i in (1, 2)}
         else:
             out["copy"] = {"at": now - 6, "until": now - 6 - 5 * int(host[-1]), "tried": self.home.get("tried"), "tried_ok": True if self.home.get("tried") else None}
+            out["address"] = f"https://faustus-{name.lower()}.example.ts.net" if self.home.get("doors") else ""
         return out
 
     def relay_do(self, node: Any, command: str) -> dict[str, Any]:
@@ -210,6 +211,9 @@ class FakeWorld:
         if what == "rehearse":
             self.home["tried"] = time.time()
             return {"ok": True, "apps": {"faustus": {"ok": True, "seconds": 21.0}, "hermes": {"ok": True, "seconds": 3.0}}, "databases": 41, "damaged": [], "seconds": 34.0}
+        if what == "address":                                    # the person accepts at once: the next reading has it
+            self.home["doors"] = True
+            return {"ok": True, "open": "https://login.example/" + node.id}
         term = self.home.setdefault("relay", self.relay_view("spark3", 0)["term"])
         to = ((more[0].strip("'") if more else "") or "Spark1") if what == "move" else "Spark3"
         self.home["relay"] = {"n": term["n"] + 1, "holder": to, "since": time.time(), "why": "moved" if what == "move" else "back", "served": True, "ready": time.time()}

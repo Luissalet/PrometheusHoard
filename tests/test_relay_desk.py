@@ -129,6 +129,10 @@ def test_the_demo_goes_away_and_comes_back(call):
     assert call("relay_install")["ok"]
     assert "Si se apaga la" in call("relay_status")["sentence"]["es"]
     assert call("relay_rehearse")["ok"]
+    door = lambda: next(r for r in call("house_ready")["rows"] if r["id"] == "relay-door")       # noqa: E731
+    assert door()["ok"] is False and door()["act"] == "relay_address" and "no podría abrir" in door()["text"]["es"]
+    assert [s["open"][:22] for s in call("relay_address")["sparks"]] == ["https://login.example/"] * 2
+    assert door()["ok"] and "Spark1" in door()["text"]["es"] and "act" not in door()
     call("relay_move", {"confirm": True})
     said = call("relay_status")
     assert said["holder"] != said["home_name"] and "desde las" in said["sentence"]["es"]
