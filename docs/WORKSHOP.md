@@ -78,9 +78,9 @@ An app sends its own worker through `hoard_link/workshop.py`: the same program i
 
 ## The page
 
-`workshop/ui/workshop.js` is one module without dependencies, served as it is at `/workshop/ui.js`: `mount(element, {lang, call, upload, link, parts})`. Prometheus and the Hub mount the same file, so both show the same thing. It needs the family theme on the page. What `mount` returns also opens its windows: `open(["spark2"])` with those machines chosen and `back("recipe")` with that recipe chosen.
+In Prometheus it is the **Workshop** section (`#/taller`): the Sparks, the windows to turn them into a workshop, go back to the model or close one, the return time, scheduled openings and the heavy work. `?go=open&nodes=spark2` and `?go=close&recipe=<recipe>` arrive with the window open. A scheduled load on a workshop goes through `Workshop.close`.
 
-In Prometheus it is `#/taller`; `?go=open&nodes=spark2` and `?go=close&recipe=<recipe>` arrive with the window open. Loading a recipe from another page on a Spark that is a workshop goes through that window, and a scheduled load goes through `Workshop.close`.
+`workshop/ui/workshop.js` is a separate module without dependencies, served at `/workshop/ui.js`: `mount(element, {lang, call, upload, link, parts})`, for the Hub to mount. It needs the family theme on the page.
 
 ## State
 

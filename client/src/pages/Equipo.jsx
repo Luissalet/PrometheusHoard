@@ -9,11 +9,12 @@ import { columns, fabricOf, mainDisk, memFrac } from "../components/node.js";
 import FabricPairs from "../components/FabricPairs.jsx";
 import Incidents from "../components/Incidents.jsx";
 import Heat from "../components/Heat.jsx";
+import Scheduled from "../components/Scheduled.jsx";
 import { eventText } from "../event-text.js";
 
 const C = { gpu: "var(--hoard-accent)", cpu: "#5aa9e6", mem: "#b48ef0", net: "#e0a84a", net2: "#e07a5f" };
 
-export default function Equipo() {
+export default function Equipo({ query }) {
   const { t, lang, ov, ovError } = useApp();
   const nodes = ov?.nodes || [];
   const hist = useHistories(nodes.filter((n) => n.online).map((n) => n.id), 5, 2000);
@@ -58,6 +59,8 @@ export default function Equipo() {
           <a className="btn-link text-[12px]" href="#/modelos">{t("see_models")}</a>
         </div>
       </section>
+
+      <Scheduled focus={query?.get("plan")} />
 
       <Heat />
 

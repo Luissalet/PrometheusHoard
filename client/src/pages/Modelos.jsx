@@ -10,6 +10,7 @@ import JobDetail from "../components/JobDetail.jsx";
 import { FamilyCopy, FamilyRelated, FamilyText, MissingFamilyItem, useFamilyArrival } from "../components/Family.jsx";
 import { downloadRequest } from "../download-request.js";
 import { jobQueryArguments, useJobHistory } from "../job-history.js";
+import { ScheduleDialog } from "../components/Scheduled.jsx";
 
 const ACTIVE = new Set(["running", "starting", "stopping", "failed", "unknown"]);
 const DEP_TONE = { running: "chip-ok", starting: "chip-amber", stopping: "chip-amber", failed: "chip-danger", unknown: "chip-amber", stopped: "" };
@@ -258,6 +259,7 @@ function RecipeCard({ r, dep, nodes, reload, onLogs, detail = false }) {
   const { t, lang, nodeName } = useApp();
   const { busy, start, stop, restart } = useDeploy(reload);
   const [preview, setPreview] = useState(false);
+  const [scheduling, setScheduling] = useState(false);
   const title = r.title || r.name;
   const arrived = useFamilyArrival(detail, title);
   const relatedTrigger = useRef(null);
@@ -315,9 +317,11 @@ function RecipeCard({ r, dep, nodes, reload, onLogs, detail = false }) {
         <button type="button" className="btn btn-sm" aria-expanded={preview} onClick={() => setPreview(!preview)}>
           {t(preview ? "preview_hide" : "preview_show")}
         </button>
+        <button type="button" className="btn btn-sm" onClick={() => setScheduling(true)}><Icon d={ICONS.clock} size={14} />{t("sch_do")}</button>
         {live && <button type="button" className="btn btn-sm" onClick={() => onLogs(dep)}><Icon d={ICONS.terminal} size={14} />{t("view_logs")}</button>}
       </div>
       {preview && <DeployPreview key={state} recipe={r} />}
+      {scheduling && <ScheduleDialog recipe={r.name} title={title} onClose={() => setScheduling(false)} />}
       {detail && <FamilyRelated kind="recipe" id={r.name} title={title} indicator={relatedTrigger} />}
     </article>
   );

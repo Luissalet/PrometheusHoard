@@ -15,6 +15,7 @@ import Historial, { alertLine } from "./pages/Historial.jsx";
 import Archivos from "./pages/Archivos.jsx";
 import Modelos from "./pages/Modelos.jsx";
 import Ajustes from "./pages/Ajustes.jsx";
+import Taller from "./pages/Taller.jsx";
 
 export { useApp } from "./context.js";
 
@@ -26,6 +27,7 @@ const PAGES = [
   { path: "historial", key: "nav_history", icon: ICONS.clock, component: Historial, badge: "alerts" },
   { path: "archivos", key: "nav_files", icon: ICONS.folder, component: Archivos },
   { path: "modelos", key: "nav_models", icon: ICONS.models, component: Modelos, badge: "work" },
+  { path: "taller", key: "nav_workshop", icon: ICONS.jobs, component: Taller },
   { path: "ajustes", key: "nav_settings", icon: ICONS.settings, component: Ajustes },
 ];
 
