@@ -81,7 +81,7 @@ export default function Equipo({ query }) {
           {(ov.jobs || []).length ? (
             <div className="panel p-0 divide-list">
               {ov.jobs.map((j) => (
-                <a key={j.id} className="row-item min-h-11" href={"#/modelos?s=jobs&from=cluster&job=" + encodeURIComponent(j.id)}>
+                <a key={j.id} className="row-item min-h-11" data-hoard-thing={`hoard://prometheus/job/${j.id}`} data-hoard-type="task" data-hoard-title={j.title} href={"#/modelos?s=jobs&from=cluster&job=" + encodeURIComponent(j.id)}>
                   <Icon d={j.kind === "download" ? ICONS.cloud : j.kind === "copy" ? ICONS.copy : ICONS.recipes} size={16} />
                   <div className="min-w-0 flex-1">
                     <div className="trunc">{j.title}</div>
@@ -130,7 +130,7 @@ function SparkCard({ node: n, samples }) {
   const netMax = niceMax([...col.fabricRx, ...col.fabricTx], 1024);
   const offline = !n.online;
   return (
-    <article className={`spark-card ${offline ? "is-offline" : ""}`} onClick={open} style={n.color ? { "--node-color": n.color } : undefined}>
+    <article className={`spark-card ${offline ? "is-offline" : ""}`} data-hoard-thing={`hoard://prometheus/node/${n.id}`} data-hoard-type="link" data-hoard-title={n.name} onClick={open} style={n.color ? { "--node-color": n.color } : undefined}>
       <header className="spark-head">
         <span className="spark-ico"><Icon d={ICONS.computer} size={22} /><span className="dot" style={{ background: n.online ? "var(--ok)" : "var(--hoard-text-dim)" }} /></span>
         <div className="min-w-0 flex-1">

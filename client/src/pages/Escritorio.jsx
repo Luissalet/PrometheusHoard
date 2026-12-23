@@ -39,7 +39,7 @@ function Picker() {
       </header>
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         {nodes.map((n) => (
-          <a key={n.id} className="panel row-item" href={`#/escritorio/${encodeURIComponent(n.id)}`}>
+          <a key={n.id} className="panel row-item" data-hoard-thing={`hoard://prometheus/desktop/${n.id}`} data-hoard-type="link" data-hoard-title={n.name} href={`#/escritorio/${encodeURIComponent(n.id)}`}>
             <span className="dot" style={{ background: n.online ? "var(--ok)" : "var(--hoard-text-dim)" }} />
             <span className="min-w-0 flex-1 trunc font-semibold">{n.name}</span>
             <Icon d={ICONS.chevron} size={14} />
@@ -83,7 +83,7 @@ function SparkDesktop({ id, family }) {
   return (
     <div className="space-y-5">
       <div><a className="btn btn-sm btn-ghost" href={`#/spark/${encodeURIComponent(id)}`}><Icon d={ICONS.back} size={14} />{name}</a></div>
-      <header ref={arrived} tabIndex={-1} className="page-head">
+      <header ref={arrived} tabIndex={-1} className="page-head" data-hoard-thing={`hoard://prometheus/desktop/${id}`} data-hoard-type="link" data-hoard-title={name} data-hoard-drag="off">
         <span className="spark-ico spark-ico-lg"><Icon d={ICONS.computer} size={30} /></span>
         <div className="min-w-0 flex-1">
           <h1 className="trunc">{t("desk_title")} · {name}</h1>

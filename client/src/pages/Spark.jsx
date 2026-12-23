@@ -73,7 +73,7 @@ export default function Spark({ param, query }) {
   return (
     <div className="space-y-6">
       <div><a className="btn btn-sm btn-ghost" href="#/"><Icon d={ICONS.back} size={14} />{t("nav_cluster")}</a></div>
-      <header ref={arrived} tabIndex={-1} className="page-head">
+      <header ref={arrived} tabIndex={-1} className="page-head" data-hoard-thing={`hoard://prometheus/node/${n.id}`} data-hoard-type="link" data-hoard-title={n.name} data-hoard-drag="off">
         <span className="spark-ico spark-ico-lg"><Icon d={ICONS.computer} size={30} /><span className="dot" style={{ background: n.online ? "var(--ok)" : "var(--hoard-text-dim)" }} /></span>
         <div className="min-w-0 flex-1">
           <h1 className="break-anywhere">{n.name}</h1>
@@ -153,7 +153,7 @@ export default function Spark({ param, query }) {
           {(n.deployments || []).length ? (
             <div className="panel p-0 divide-list">
               {n.deployments.map((d) => (
-                <div key={d.recipe} className="row-item flex-wrap">
+                <div key={d.recipe} className="row-item flex-wrap" data-hoard-thing={`hoard://prometheus/${d.detected ? "serving" : "recipe"}/${d.recipe}`} data-hoard-type="document" data-hoard-title={d.title || d.recipe}>
                   <Icon d={ICONS.models} size={16} />
                   <div className="min-w-0 flex-1">
                     <div className="trunc font-semibold">{d.title}</div>

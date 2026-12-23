@@ -147,7 +147,7 @@ function EndpointCard({ e, onChanged, titleRef }) {
   const itl = lag("itl");
 
   return (
-    <article className={`serve-card ${failed ? "is-offline" : ""}`} aria-label={e.title}>
+    <article className={`serve-card ${failed ? "is-offline" : ""}`} aria-label={e.title} data-hoard-thing={`hoard://prometheus/serving/${e.recipe}`} data-hoard-type="link" data-hoard-title={e.title}>
       <header className="serve-head">
         <span className="dot" style={{ background: failed ? "var(--danger)" : e.ok ? "var(--ok)" : "var(--hoard-text-dim)" }} />
         <div className="min-w-0 flex-1">

@@ -84,7 +84,7 @@ function IncidentList({ server }) {
       {load.data && (visible.length ? (<>
         <ul className="panel p-0 divide-list">
           {visible.slice(0, limit).map((item) => (
-            <li key={item.id}>
+            <li key={item.id} data-hoard-thing={`hoard://prometheus/incident/${item.id}`} data-hoard-type="document" data-hoard-title={item.name}>
               <a className="row-item flex-wrap min-h-11" href={incidentHref(item.id) + (server ? "&server=" + encodeURIComponent(server) : "")} aria-current={id === item.id ? "location" : undefined}>
                 <span className="min-w-0 flex-1 break-anywhere">{item.name}</span>
                 <span className="help num">{clock(item.started, lang)}</span>

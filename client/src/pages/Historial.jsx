@@ -59,7 +59,7 @@ export default function Historial({ param, query }) {
   }
   return (
     <div className="space-y-6">
-      <header ref={arrived} tabIndex={-1} className="page-head">
+      <header ref={arrived} tabIndex={-1} className="page-head" data-hoard-thing={node ? `hoard://prometheus/history/${node}` : undefined} data-hoard-type="table" data-hoard-title={title} data-hoard-drag="off">
         <span className="spark-ico spark-ico-lg"><Icon d={ICONS.clock} size={30} /></span>
         <div className="min-w-0 flex-1">
           <h1 className="break-anywhere">{title}</h1>

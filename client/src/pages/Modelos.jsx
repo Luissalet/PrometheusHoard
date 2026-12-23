@@ -187,7 +187,7 @@ function LoadedCard({ d, nodes, onLogs, reload }) {
   const { t, lang, nodeName } = useApp();
   const { busy, stop, restart } = useDeploy(reload);
   return (
-    <article className="panel card space-y-2.5">
+    <article className="panel card space-y-2.5" data-hoard-thing={`hoard://prometheus/serving/${d.recipe}`} data-hoard-type="link" data-hoard-title={d.title}>
       <div className="flex items-start gap-2">
         <Icon d={ICONS.models} size={20} />
         <div className="min-w-0 flex-1">
@@ -229,7 +229,7 @@ function LoadedCard({ d, nodes, onLogs, reload }) {
 function DetectedCard({ x, nodes }) {
   const { t, lang } = useApp();
   return (
-    <article className="panel card space-y-2.5" data-testid={`detected-${x.recipe}`}>
+    <article className="panel card space-y-2.5" data-testid={`detected-${x.recipe}`} data-hoard-thing={`hoard://prometheus/serving/${x.recipe}`} data-hoard-type="link" data-hoard-title={x.title}>
       <div className="flex items-start gap-2">
         <Icon d={ICONS.models} size={20} />
         <div className="min-w-0 flex-1">
@@ -276,7 +276,7 @@ function RecipeCard({ r, dep, nodes, reload, onLogs, detail = false }) {
   const offline = r.nodes.filter((id) => !nodes.find((n) => n.id === id)?.online);
   const measured = r.measured && Object.keys(r.measured).length ? r.measured : null;
   return (
-    <article ref={arrived} tabIndex={detail ? -1 : undefined} className={`panel card space-y-2.5 ${state === "running" ? "card-live" : ""}`}>
+    <article ref={arrived} tabIndex={detail ? -1 : undefined} className={`panel card space-y-2.5 ${state === "running" ? "card-live" : ""}`} data-hoard-thing={`hoard://prometheus/recipe/${r.name}`} data-hoard-type="document" data-hoard-title={title}>
       <div className="flex items-start gap-2">
         <Icon d={ICONS.recipes} size={20} />
         <div className="min-w-0 flex-1">
@@ -689,7 +689,7 @@ function Jobs({ jobs, query, onQuery, nodes, openJob, fromCluster }) {
           {(more ? list : list.slice(0, 10)).map((j) => {
             const indeterminate = j.state === "running" && (j.progress === null || j.progress === undefined);
             return (
-              <div key={j.id} className="job">
+              <div key={j.id} className="job" data-hoard-thing={`hoard://prometheus/job/${j.id}`} data-hoard-type="task" data-hoard-title={j.title}>
                 <div className="flex flex-wrap items-center gap-2">
                   <Icon d={j.kind === "download" ? ICONS.cloud : j.kind === "copy" ? ICONS.copy : ICONS.recipes} size={17} />
                   <div className="min-w-0 flex-1">
