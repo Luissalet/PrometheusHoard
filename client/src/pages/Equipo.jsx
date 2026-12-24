@@ -76,7 +76,7 @@ export default function Equipo({ query }) {
         </div>
       )}
 
-      <div className="grid gap-6 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <Section title={t("jobs_running")} count={(ov.jobs || []).length || undefined} actions={<a className="btn btn-sm" href="#/modelos?s=jobs">{t("see_all")}</a>}>
           {(ov.jobs || []).length ? (
             <div className="panel p-0 divide-list">
