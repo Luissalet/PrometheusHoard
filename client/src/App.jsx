@@ -1,5 +1,6 @@
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { api } from "./api.js";
+import { api, onKept } from "./api.js";
+import { rel } from "./format.js";
 import { initialLang, makeT, saveLang } from "./i18n.js";
 import { AppContext } from "./context.js";
 import { createSerialPoll } from "./polling.js";
@@ -12,6 +13,7 @@ import Spark from "./pages/Spark.jsx";
 const Escritorio = lazy(() => import("./pages/Escritorio.jsx"));
 import Sirviendo from "./pages/Sirviendo.jsx";
 import Historial, { alertLine } from "./pages/Historial.jsx";
+import Vigilancia from "./pages/Vigilancia.jsx";
 import Archivos from "./pages/Archivos.jsx";
 import Modelos from "./pages/Modelos.jsx";
 import Ajustes from "./pages/Ajustes.jsx";
@@ -19,12 +21,15 @@ import Taller from "./pages/Taller.jsx";
 
 export { useApp } from "./context.js";
 
+const PROPOSALS = "/api/family/proposals.js";      // served by the app, not part of this build
+
 const PAGES = [
   { path: "", key: "nav_cluster", icon: ICONS.computer, component: Equipo, fast: true },
   { path: "spark", key: "nav_cluster", icon: ICONS.computer, component: Spark, hidden: true, parent: "", fast: true },
   { path: "escritorio", key: "nav_desktop", icon: ICONS.desktop, component: Escritorio, hidden: true, parent: "" },
   { path: "sirviendo", key: "nav_serving", icon: ICONS.activity, component: Sirviendo, fast: true },
   { path: "historial", key: "nav_history", icon: ICONS.clock, component: Historial, badge: "alerts" },
+  { path: "vigilancia", key: "nav_watch", icon: ICONS.check, component: Vigilancia, hidden: true, parent: "historial" },
   { path: "archivos", key: "nav_files", icon: ICONS.folder, component: Archivos },
   { path: "modelos", key: "nav_models", icon: ICONS.models, component: Modelos, badge: "work" },
   { path: "taller", key: "nav_workshop", icon: ICONS.jobs, component: Taller },
@@ -104,9 +109,11 @@ export default function App() {
   const [toasts, setToasts] = useState([]);
   const [confirmReq, setConfirmReq] = useState(null);
   const [version, setVersion] = useState(0);
+  const [kept, setKept] = useState(0);
   const confirmResolve = useRef(null);
 
   useEffect(() => { document.documentElement.lang = lang; }, [lang]);
+  useEffect(() => onKept(setKept), []);
 
   const refreshOv = useCallback(async () => {
     try {
@@ -117,6 +124,11 @@ export default function App() {
     }
   }, []);
   const changed = useCallback(() => { setVersion((v) => v + 1); refreshOv(); }, [refreshOv]);
+  useEffect(() => {
+    import(/* @vite-ignore */ PROPOSALS).catch(() => {});
+    document.addEventListener("hoard-proposal-applied", changed);
+    return () => document.removeEventListener("hoard-proposal-applied", changed);
+  }, [changed]);
   useCopilotRefresh(changed);   // the assistant finished a turn: reload the data on screen in place (pages keep their forms)
 
   const page = PAGES.find((p) => p.path === route.page) || PAGES[0];
@@ -215,6 +227,7 @@ export default function App() {
           </div>
         </aside>
         <main id="main" tabIndex={-1} className={`min-w-0 ${route.page === "archivos" ? "main-explorer" : "px-4 py-4 md:px-7 md:py-6"}`}>
+          {kept > 0 && !ovError && route.page !== "vigilancia" && <div className="banner banner-warn mb-4" role="status">{t("no_network_since", { time: rel(kept / 1000, lang) })}</div>}
           {ovError && !ov && (
             <div className="banner banner-danger mb-4" role="alert">
               {t("unreachable")}: {ovError.message}. <button type="button" className="btn-link" onClick={refreshOv}>{t("retry")}</button>

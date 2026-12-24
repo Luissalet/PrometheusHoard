@@ -291,6 +291,7 @@ function IncidentDetail({ item, titleRef, onSaved }) {
           </div>
         )}
       </form>
+      <hoard-proposal uri={`hoard://prometheus/incident/${item.id}`} />
       <FamilyRelated kind="incident" id={item.id} title={item.name} indicator={relatedTrigger} />
     </article>
   );

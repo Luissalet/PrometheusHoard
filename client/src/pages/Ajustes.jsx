@@ -178,7 +178,7 @@ export default function Ajustes() {
         </div>
       </Section>
 
-      <Section title={t("alert_settings")}>
+      <Section title={t("alert_settings")} actions={<a className="btn btn-sm" href="#/vigilancia">{t("watch_open")}</a>}>
         <div className="panel grid gap-4 md:grid-cols-2 lg:grid-cols-4">
           <div className="md:col-span-2 lg:col-span-4 space-y-3">
             <label className="flex items-start gap-2"><Switch checked={form.alert_watch} onChange={(v) => set("alert_watch", v)} label={t("alert_watch")} />

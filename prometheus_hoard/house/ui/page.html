@@ -1,15 +1,42 @@
 <!DOCTYPE html>
-<html lang="es" data-hoard-app="prometheus" style="--hoard-tono:oklch(.74 .08 61)">
+<html lang="es" data-hoard-app="prometheus">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#212120">
+<meta name="theme-color" content="#191c14">
 <title>Vigilancia</title>
 <link rel="icon" href="/icon-192.png">
 <link rel="stylesheet" href="/house/ui.css">
-<link rel="stylesheet" href="/house/hoard-theme.css">
+<style>
+html[data-hoard-app="prometheus"] {
+  --hoard-deep: #191c14;
+  --hoard-sunken: #141610;
+  --hoard-surface: #21241b;
+  --hoard-elevated: #2c2f25;
+  --hoard-hover: #33382b;
+  --hoard-border: #3e4335;
+  --hoard-border-hover: #636a58;
+  --hoard-text: #e8ece1;
+  --hoard-text-muted: #babeb4;
+  --hoard-text-dim: #a2a69b;
+  --hoard-accent: #76b900;
+  --hoard-accent-strong: #90e200;
+  --hoard-accent-dim: #5d8a0f;
+  --hoard-accent-ink: #181b13;
+  --hoard-accent-rgb: 118, 185, 0;
+  --hoard-accent-soft: rgba(118, 185, 0, 0.14);
+  --hoard-accent-line: rgba(118, 185, 0, 0.38);
+  --hoard-font-serif: 'Cinzel', 'Iowan Old Style', Charter, Georgia, 'Liberation Serif', 'Noto Serif', 'Times New Roman', serif;
+  --hoard-font-sans: 'Source Sans 3', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Noto Sans', 'Liberation Sans', Arial, sans-serif;
+  --hoard-radius: 8px;
+  --hoard-success: #4a9e6d;
+  --hoard-warning: #d4a843;
+  --hoard-danger: #c4463a;
+}
+html { color-scheme: dark; }
+</style>
 </head>
-<body class="h vg-sola">
+<body class="vg-sola">
 <main id="v"></main>
 <script type="module">
 import { mount } from "/house/ui.js";

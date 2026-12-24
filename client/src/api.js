@@ -1,3 +1,14 @@
+// While there is no network the service worker answers with what it kept: the pages say since when.
+const listeners = new Set();
+let kept = 0;
+export function onKept(fn) { listeners.add(fn); fn(kept); return () => listeners.delete(fn); }
+function noteKept(response) {
+  const at = Number(response.headers.get("X-Prometheus-Kept")) || 0;
+  if (at === kept) return;
+  kept = at;
+  for (const fn of listeners) fn(kept);
+}
+
 // Thin fetch wrapper: JSON in/out. `{ error, code, hint, conflicts }` bodies become exceptions that keep those fields.
 async function request(method, path, { params, body } = {}) {
   const url = new URL(path, window.location.origin);
@@ -16,6 +27,7 @@ async function request(method, path, { params, body } = {}) {
     error.code = "network";
     throw error;
   }
+  if (path === "/api/overview") noteKept(response);
   return parse(response.status, response.ok, await response.text());
 }
 

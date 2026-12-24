@@ -322,6 +322,7 @@ function RecipeCard({ r, dep, nodes, reload, onLogs, detail = false }) {
       </div>
       {preview && <DeployPreview key={state} recipe={r} />}
       {scheduling && <ScheduleDialog recipe={r.name} title={title} onClose={() => setScheduling(false)} />}
+      {detail && <hoard-proposal uri={`hoard://prometheus/recipe/${r.name}`} />}
       {detail && <FamilyRelated kind="recipe" id={r.name} title={title} indicator={relatedTrigger} />}
     </article>
   );

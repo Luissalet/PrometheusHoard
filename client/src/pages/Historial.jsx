@@ -66,6 +66,7 @@ export default function Historial({ param, query }) {
           <p className="help">{t("hist_help", { since: d?.store?.oldest ? clock(d.store.oldest, lang) : "—" })}</p>
         </div>
         {node && d && <FamilyCopy kind="history" id={node} />}
+        <a className={ov?.waits?.length ? "btn btn-primary" : "btn"} href="#/vigilancia">{ov?.waits?.length ? t("watch_waits", { n: ov.waits.length }) : t("nav_watch")}</a>
       </header>
 
       <div className="flex flex-wrap items-center gap-2">
