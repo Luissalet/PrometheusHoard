@@ -199,7 +199,7 @@ function LoadedCard({ d, nodes, onLogs, reload }) {
       {d.state === "unknown" && <div className="banner banner-warn">{t("dep_unknown_help")}</div>}
       {(d.step || d.message) && d.state !== "running" && d.state !== "unknown" && (
         <div className={`banner ${d.state === "failed" ? "banner-danger" : "banner-info"}`}>
-          {d.step && <b>{t("step")}: {d.step}. </b>}{deploymentMessage(d, t, nodeName)}
+          {d.step && <b>{t("step")}: {t(`step_${d.step}`)}. </b>}{deploymentMessage(d, t, nodeName)}
         </div>
       )}
       <NodeChips ids={d.nodes} head={d.head} nodes={nodes} />
@@ -303,7 +303,7 @@ function RecipeCard({ r, dep, nodes, reload, onLogs, detail = false }) {
       </div>}
       {measured && <RecipeMeasurements measured={measured} />}
       {(state === "starting" || state === "stopping") && dep && (
-        <div className="banner banner-info flex items-center gap-2"><span className="spinner" />{dep.step ? `${t("step")}: ${dep.step}. ` : ""}{deploymentMessage(dep, t, nodeName) || t("starting_wait")}</div>
+        <div className="banner banner-info flex items-center gap-2"><span className="spinner" />{dep.step ? `${t("step")}: ${t(`step_${dep.step}`)}. ` : ""}{deploymentMessage(dep, t, nodeName) || t("starting_wait")}</div>
       )}
       {state === "failed" && dep?.message && <div className="banner banner-danger">{dep.message}</div>}
       {offline.length > 0 && !live && <p className="help"><Icon d={ICONS.warn} size={12} /> {t("recipe_offline", { names: offline.map((id) => nodes.find((n) => n.id === id)?.name || id).join(", ") })}</p>}
