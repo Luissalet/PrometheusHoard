@@ -233,6 +233,18 @@ def healthy(app, timeout=6.0):
         conn.close()
 
 
+def talking(app, path, timeout=2.0):
+    """The answers an app is writing now, as it says itself (``running``); False when it does not say."""
+    conn = http.client.HTTPConnection("127.0.0.1", app["port"], timeout=timeout)
+    try:
+        conn.request("GET", path)
+        return bool(json.loads(conn.getresponse().read()).get("running"))
+    except (OSError, ValueError, AttributeError, http.client.HTTPException):
+        return False
+    finally:
+        conn.close()
+
+
 def sound(path):
     db = sqlite3.connect(f"file:{path}?mode=rw", uri=True, timeout=30)
     try:

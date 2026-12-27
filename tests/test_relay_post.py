@@ -244,6 +244,42 @@ def test_home_goes_off_another_goes_on_and_home_brings_back_everything_even_its_
     assert len(set(now) - set(h.rows("B"))) < 40
 
 
+def test_home_takes_back_what_never_stops_writing_once_nobody_waits_for_an_answer(house):
+    place = house.base / "A" / "relay" / "relay.json"
+    place.write_text(json.dumps({**json.loads(place.read_text()), "back_s": 1.0, "quiet_s": 300, "patience_s": 6.0}))       # five minutes of silence never come
+    house.down("A")
+    house.until(lambda: house.writing() == ["B"] and house.view("B").get("busy") is False)
+    house.up("A", "2")
+    house.until(lambda: house.view("A").get("phase") == "waiting")
+    house.until(lambda: house.writing() == ["A"], 60)
+
+
+def test_an_app_that_says_it_is_answering_is_busy():
+    sys.path.insert(0, str(RELAY))
+    import http.server
+    import threading
+
+    import ground
+    said = {"running": ["one"]}
+
+    class H(http.server.BaseHTTPRequestHandler):
+        def log_message(self, *a): pass
+
+        def do_GET(self):
+            body = json.dumps(said).encode() if self.path == "/turns" else b"<html>"
+            self.send_response(200); self.send_header("Content-Length", str(len(body))); self.end_headers(); self.wfile.write(body)
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        app = {"port": server.server_address[1]}
+        assert ground.talking(app, "/turns") is True and ground.talking(app, "/") is False
+        said["running"] = []
+        assert ground.talking(app, "/turns") is False
+    finally:
+        server.shutdown()
+    assert ground.talking(app, "/turns") is False
+
+
 def test_two_go_off_one_after_the_other(house):
     h = house
     h.down("A")

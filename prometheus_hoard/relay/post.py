@@ -39,13 +39,15 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import flow  # noqa: E402
 import trip  # noqa: E402
 from carry import WAITING, Mover, roots_of  # noqa: E402
-from ground import HERE, Own, Units, ask, boot_id, clock, full, healthy, knock, load, ping, room, save, uptime, way_out  # noqa: E402
+from ground import HERE, Own, Units, ask, boot_id, clock, full, healthy, knock, load, ping, room, save, talking, uptime, way_out  # noqa: E402
 
 CRON = "# prometheus-relay"
 LOOK_S = 5.0
 NOBODY = "-"                                     # the apps were taken out of here on purpose (to the PC): nobody goes on with an old copy
 REST_S = 900.0                                   # how long the one in charge waits, stopped, for home to finish bringing the work back
 HEALTH_S = 300.0
+PATIENCE_S = 3600.0                              # an app that watches things never stops writing: after this long, home only waits for nobody to be in a conversation
+TURNS = {"faustus": "/api/chat/activity"}        # where an app says what it is answering now
 TRIP_ROOM = 3 * 10**9                            # with less memory than this the Hub waits: Faustus and Hermes come first
 
 
@@ -55,6 +57,7 @@ class Post:
         self.role = self.nodes[self.me]["role"]
         self.off_s, self.look_s = conf["off_s"], conf.get("look_s") or LOOK_S      # every other wait is a part of these two
         self.wall, self.mono, self.out = wall, mono, out
+        self.busy_at, self.busy_said = -1e9, False
         self.core, self.boot, own = conf["apps"], boot_id(), conf.get("hands", "units" if self.role == "home" else "own") == "own"
         self.hands = apps or trip.Hands(Own(conf) if own else Units(conf), trip.Trip(conf, own))
         self.look_at = look_at or self._look_at
@@ -189,6 +192,12 @@ class Post:
                         last = max(last, os.path.getmtime(os.path.join(full(a["root"]), a["data"], v + tail)))
         return max(0.0, self.wall() - last) if last else None
 
+    def busy(self):
+        """Is somebody waiting for an answer? Asked at most every ten seconds; an app that does not say it is taken as free."""
+        if self.mono() - self.busy_at > 10:
+            self.busy_at, self.busy_said = self.mono(), any(talking(a, TURNS[a["id"]]) for a in self.core if a["id"] in TURNS)
+        return self.busy_said
+
     def view(self):
         with self.lock:
             out = {"me": self.me, "role": self.role, "at": self.wall(), "up": round(uptime()), "term": self.term, "intent": self.intent, "ack": self.ack, "phase": self.phase, "why": self.why,
@@ -197,7 +206,7 @@ class Post:
                 out["copy"] = self.copy()
                 out["address"] = (self.mover.tail or {}).get("url") or (None if self.conf.get("address") is None else "")
             if self.term["holder"] == self.me:
-                out["quiet"], out["who"] = self.quiet(), self.names(up=False)
+                out["quiet"], out["busy"], out["who"] = self.quiet(), self.busy(), self.names(up=False)
                 out["apps"] = {a["id"]: self.hands.running(a) for a in self.apps}
                 if trip.ID in out["apps"]:
                     r = trip.record(trip.folder(self.conf["trip"]))
@@ -515,8 +524,9 @@ class Post:
         self.mover.lend_address(h)
         self.phase = "waiting"
         falls = [x for x in (load("falls.json", []) or []) if self.wall() - x < 86400]
-        quiet = there.get("quiet") or 0
-        steady = self.mono() - self.born > self.conf["back_s"] and quiet > self.conf["quiet_s"] and len(falls) < 2 and t.get("why") != "moved"
+        up = self.mono() - self.born
+        calm = (there.get("quiet") or 0) > self.conf["quiet_s"] or up > self.conf.get("patience_s", PATIENCE_S) and not there.get("busy")
+        steady = up > self.conf["back_s"] and calm and len(falls) < 2 and t.get("why") != "moved"
         if self.order == "back" or (steady and self.conf.get("auto_back", True)):
             if self.order != "back" and self.mono() - self.tried_back < 3600:
                 return None
