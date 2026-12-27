@@ -85,7 +85,7 @@ class TaskStartArgs(BaseModel):
     inputs: list[Any] = Field(default_factory=list, max_length=60, description="Files: 'spark2:/path', an http address, {name, b64}, or what POST /api/workshop/files answered.")
     params: dict[str, Any] = Field(default_factory=dict, description="As workshop_kinds describes for that kind.")
     node: str = Field("", max_length=60, description="Only on this Spark. Empty: the best one open.")
-    title: str = Field("", max_length=120)
+    title: str = Field("", max_length=120, description="«project | piece | step» is shown in its parts, so the page says which piece each Spark is on.")
     by: str = Field("", max_length=80)
 
 
@@ -117,7 +117,7 @@ WORDS = "modo taller, sparks libres, descargar modelo, liberar sparks, trabajo p
 WORKSHOP_TOOLS: list[Tool] = [
     Tool("workshop_status", _d("What each Spark is for now: the model, or a workshop, and what runs on it. Modo taller: estado.",
                                "mode per Spark: model, loading, unloading, workshop, preparing, closing, free (no model and not opened) or offline, all measured. operation: the change "
-                               "under way with its steps and left_s. returns: when the model comes back. demand: who asked for it meanwhile. tasks: the heavy work.", WORDS),
+                               "under way with its steps and left_s. returns: when the model comes back. demand: who asked for it meanwhile. tasks: the heavy work. work per Spark: the pieces it is on, its last job and how long it has waited for another (late: unattended).", WORDS),
          Empty, R, lambda s, a: s.workshop_status()),
     Tool("workshop_plan", _d("What opening or closing the workshop would do, without doing it. Qué pasaría al abrir o cerrar el taller.",
                              "open: who is using the model right now, what is unloaded and which Sparks are left without it. close: what would be stopped, and how long until the model answers.", WORDS),

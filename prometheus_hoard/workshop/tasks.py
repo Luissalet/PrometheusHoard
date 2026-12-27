@@ -34,12 +34,24 @@ UPLOAD_LIMIT = 40 * 2**30
 RISK_WAIT_S = 60.0
 NO_ROOM = re.compile(r"out of memory|OutOfMemory|MemoryAllocation|Cannot allocate memory", re.I)
 ROOM_TRIES, ROOM_WAIT_S = 3, 90.0       # memory is shared with whatever else runs on the Spark: a task that did not fit waits and tries again
+LATE_S = 600.0                  # a Spark whose last job ended longer ago than this is told to be left alone: whoever sends one after another pauses for seconds
 SAFE = re.compile(r"[^\w.()\- ]+", re.UNICODE)
 
 
 def safe_name(name: str) -> str:
     clean = SAFE.sub("_", posixpath.basename(str(name or "").replace("\\", "/"))).strip(" .")
     return clean[-120:] or "file"
+
+
+def said_in(title: str, node_names: tuple[str, ...] = ()) -> dict[str, str]:
+    """A title «project | piece | step» in its parts, without the name of the Spark, which is already told: ``{project, piece, step}``.
+    With two parts they are the piece and the step; a title of any other shape is the piece."""
+    parts = [p for p in (x.strip() for x in str(title or "").split(" | ")) if p]
+    here = {n.lower() for n in node_names}
+    parts = [p for i, p in enumerate(parts) if not i or p.lower() not in here]
+    if len(parts) > 2:
+        return {"project": parts[0], "piece": parts[1], "step": " | ".join(parts[2:])}
+    return {"project": "", "piece": parts[0] if parts else "", "step": parts[1] if len(parts) > 1 else ""}
 
 
 class Tasks:
@@ -51,6 +63,10 @@ class Tasks:
         raw = read_json(self.path, default={}) or {}
         self.tasks: dict[str, dict[str, Any]] = {t["id"]: t for t in raw.get("tasks", []) if isinstance(t, dict) and t.get("id")}
         self.installed: dict[str, list[str]] = raw.get("installed") if isinstance(raw.get("installed"), dict) else {}   # Spark -> "kind:version"
+        self.last: dict[str, dict[str, Any]] = raw.get("last") if isinstance(raw.get("last"), dict) else {}      # Spark -> how its last job ended; it outlives the job
+        for t in sorted((t for t in self.tasks.values() if t["state"] in FINAL and t.get("started") and t["node"]), key=lambda t: t["finished"] or 0):
+            if (t["finished"] or 0) > (self.last.get(t["node"]) or {}).get("finished", 0):
+                self._remember(t)
         for t in self.tasks.values():
             if t["state"] == "sending":                 # its files were on the way when the app closed
                 t.update(state="queued", node="")
@@ -60,7 +76,10 @@ class Tasks:
         with self._lock:
             recent = sorted(self.tasks.values(), key=lambda t: -t["created"])
             self.tasks = {t["id"]: t for t in [t for t in recent if t["state"] not in FINAL] + [t for t in recent if t["state"] in FINAL][:KEEP]}
-            write_json_atomic(self.path, {"tasks": list(self.tasks.values()), "installed": self.installed})
+            write_json_atomic(self.path, {"tasks": list(self.tasks.values()), "installed": self.installed, "last": self.last})
+
+    def _remember(self, task: dict[str, Any]) -> None:
+        self.last[task["node"]] = {**{k: task.get(k) for k in ("id", "title", "state", "started", "finished", "error")}}
 
     # ------------------------------------------------------------------ files that come in
     def upload(self, name: str, stream: BinaryIO) -> dict[str, Any]:
@@ -419,6 +438,8 @@ class Tasks:
             task.update(state=state, finished=self.clock(), error=error, ready_at=None, progress=1.0 if state == "done" else task.get("progress"))
             if state == "done":
                 task["step"] = None
+            if task["node"] and task["started"]:
+                self._remember(task)
             for ref in task["inputs"]:
                 if ref.get("upload") and state == "done" and not any(r.get("upload") == ref["upload"] for t in self.tasks.values() if t["state"] not in FINAL for r in t["inputs"]):
                     shutil.rmtree(self.spool / ref["upload"], ignore_errors=True)
@@ -511,6 +532,27 @@ class Tasks:
         rows = self.list(limit=200)
         return {"active": [r for r in rows if r["state"] not in FINAL], "recent": [r for r in rows if r["state"] in FINAL][:12],
                 "installed": {n: sorted(v) for n, v in self.installed.items()}}
+
+    def about(self, node_id: str, title: str) -> dict[str, str]:
+        return said_in(title, (node_id, self.cluster.node(node_id).conf["name"]))
+
+    def rhythm(self, node_id: str, since: Optional[float] = None) -> dict[str, Any]:
+        """Whether jobs keep coming to a Spark: ``{pieces, running, queued, last, waiting_s, late}``. ``pieces`` are the ones it is on (of the last job,
+        when none runs) and ``waiting_s`` counts from the end of the last job
+        (or from ``since``, when it was opened, if that was later) while none runs nor is asked for that Spark."""
+        with self._lock:
+            going = [t["title"] for t in sorted(self.tasks.values(), key=lambda t: t["started"] or 0) if t["node"] == node_id and t["state"] in ("sending", "running")]
+            queued = sum(1 for t in self.tasks.values() if t["want"] == node_id and t["state"] == "queued")
+            last = self.last.get(node_id)
+        out: dict[str, Any] = {"pieces": list(dict.fromkeys(self.about(node_id, x)["piece"] for x in going or ([last["title"]] if last else []))),
+                               "running": len(going), "queued": queued, "last": None, "waiting_s": None, "late": False}
+        if last:
+            out["last"] = {**last, **self.about(node_id, last["title"]), "seconds": round((last["finished"] or 0) - (last["started"] or 0), 1)}
+        began = max((last or {}).get("finished") or 0, since or 0)
+        if not going and not queued and began:
+            out["waiting_s"] = round(max(0.0, self.clock() - began), 1)
+            out["late"] = out["waiting_s"] >= LATE_S
+        return out
 
     def running(self, node_id: str) -> list[dict[str, Any]]:
         return [{**self.view(t)} for t in self._busy_with(node_id)]

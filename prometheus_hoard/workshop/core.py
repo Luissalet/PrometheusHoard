@@ -305,10 +305,15 @@ class Workshop:
             u = uses.get(("task", t["id"]))
             used.add(("task", t["id"]))
             out.append({"kind": "task", "name": t["title"], "what": t.get("step") or t["kind_name"], "since": t.get("started"), "progress": t.get("progress"),
-                        "id": t["id"], **figures(u)})
+                        "id": t["id"], **self.tasks.about(node_id, t["title"]), **figures(u)})
         op = self.operation
         preparing = bool(op and op["state"] == "running" and op["kind"] == "open" and node_id in op["nodes"])
         for key, u in uses.items():
+            ended = self.tasks.tasks.get(u["name"]) if self.tasks and u["kind"] == "task" and key not in used else None
+            if ended:                                    # over, or about to begin, since the processes were read; only what it left behind is told
+                if (ended["finished"] or self.clock()) + 5 > (seen.get("read") or 0):
+                    continue
+                u = {**u, "name": ended["title"]}
             if key not in used and not (preparing and u["kind"] == "other"):     # its own preparation is told by the operation
                 out.append({"kind": u["kind"], "name": u["name"], "what": (u["commands"] or [""])[0], "since": u["started"], "progress": None, **figures(u)})
         return out
@@ -335,7 +340,7 @@ class Workshop:
                 "id": node.id, "name": node.conf["name"], "online": node.online, "mode": mode, "error": node.error,
                 "since": self.data["nodes"].get(node.id, {}).get("since") if mode == "workshop" else None,
                 "memory": {"used": mem.get("used"), "total": mem.get("total"), "available": mem.get("available")},
-                "cpu": (m.get("cpu") or {}).get("percent"), "gpu": gpu.get("util"), "temp_c": gpu.get("temp_c"), "power_w": gpu.get("power_w"),
+                "cpu": (m.get("cpu") or {}).get("percent"), "cores": (m.get("cpu") or {}).get("cores"), "gpu": gpu.get("util"), "temp_c": gpu.get("temp_c"), "power_w": gpu.get("power_w"),
                 "model": {"recipe": h["recipe"], "title": h["title"], "role": "head" if h.get("head") == node.id else "worker"} if h else None,
                 "reserved": self.reserved(node), "agents": len(self.agents(node.id)), "working": len(self.at_work(node.id)), "guard": self._guard_view(seen),
                 "doing": self._doing(node.id), "copies": len(seen.get("copies") or []), "disk": seen.get("disk"),
@@ -343,6 +348,9 @@ class Workshop:
                           "tools": state.get("tools") or {}} if seen else None,
                 "read": seen.get("read"),
             }
+            if self.tasks:
+                row["work"] = self.tasks.rhythm(node.id, row["since"])
+                row["work"]["late"] = row["work"]["late"] and not row["working"]      # an agent or a program at work there is somebody
             sparks.append(row)
         modes = {s["mode"] for s in sparks if s["mode"] != "offline"}
         op = self._operation_view()

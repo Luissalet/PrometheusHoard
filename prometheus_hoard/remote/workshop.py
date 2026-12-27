@@ -60,9 +60,20 @@ def service(pid):
     return unit if unit.endswith(".service") and not re.match(r"(user@|run-|taller)", unit) else ""
 
 
+def contained(pid):
+    """The task whose folder a container carries: its processes hang from the machine's own service, far from whoever asked for them, and
+    only what they have mounted tells whose they are. With the folders of several, the newest: the others are what it works from."""
+    if not re.search(r"docker|libpod|containerd", read(f"/proc/{pid}/cgroup")):
+        return None
+    jobs = os.path.join(ROOT, "jobs") + "/"
+    ids = {cols[3][len(jobs):].split("/")[0] for cols in (ln.split() for ln in read(f"/proc/{pid}/mountinfo").splitlines()) if len(cols) > 4 and cols[3].startswith(jobs)}
+    return ("task", max(ids)) if ids else None
+
+
 def mine():
-    """pid -> process of every process that lives in the workshop: by its folder, its program or a path in its command. A service of the
-    machine is never one of them, not even when it runs with a tool of this folder: that is what the house lives on."""
+    """pid -> process of every process that lives in the workshop: by its folder, its program, a path in its command or, in a container, the
+    folder of a task it carries. A service of the machine is never one of them, not even when it runs with a tool of this folder: that is
+    what the house lives on."""
     skip, rows = ancestors(), {}
     for entry in os.listdir("/proc"):
         if not entry.isdigit() or int(entry) in skip:
@@ -74,7 +85,7 @@ def mine():
         if len(argv) == 1 and " -" in argv[0]:              # a browser writes its whole command as one word
             argv = argv[0].split(" ")
         spots = [place(link(f"/proc/{pid}/cwd"))] + [place(a.split("=", 1)[-1] if a.startswith("--") else a) for a in argv] + [place(link(f"/proc/{pid}/exe"))]
-        spots = [s for s in spots if s]
+        spots = [s for s in spots if s] or [s for s in [contained(pid)] if s]
         if not spots or service(pid):
             continue
         kind, name = next((s for s in spots if s[0]), ("", ""))

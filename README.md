@@ -35,6 +35,7 @@ It is one app of the Hoard family. Run it on its own or from the Hoard Hub. It p
 
 **Workshop** (its own section in the menu)
 - A Spark serves the model or it is a **workshop**: free hands for agents and heavy work. Turning into a workshop says who is using the model, unloads it and prepares the machine; going back warns, stops what is left, frees the memory, loads the same recipe and checks that it answers; if there were several models, they all come back. The workshop of one Spark can also close alone, without loading anything. It can be scheduled for a time. It can come back by itself at a time, when the work is over or as soon as somebody asks for the model, and some Sparks can be a workshop while another model runs on the rest.
+- Each Spark in the workshop shows its CPU, GPU and memory, which piece it is on, how its last job ended and how long it has gone without another. After ten minutes that stands out: nobody is looking at a result any more, it is unattended.
 - **Heavy jobs** in a queue, without an agent: 3D mesh from a picture, pictures, transcription, video with the GPU's encoder, Blender renders, slicing, training an adapter for a language model and your own scripts, with progress, files and cancel. Each kind installs itself the first time. See [workshop](docs/WORKSHOP.md).
 
 **At a time**

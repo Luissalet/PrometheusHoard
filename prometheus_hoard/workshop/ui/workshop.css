@@ -49,6 +49,9 @@
 .tl-hace li b{font-weight:500;color:var(--hoard-tinta)}
 .tl-hace li .h-prog{overflow:hidden}
 .tl-hace li small{font-size:var(--hoard-f1);text-align:right;color:var(--hoard-tinta-3)}
+.tl-hace li.tl-ultimo{grid-template-columns:minmax(96px,150px) minmax(0,1fr) auto}
+.tl-ultimo em{font-style:normal;text-align:right;color:var(--hoard-tinta-3)}
+.tl-ultimo[data-late] em{color:var(--hoard-acento-tinta);font-weight:500}
 .tl-nada{color:var(--hoard-tinta-3);font-size:var(--hoard-f1)}
 .tl-mas{all:unset;cursor:pointer;color:var(--hoard-tinta-3);font-size:var(--hoard-f1);width:fit-content;min-height:24px;display:flex;align-items:center}
 .tl-mas:hover{color:var(--hoard-tinta)}
@@ -134,6 +137,7 @@
   .tl-hace li>span{grid-column:1/-1;grid-row:2}
   .tl-hace li>.h-prog{grid-column:1/-1;grid-row:3;margin-top:3px}
   .tl-hace li>i{display:none}
+  .tl-hace li.tl-ultimo{grid-template-columns:minmax(0,1fr) auto}
   .tl-cab{flex-wrap:wrap;gap:0 10px}
   .tl-cab .tl-cifras{gap:12px}
   .tl-mas,.tl-mas-op>summary{min-height:40px}

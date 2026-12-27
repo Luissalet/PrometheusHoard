@@ -10,7 +10,7 @@ const ES = {
   or: " o ", back_or_idle: "cuando lleve {k} min sin trabajo", back_or_demand: "en cuanto alguien lo pida", change: "Cambiar", asked: "{who} lo ha pedido {ago}", asked_n: "Lo han pedido {k} veces, la última {ago}",
   open: "Pasar a taller", close: "Volver al modelo", reload: "Volver a cargar el modelo", more: "Más máquinas", cancel: "Cancelar", left: "Quedan {t}", late: "Tarda más que otras veces", try_again: "Volver a intentarlo",
   f_open: "No se ha podido abrir el taller", f_close: "El modelo no ha vuelto", f_cancel_close: "La vuelta al modelo se ha cancelado", next_try: "Se intenta otra vez a las {t}",
-  free_gb: "{g} libres", rest: "sistema", rest_model: "modelo", mem: "{a} de {b}", gpu: "GPU", since: "desde las {t}", since_day: "desde el {t}", more_n: "{k} más", less: "Menos", agents: "{k} de {m} agentes", warm: "frenada por calor", cut: "en pausa por calor, sigue al enfriarse", not_this: "{n} no: {w}", nothing: "Sin nada en marcha",
+  free_gb: "{g} libres", rest: "sistema", rest_model: "modelo", mem: "{a} de {b}", gpu: "GPU", since: "desde las {t}", since_day: "desde el {t}", more_n: "{k} más", less: "Menos", agents: "{k} de {m} agentes", warm: "frenada por calor", cut: "en pausa por calor, sigue al enfriarse", not_this: "{n} no: {w}", nothing: "Sin nada en marcha", cpu: "CPU", cores: "{a} de {b} núcleos", in_queue: "{k} en cola", between: "entre trabajos, {t}", idle: "sin trabajo desde hace {t}", did: "{s}, hecho en {t}", did0: "Hecho en {t}", went_bad: "{s}, ha fallado: {w}", went_bad0: "Ha fallado: {w}", dropped: "{s}, cancelado", dropped0: "Cancelado",
   tasks: "Trabajos", new_task: "Nuevo trabajo", no_tasks: "Aún no hay trabajos", no_open: "Los trabajos esperan a que haya una Spark libre",
   queued_s: "En cola", sending: "Enviando", running: "En marcha", done: "Hecho", failed: "Ha fallado", cancelled: "Cancelado", retry: "Repetir", remove: "Eliminar", stop: "Cancelar", ago: "hace {t}", now_s: "ahora mismo", eta: "acaba hacia las {t}",
   removed: "Eliminado", sent: "En cola", ask_remove: "Se borra también su carpeta en {n}. ¿Eliminar?",
@@ -29,7 +29,7 @@ const EN = {
   or: " or ", back_or_idle: "after {k} min without work", back_or_demand: "as soon as somebody needs it", change: "Change", asked: "{who} asked for it {ago}", asked_n: "Asked for {k} times, last {ago}",
   open: "Turn into a workshop", close: "Back to the model", reload: "Load the model again", more: "More machines", cancel: "Cancel", left: "{t} left", late: "Taking longer than usual", try_again: "Try again",
   f_open: "The workshop could not be opened", f_close: "The model did not come back", f_cancel_close: "The way back to the model was cancelled", next_try: "Next try at {t}",
-  free_gb: "{g} free", rest: "system", rest_model: "model", mem: "{a} of {b}", gpu: "GPU", since: "since {t}", since_day: "since {t}", more_n: "{k} more", less: "Less", agents: "{k} of {m} agents", warm: "slowed down by heat", cut: "paused by heat, goes on when it cools", not_this: "{n} no: {w}", nothing: "Nothing running",
+  free_gb: "{g} free", rest: "system", rest_model: "model", mem: "{a} of {b}", gpu: "GPU", since: "since {t}", since_day: "since {t}", more_n: "{k} more", less: "Less", agents: "{k} of {m} agents", warm: "slowed down by heat", cut: "paused by heat, goes on when it cools", not_this: "{n} no: {w}", nothing: "Nothing running", cpu: "CPU", cores: "{a} of {b} cores", in_queue: "{k} queued", between: "between jobs, {t}", idle: "no work for {t}", did: "{s}, done in {t}", did0: "Done in {t}", went_bad: "{s}, failed: {w}", went_bad0: "Failed: {w}", dropped: "{s}, cancelled", dropped0: "Cancelled",
   tasks: "Heavy work", new_task: "New task", no_tasks: "No tasks yet", no_open: "Tasks wait until a Spark is free",
   queued_s: "Queued", sending: "Sending", running: "Running", done: "Done", failed: "Failed", cancelled: "Cancelled", retry: "Repeat", remove: "Delete", stop: "Cancel", ago: "{t} ago", now_s: "just now", eta: "ends around {t}",
   removed: "Deleted", sent: "Queued", ask_remove: "Its folder on {n} is deleted too. Delete?",
@@ -109,6 +109,7 @@ export function mount(root, options = {}) {
   const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
   // What a process is, for whoever did not start it. Its commands are in the title.
   const plainly = (d) => {
+    if (d.kind === "task" && d.step) return `${d.step}${d.since ? `, ${span(st.now - d.since)}` : ""}${say(d.what) && !/^(en marcha|running|empezando|starting)$/i.test(say(d.what)) ? `. ${say(d.what)}` : ""}`;
     if (!["copy", "folder", "other"].includes(d.kind)) return say(d.what) || "";
     const all = d.commands?.length ? d.commands : [say(d.what) || ""], known = [...new Set(all.map((c) => KNOWN.find(([, is]) => is.test(c))?.[0]).filter(Boolean))].slice(0, 2);
     if (!known.length && d.ports?.length) known.push("k_server");
@@ -165,6 +166,13 @@ export function mount(root, options = {}) {
   }
 
   // -------------------------------------------------------------- the machines
+  // A Spark between two jobs: which piece it is on, how the last one ended and how long it has been without another.
+  function resting(w) {
+    const x = w.last, or0 = (id, v) => t(x.step ? id : `${id}0`, { s: x.step, ...v }), took = span(x.seconds || 0);
+    const how = x.state === "failed" ? or0("went_bad", { w: say(x.error) || t("failed") }) : x.state === "cancelled" ? or0("dropped") : or0("did", { t: took });
+    const wait = w.waiting_s == null ? "" : t(w.late ? "idle" : "between", { t: span(w.waiting_s) });
+    return `<li class="tl-ultimo" data-k="last"${w.late ? " data-late" : ""}><b title="${esc(x.title)}">${esc(x.piece || x.title)}</b><span title="${esc(how)}">${esc(how)}</span><em>${esc(wait)}</em></li>`;
+  }
   function machine(s) {
     const m = s.memory || {}, total = m.total || 0, weight = (d) => Math.max(d.rss || 0, (d.gpu_mb || 0) * 2 ** 20);
     const doing = [...s.doing].sort((a, b) => weight(b) - weight(a) || (b.cpu || 0) - (a.cpu || 0));
@@ -179,15 +187,16 @@ export function mount(root, options = {}) {
     }
     const all = wide.has(s.id), shown = all ? doing : doing.slice(0, 4);
     const rows = shown.map((d) => {
-      const what = plainly(d), p = d.progress;
-      return `<li data-k="${esc(d.kind + d.name + (d.id || ""))}"><b title="${esc(d.name)}">${d.url ? `<a href="${esc(d.url)}" target="_blank" rel="noopener">${esc(d.name)}</a>` : esc(d.name)}</b><span title="${esc((d.commands || []).join("\n") || what)}">${esc(what)}</span>${p != null ? `<div class="h-prog" style="--v:${p}"></div>` : "<i></i>"}<small>${weight(d) ? gb(weight(d)) : ""}</small></li>`;
+      const what = plainly(d), p = d.progress, name = d.kind === "task" && d.piece || d.name;
+      return `<li data-k="${esc(d.kind + d.name + (d.id || ""))}"><b title="${esc(d.name)}">${d.url ? `<a href="${esc(d.url)}" target="_blank" rel="noopener">${esc(name)}</a>` : esc(name)}</b><span title="${esc((d.commands || []).join("\n") || what)}">${esc(what)}</span>${p != null ? `<div class="h-prog" style="--v:${p}"></div>` : "<i></i>"}<small>${weight(d) ? gb(weight(d)) : ""}</small></li>`;
     }).join("");
-    const figures = [s.agents ? `<span>${t("agents", { k: num(s.agents), m: num(st.limits?.agents || 0) })}</span>` : "", s.gpu != null ? `<span>${t("gpu")} <em>${num(s.gpu)} %</em></span>` : "", s.temp_c != null ? `<span><em>${num(s.temp_c)}</em> °C</span>` : ""].join("");
+    const w = s.work || {}, last = s.mode === "workshop" && !w.running && w.last ? resting(w) : "";
+    const figures = [w.queued ? `<span>${t("in_queue", { k: num(w.queued) })}</span>` : "", s.agents ? `<span>${t("agents", { k: num(s.agents), m: num(st.limits?.agents || 0) })}</span>` : "", s.cpu != null ? `<span${s.cores ? ` title="${esc(t("cores", { a: num(s.cpu * s.cores / 100, 1), b: num(s.cores) }))}"` : ""}>${t("cpu")} <em>${num(s.cpu)} %</em></span>` : "", s.gpu != null ? `<span>${t("gpu")} <em>${num(s.gpu)} %</em></span>` : "", s.temp_c != null ? `<span><em>${num(s.temp_c)}</em> °C</span>` : ""].join("");
     const level = s.guard?.level, heat = level === "cut" || level === "warm" ? `<span data-t="${level}">${t(level)}</span>` : "";
     const changing = st.operation?.state === "running", leave = s.mode === "workshop" && !changing ? `<button class="h-btn h-btn-s tl-cierra" data-do="leave" data-id="${esc(s.id)}" aria-label="${esc(t("d_leave", { n: s.name }))}">${t("leave")}</button>` : "";
     const said = s.mode === "workshop" && s.since ? `${t("workshop")} ${since(s.since)}` : s.mode === "closing" && st.operation?.kind === "leave" ? t("leaving") : t(s.mode === "free" && s.working ? "loose" : s.mode);
     const extra = doing.length > 4 ? `<button class="tl-mas is-plain" data-do="wide" data-id="${esc(s.id)}" aria-expanded="${all}">${all ? t("less") : t("more_n", { k: doing.length - 4 })}</button>` : "";
-    return `<li class="tl-maq" data-k="${esc(s.id)}" data-hoard-thing="hoard://prometheus/spark/${esc(s.id)}" data-hoard-type="spark" data-hoard-title="${esc(s.name)}"><div class="tl-cab"><b>${esc(s.name)}</b><span>${esc(said)}</span>${heat}<div class="tl-cifras">${s.online ? figures : ""}</div>${leave}</div>${bar}${rows ? `<ul class="tl-hace">${rows}</ul>` : s.mode === "workshop" ? `<div class="tl-hace"><span class="tl-nada">${t("nothing")}</span></div>` : ""}${extra}</li>`;
+    return `<li class="tl-maq" data-k="${esc(s.id)}" data-hoard-thing="hoard://prometheus/spark/${esc(s.id)}" data-hoard-type="spark" data-hoard-title="${esc(s.name)}"><div class="tl-cab"><b>${esc(s.name)}</b><span>${esc(said)}</span>${heat}<div class="tl-cifras">${s.online ? figures : ""}</div>${leave}</div>${bar}${rows || last ? `<ul class="tl-hace">${rows}${last}</ul>` : s.mode === "workshop" ? `<div class="tl-hace"><span class="tl-nada">${t("nothing")}</span></div>` : ""}${extra}</li>`;
   }
 
   // -------------------------------------------------------------- the heavy work

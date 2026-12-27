@@ -12,6 +12,7 @@ import pytest
 from prometheus_hoard.errors import SparkError
 from prometheus_hoard.workshop.core import clean_returns, progress_of
 from prometheus_hoard.workshop.kinds import Kinds
+from prometheus_hoard.workshop.tasks import LATE_S, said_in
 
 
 @pytest.fixture
@@ -744,3 +745,73 @@ def test_a_service_of_the_machine_is_never_part_of_the_workshop(monkeypatch, tmp
               "3": "0::/user.slice/user-1000.slice/user@1000.service/init.scope\n", "4": "0::/user.slice/user-1000.slice/user@1000.service/app.slice/run-r12ab.service\n", "5": "0::/system.slice/taller-guard.service\n"}
     ops["service"].__globals__["read"] = lambda path, default="": groups.get(path.split("/")[2], default)
     assert [ops["service"](n) for n in range(1, 6)] == ["faustus.service", "", "", "", ""]
+
+
+# ---------------------------------------------------------------------- the rhythm of each Spark
+def test_a_title_in_parts_says_which_piece_a_spark_is_on():
+    here = ("spark4", "Spark4")
+    assert said_in("AC | Boomer | montaje | spark4", here) == {"project": "AC", "piece": "Boomer", "step": "montaje"}
+    assert said_in("AC | Boomer | corte | fino", here) == {"project": "AC", "piece": "Boomer", "step": "corte | fino"}
+    assert said_in("Boomer | montaje", here) == {"project": "", "piece": "Boomer", "step": "montaje"}
+    assert said_in("spark4", here)["piece"] == "spark4" and said_in("Un dragón a|b", here) == {"project": "", "piece": "Un dragón a|b", "step": ""}
+
+
+def test_a_spark_tells_its_last_job_and_how_long_it_has_been_waiting(loaded, call, tmp_path, world):
+    tasks, now = loaded.tasks, [time.time()]
+    tasks.kinds = kind(tmp_path)
+    call("workshop_open", {"nodes": ["spark2"]})
+    finish(loaded)
+
+    def work():
+        return next(x for x in loaded.workshop.status()["sparks"] if x["id"] == "spark2")["work"]
+
+    since = loaded.workshop.data["nodes"]["spark2"]["since"]
+    tasks.clock = lambda: now[0]
+    now[0] = since + 30
+    assert work() == {"pieces": [], "running": 0, "queued": 0, "last": None, "waiting_s": 30.0, "late": False}      # opened, and nobody has sent anything yet
+    world.job_s = 0.3
+    t = call("workshop_task_start", {"kind": "eco", "node": "spark2", "title": "AC | Boomer | montaje | spark2"})
+    assert work()["running"] + work()["queued"] == 1 and work()["waiting_s"] is None
+    assert work()["pieces"] == (["Boomer"] if work()["running"] else [])
+    row = next(d for d in loaded.workshop._doing("spark2") if d["kind"] == "task")
+    assert (row["piece"], row["step"]) == ("Boomer", "montaje")
+    deadline = time.time() + 15
+    while time.time() < deadline and tasks.get(t["id"])["state"] not in ("done", "failed"):
+        time.sleep(0.05)
+        tasks.tick()
+    now[0] += 40
+    w = work()
+    assert w["last"]["piece"] == "Boomer" and w["last"]["step"] == "montaje" and w["last"]["state"] == "done" and w["pieces"] == ["Boomer"] and w["waiting_s"] == 40 and not w["late"]
+    now[0] += LATE_S
+    assert work()["late"]                                          # nobody has sent anything for a while: it is not somebody looking at a result
+    call("workshop_hold", {"key": "ana", "node": "spark2", "who": "ana"})
+    assert not work()["late"] and work()["waiting_s"] > LATE_S      # but there is an agent on it
+    call("workshop_release", {"key": "ana"})
+    # what its processes said a moment before it ended is not work left behind; what is still there later is, with its name
+    world.workshop["spark2"]["uses"] = [{"kind": "task", "name": t["id"], "processes": 1, "cpu": 90.0, "rss": 1, "gpu_mb": 0, "ports": [], "started": 1.0, "commands": ["run.py"]}]
+    ended = tasks.get(t["id"])["finished"]
+    loaded.workshop.look()
+    loaded.workshop.seen["spark2"]["read"] = ended - 1
+    assert loaded.workshop._doing("spark2") == []
+    loaded.workshop.seen["spark2"]["read"] = ended + 60
+    assert [d["name"] for d in loaded.workshop._doing("spark2")] == ["AC | Boomer | montaje | spark2"]
+    # it outlives the job, and the app
+    call("workshop_task_remove", {"task": t["id"]})
+    again = type(tasks)(loaded.workshop, tasks.jobs, tasks.files, tasks.path, tasks.spool, kinds=tasks.kinds)
+    assert again.rhythm("spark2")["last"]["piece"] == "Boomer"
+    loaded.workshop.tasks = tasks
+
+
+def test_what_a_container_does_belongs_to_the_task_whose_folder_it_carries(tmp_path, monkeypatch):
+    (tmp_path / "jobs").mkdir()
+    monkeypatch.setattr(sys, "argv", ["workshop", json.dumps({"op": "notice", "root": str(tmp_path)})])
+    g = {}
+    exec(compile(open("prometheus_hoard/remote/workshop.py", encoding="utf-8").read(), "workshop", "exec"), g)  # noqa: S102 - the script as it is sent
+    root = g["ROOT"]
+    files = {"/proc/7/cgroup": "0::/system.slice/docker-c122b4.scope\n",
+             "/proc/7/mountinfo": f"1 2 0:5 / / rw - overlay o rw\n3 1 8:2 {root}/jobs/wt_01A/out /prev ro - ext4 d rw\n4 1 8:2 {root}/jobs/wt_01B/in /in ro - ext4 d rw\n5 1 8:2 {root}/jobs/wt_01B/out /out rw - ext4 d rw\n",
+             "/proc/8/cgroup": "0::/system.slice/docker-77.scope\n", "/proc/8/mountinfo": "1 2 0:5 / / rw - overlay o rw\n",
+             "/proc/9/cgroup": "0::/user.slice/x.scope\n", "/proc/9/mountinfo": f"5 1 8:2 {root}/jobs/wt_01B/out /out rw - ext4 d rw\n"}
+    g["read"] = lambda path, default="": files.get(path, default)
+    assert g["contained"](7) == ("task", "wt_01B")                 # it works from the folder of an earlier one: it is the newest
+    assert g["contained"](8) is None and g["contained"](9) is None

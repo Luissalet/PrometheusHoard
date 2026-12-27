@@ -14,7 +14,9 @@ A Spark is for the language model or it is a workshop: free hands for agents tha
 | `free` | no model, and nobody opened it; `working` counts what is going on there all the same |
 | `offline` | it does not answer |
 
-`doing` lists what runs in its workshop folder (`workshop_dir`, `~/work`): agents that said so (`workshop_hold`), heavy jobs and anything else, read from the processes (`remote/workshop.py`): processor, memory, GPU, ports. Only processes that live in that folder are ever listed or stopped. A model server started inside a workshop is work, not the model of the house.
+`doing` lists what runs in its workshop folder (`workshop_dir`, `~/work`): agents that said so (`workshop_hold`), heavy jobs and anything else, read from the processes (`remote/workshop.py`): processor, memory, GPU, ports. Only processes that live in that folder are ever listed or stopped; those of a container count as the task whose folder it has mounted. A model server started inside a workshop is work, not the model of the house.
+
+`work` says whether jobs keep coming to that Spark: `pieces` it is on, how many jobs are `running` and `queued` for it, how the `last` one ended and `waiting_s`, the seconds without any. Whoever sends one after another pauses for seconds, two or three minutes at most, so from ten minutes on (`LATE_S`), with no agent nor program at work there, `late` is true: nobody is looking at a result, the Spark is unattended. A job titled `project | piece | step` is told in its parts (`said_in`); the name of the Spark at the end is left out. `cpu` is of the whole machine, over its `cores`: much of the heavy work (Blender, slicing, meshes) never touches the GPU.
 
 ## Opening and closing
 
