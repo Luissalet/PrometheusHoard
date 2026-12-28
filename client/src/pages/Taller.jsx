@@ -10,6 +10,13 @@ import { CloseDialog, LeaveDialog, OpenDialog, ReturnsDialog, say, span } from "
 
 const TONE = { model: "chip-accent", workshop: "chip-accent", loading: "chip-amber", unloading: "chip-amber", preparing: "chip-amber", closing: "chip-amber", offline: "chip-danger" };
 
+// Between two jobs: the piece it is on, how the last one ended and how long it has been without another; after ten minutes that stands out.
+function resting(w, t, lang) {
+  const x = w.last, how = x && [x.step, x.state === "done" ? t("ws_did", { time: span(x.seconds || 0, t) }) : x.state === "failed" ? t("ws_went_bad", { why: say(x.error, lang) }) : t("ws_dropped")].filter(Boolean).join(", ");
+  const wait = t(w.late ? "ws_idle" : "ws_between", { time: span(w.waiting_s, t) });
+  return <>{x ? `${x.piece}: ${how} · ` : ""}{w.late ? <b>{wait}</b> : wait}</>;
+}
+
 export default function Taller({ query }) {
   const { t, lang, version, changed } = useApp();
   const [busy, run] = useBusy();
@@ -84,8 +91,9 @@ export default function Taller({ query }) {
             <div className="min-w-0 flex-1" style={{ flexBasis: 220 }}>
               <b>{s.name}</b>
               <div className="help break-anywhere">
-                {[s.model?.title, s.memory?.total ? `${gib(s.memory.used, lang)} / ${gib(s.memory.total, lang)}` : "", s.reserved ? say(s.reserved, lang) : "", ...s.doing.slice(0, 4).map((d) => d.name)].filter(Boolean).join(" · ")}
+                {[s.model?.title, s.memory?.total ? `${gib(s.memory.used, lang)} / ${gib(s.memory.total, lang)}` : "", s.reserved ? say(s.reserved, lang) : "", s.cpu != null && s.mode !== "offline" ? `CPU ${Math.round(s.cpu)} %` : "", s.gpu != null && s.mode !== "offline" ? `GPU ${Math.round(s.gpu)} %` : "", ...s.doing.slice(0, 4).map((d) => (d.step ? `${d.piece}, ${d.step}` : d.name))].filter(Boolean).join(" · ")}
               </div>
+              {s.mode === "workshop" && s.work && !s.work.running && s.work.waiting_s != null && <div className="help break-anywhere">{resting(s.work, t, lang)}</div>}
             </div>
             <Chip className={TONE[s.mode] || ""}>{t(`ws_m_${s.mode}`)}</Chip>
             {s.mode === "workshop" && !running && <button type="button" className="btn btn-sm" onClick={() => setDialog({ kind: "leave", node: s })}>{t("ws_leave_do")}</button>}

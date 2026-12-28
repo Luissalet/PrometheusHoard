@@ -1,4 +1,30 @@
-/* The workshop page. Colours, type and controls come from the family theme (--hoard-*, .h-*); here only what this page has of its own. */
+/* The workshop page, for Prometheus and for the Hub. The names it uses for the colours and measures of the family theme, and the few controls it has, are given here. */
+:is(.tl,.tl-velo,.tl-lado,.tl-caja,.tl-toast){--hoard-tinta:var(--hoard-text);--hoard-tinta-2:var(--hoard-text-muted);--hoard-tinta-3:var(--hoard-text-dim);--hoard-linea:var(--hoard-border);--hoard-linea-suave:var(--hoard-border);
+  --hoard-acento:var(--hoard-accent);--hoard-acento-tinta:var(--hoard-accent);--hoard-acento-velo:var(--hoard-accent-soft);--hoard-peligro:var(--hoard-danger);--hoard-peligro-tinta:var(--hoard-danger);
+  --hoard-pozo:var(--hoard-sunken);--hoard-tecla:var(--hoard-elevated);--hoard-tecla-alta:var(--hoard-border-hover);--hoard-elegido:var(--hoard-hover);--hoard-pasar:var(--hoard-hover);--hoard-velo:rgba(0,0,0,.45);
+  --hoard-f0:12px;--hoard-f1:13px;--hoard-f2:14px;--hoard-f3:15px;--hoard-f4:18px;--hoard-r1:4px;--hoard-r2:7px;--hoard-r3:8px;--hoard-r4:12px;--hoard-t2:150ms}
+:is(.tl,.tl-lado,.tl-caja,.tl-toast){font-family:var(--hoard-font-sans);font-size:var(--hoard-f2);color:var(--hoard-tinta)}
+:is(.tl,.tl-lado,.tl-caja) .h-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:32px;padding:4px 12px;border:1px solid var(--hoard-border);border-radius:var(--hoard-r2);background:none;color:var(--hoard-tinta);font:inherit;cursor:pointer}
+:is(.tl,.tl-lado,.tl-caja) .h-btn:hover:not(:disabled){border-color:var(--hoard-border-hover);background:var(--hoard-hover)}
+:is(.tl,.tl-lado,.tl-caja) .h-btn:disabled{opacity:.5;cursor:default}
+:is(.tl,.tl-lado,.tl-caja) .h-btn[aria-pressed=true]{border-color:var(--hoard-accent-line);background:var(--hoard-accent-soft);color:var(--hoard-accent)}
+:is(.tl,.tl-lado,.tl-caja) .h-btn-1,:is(.tl,.tl-lado,.tl-caja) .h-btn-1:hover:not(:disabled){border-color:transparent;background:var(--hoard-accent);color:var(--hoard-accent-ink);font-weight:600}
+:is(.tl,.tl-lado,.tl-caja) .h-btn-0{border-color:transparent;color:var(--hoard-tinta-2)}
+:is(.tl,.tl-lado,.tl-caja) .h-btn-s{min-height:28px;padding:2px 10px;font-size:var(--hoard-f1)}
+:is(.tl,.tl-lado,.tl-caja) .h-btn-i{width:32px;padding:0}
+:is(.tl,.tl-lado,.tl-caja) .h-btn-x{color:var(--hoard-danger)}
+:is(.tl-lado,.tl-caja) :is(.h-campo,.h-sel){box-sizing:border-box;width:100%;min-height:34px;padding:5px 9px;border:1px solid var(--hoard-border);border-radius:var(--hoard-r2);background:var(--hoard-sunken);color:var(--hoard-tinta);font:inherit}
+:is(.tl,.tl-lado,.tl-caja) .h-prog{height:6px;border-radius:3px;overflow:hidden;background:var(--hoard-sunken)}
+:is(.tl,.tl-lado,.tl-caja) .h-prog::before{content:"";display:block;height:100%;width:calc(100%*var(--v,0));background:var(--hoard-accent)}
+:is(.tl,.tl-lado,.tl-caja) .h-aviso{display:flex;align-items:center;gap:8px;padding:10px 12px;border:1px solid var(--hoard-accent-line);border-radius:var(--hoard-r2);background:var(--hoard-accent-soft)}
+:is(.tl,.tl-lado,.tl-caja) .h-vacio{display:flex;align-items:center;gap:12px;color:var(--hoard-tinta-2)}
+:is(.tl,.tl-lado,.tl-caja) .h-crece{flex:1;min-width:0}
+:is(.tl-lado,.tl-caja) .h-dato{display:flex;align-items:center;justify-content:space-between;gap:12px}
+:is(.tl-lado,.tl-caja) .h-dato .h-sel{width:auto;min-width:0;max-width:70%}
+:is(.tl-lado,.tl-caja) .h-fila{display:flex;gap:10px;width:100%;border:0;border-radius:var(--hoard-r2);background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
+:is(.tl-lado,.tl-caja) .h-fila:hover:not(:disabled){background:var(--hoard-hover)}
+:is(.tl-lado,.tl-caja,.tl-toast).h-suelto{border:1px solid var(--hoard-border-hover);background:var(--hoard-elevated);box-shadow:var(--hoard-shadow)}
+.tl-toast,.tl-caja{border-radius:var(--hoard-r3)}
 .tl{--tl-ancho:1080px;display:block;max-width:var(--tl-ancho);margin:0 auto;padding:16px 20px 48px;color:var(--hoard-tinta)}
 .tl :where(h1,h2,h3,p,ul,ol,dl,dd){margin:0;padding:0}
 .tl :where(ul,ol){list-style:none}
@@ -117,7 +143,7 @@
 .tl-mas-op[open]>summary::before{transform:rotate(45deg)}
 .tl-mas-op>div{display:grid;gap:10px;padding-top:4px}
 .tl-caja{position:fixed;z-index:61;left:50%;top:50%;transform:translate(-50%,-50%);width:min(500px,calc(100vw - 24px));max-height:calc(100dvh - 32px);display:flex;flex-direction:column}
-.tl-caja>div{overflow:auto;padding:0 16px 14px;display:grid;gap:12px}
+.tl-caja>div{overflow:auto;padding:4px 16px 14px;display:grid;gap:12px}
 .tl-maqs{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
 .tl-maqs .h-btn{padding:0 6px}
 .tl-para{display:grid;gap:3px;color:var(--hoard-tinta-2);font-size:var(--hoard-f1)}
