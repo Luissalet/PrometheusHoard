@@ -15,6 +15,7 @@ because nobody may be there to press the button."""
 
 from __future__ import annotations
 
+import hashlib
 import logging
 import math
 import posixpath
@@ -776,19 +777,26 @@ class Workshop:
         self._cap_gpu(ids)
         config = {"cores": s["workshop_cores"], "cores_gpu": s["workshop_cores_gpu"], "cut_c": s["workshop_cut_c"], "board_cut_c": s["workshop_board_cut_c"]}
         code = (REMOTE_DIR / "guard.py").read_text(encoding="utf-8")
+        config["code"] = self._guard_code()
         for n, res in (self._everywhere(ids, "guard_start", timeout=60, code=code, config=config) if ids else {}).items():
             self._note(f"{n}: " + (f"{s['workshop_cores']} núcleos, {s['workshop_cores_gpu']} con la GPU en marcha, pausa a {s['workshop_cut_c']:.0f} °C" if res.get("up") else f"sin freno de calor: {res.get('error')}"))
+
+    @staticmethod
+    def _guard_code() -> str:
+        """Which guard this app brings, to tell it from the one that is running on a Spark."""
+        return hashlib.sha256((REMOTE_DIR / "guard.py").read_bytes()).hexdigest()[:10]
 
     def _unprotect(self, ids: list[str]) -> None:
         """The cores go back to how they were. The ceiling of the GPU clock stays: it is what keeps the machine from switching itself off."""
         self._everywhere(ids, "guard_stop", timeout=60)
 
     def _keep_protected(self) -> None:
-        """A Spark that restarted while it was a workshop lost its limits: they are put back."""
+        """A Spark that restarted while it was a workshop lost its limits: they are put back. So is the guard of an earlier version of this app."""
         if self.clock() - getattr(self, "_protected", 0.0) < 60:
             return
+        guards, mine = {n: (self.seen.get(n) or {}).get("guard") or {} for n in self.data["nodes"]}, self._guard_code()
         lost = [n for n, v in self.data["nodes"].items() if v.get("open") and n in self.cluster.nodes and self.cluster.node(n).online
-                and self.clock() - ((self.seen.get(n) or {}).get("read") or 0) < 60 and not ((self.seen.get(n) or {}).get("guard") or {}).get("up")]
+                and self.clock() - ((self.seen.get(n) or {}).get("read") or 0) < 60 and not (guards[n].get("up") and guards[n].get("code") == mine)]
         if lost:
             self._protected = self.clock()
             for n in lost:

@@ -46,7 +46,7 @@ A Spark with its GPU at full clock and every core at full switches itself off, s
 | `workshop_agents_max` | 16 | agents at once on one Spark; `workshop_hold` refuses the next one and says where there is room |
 | `workshop_reserved` | `auto` | Sparks never offered: the one where this app runs, with the services of the house |
 
-`remote/guard.py` keeps the first three on the Spark itself, as a service of the system, so they hold with this app closed. The queue adds its part: a GPU job and a heavy one on the processor never share a Spark, and nothing begins on a hot one. Commands that are heavy on the processor go behind `pesado` (on the path of the workshop), which lets a few run at once and queues the rest.
+`remote/guard.py` keeps the first three on the Spark itself, as a service of the system, so they hold with this app closed; a Spark with the guard of an earlier version gets today's by itself. The containers of the jobs run outside the person's cores: each has the limit it was started with, and in the stop for heat they get the two cores among them until it is cooler. The queue adds its part: a GPU job and a heavy one on the processor never share a Spark, and nothing begins on a hot one. Commands that are heavy on the processor go behind `pesado` (on the path of the workshop), which lets a few run at once and queues the rest.
 
 ## Heavy jobs
 

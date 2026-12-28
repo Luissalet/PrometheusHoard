@@ -679,6 +679,13 @@ def test_a_spark_that_restarted_gets_its_limits_back(loaded, world):
     w.tick()
     w.look()
     assert w.seen["spark1"]["guard"]["up"]
+    # and one that kept the guard of an earlier version gets today's
+    world.workshop["spark1"]["guard"]["code"] = "otro"
+    w._protected = 0.0
+    w.look()
+    w.tick()
+    w.look()
+    assert w.seen["spark1"]["guard"]["code"] == w._guard_code()
 
 
 @pytest.mark.skipif(sys.platform != "linux", reason="it reads /proc")
@@ -689,11 +696,17 @@ def test_the_guard_pauses_the_gpu_jobs_before_the_heat_and_shares_out_the_cores(
     job = subprocess.Popen(["sleep", "60"], cwd=root / "jobs")
     other = subprocess.Popen(["sleep", "60"], cwd="/")                       # on the same GPU, but not of the workshop
     (bin_ / "nvidia-smi").write_text(f'#!/bin/bash\ncase "$1" in *compute*) echo {job.pid}; echo {other.pid};; *) cat {tmp_path}/gpu;; esac\n')
-    (bin_ / "systemctl").write_text(f'#!/bin/bash\necho "$4" >> {tmp_path}/quota\n')
+    (bin_ / "systemctl").write_text(f'#!/bin/bash\n[ "$1" = show ] && {{ echo 8s; exit; }}\ncase "$3" in docker*) echo "$3 $4" >> {tmp_path}/boxes;; *) echo "$4" >> {tmp_path}/quota;; esac\n')
+    for i, folder in ((7, f"{root}/jobs/wt_1/out"), (8, "/srv/otra")):               # two containers: one of a job of the workshop, one of the house
+        (tmp_path / f"scopes/docker-{i}.scope").mkdir(parents=True)
+        (tmp_path / f"scopes/docker-{i}.scope/cgroup.procs").write_text(f"{i}\n")
+        (tmp_path / f"proc/{i}").mkdir(parents=True)
+        (tmp_path / f"proc/{i}/mountinfo").write_text(f"5 1 8:2 {folder} /out rw - ext4 d rw\n")
     for f in bin_.iterdir():
         f.chmod(0o755)
     (tmp_path / "gpu").write_text("60, 0, 200")
-    (tmp_path / "conf.json").write_text(json.dumps({"root": str(root), "state": str(tmp_path / "state.json"), "uid": os.getuid(), "cores": 9, "cores_gpu": 4, "cut_c": 84, "board_cut_c": 500, "had": 7.5}))
+    (tmp_path / "conf.json").write_text(json.dumps({"root": str(root), "state": str(tmp_path / "state.json"), "uid": os.getuid(), "cores": 9, "cores_gpu": 4, "cut_c": 84, "board_cut_c": 500, "had": 7.5,
+                                                    "scopes": str(tmp_path / "scopes"), "proc": str(tmp_path / "proc"), "code": "c0"}))
     guard = subprocess.Popen([sys.executable, "prometheus_hoard/remote/guard.py", str(tmp_path / "conf.json")], env={**os.environ, "PATH": f"{bin_}:{os.environ['PATH']}"})
 
     def until(what, seconds=15):
@@ -718,12 +731,15 @@ def test_the_guard_pauses_the_gpu_jobs_before_the_heat_and_shares_out_the_cores(
         (tmp_path / "gpu").write_text("85, 96, 2100")
         assert until(lambda s: s["level"] == "cut" and s["paused"])["paused"] == [job.pid]
         assert stopped(job.pid) and not stopped(other.pid)
+        until(lambda s: s["containers"] == 1 and s["code"] == "c0")
+        assert (tmp_path / "boxes").read_text().splitlines() == ["docker-7.scope CPUQuota=200%"]          # it is outside the person's cores: it gets its own limit
         (tmp_path / "gpu").write_text("79, 0, 200")
         time.sleep(2.5)
         assert stopped(job.pid)                                              # not cool yet
         (tmp_path / "gpu").write_text("70, 0, 200")
         assert until(lambda s: s["level"] == "ok" and not s["paused"])["cores"] == 2          # the cores come back when it has held
         assert not stopped(job.pid)
+        assert (tmp_path / "boxes").read_text().splitlines()[1:] == ["docker-7.scope CPUQuota=800%"]      # and the one it had comes back
     finally:
         guard.terminate()
         guard.wait(10)

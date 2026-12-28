@@ -790,7 +790,7 @@ class FakeTransport:
                 d["bell"]["message"] = args.get("message")
                 return d["bell"]
             if op == "guard_start":
-                d["guard"] = {"up": True, "level": "ok", "cores": args["config"]["cores"], "of": 20, "gpu_c": 45.0, "board_c": 50.0, "gpu_busy": False, "cuts": 0, "last_cut": None, "paused": []}
+                d["guard"] = {"up": True, "level": "ok", "cores": args["config"]["cores"], "of": 20, "gpu_c": 45.0, "board_c": 50.0, "gpu_busy": False, "cuts": 0, "last_cut": None, "paused": [], "code": args["config"].get("code")}
                 return d["guard"]
             if op == "guard_stop":
                 d["guard"] = {"up": False}
