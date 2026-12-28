@@ -381,7 +381,10 @@ def outputs():
     for folder, _dirs, names in os.walk(base):
         for name in sorted(names):
             path = os.path.join(folder, name)
-            files.append({"name": os.path.relpath(path, base), "path": path, "size": os.path.getsize(path)})
+            try:
+                files.append({"name": os.path.relpath(path, base), "path": path, "size": os.path.getsize(path)})
+            except OSError:                              # a link to a folder that only its container had: there is no file to give
+                pass
     return {"files": files[:400], "result": load(os.path.join(ROOT, "jobs", ARGS["task"], "result.json"))}
 
 

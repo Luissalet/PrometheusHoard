@@ -815,3 +815,35 @@ def test_what_a_container_does_belongs_to_the_task_whose_folder_it_carries(tmp_p
     g["read"] = lambda path, default="": files.get(path, default)
     assert g["contained"](7) == ("task", "wt_01B")                 # it works from the folder of an earlier one: it is the newest
     assert g["contained"](8) is None and g["contained"](9) is None
+
+
+def test_a_link_that_leads_nowhere_does_not_keep_a_finished_job_running(loaded, call, tmp_path, world, monkeypatch, capsys):
+    out = tmp_path / "work" / "jobs" / "wt_1" / "out"
+    out.mkdir(parents=True)
+    (out / "pieza.stl").write_text("x")
+    (out / "trazos.json").symlink_to("/in/trazos.json")
+    monkeypatch.setattr(sys, "argv", ["workshop", json.dumps({"op": "outputs", "root": str(tmp_path / "work"), "task": "wt_1"})])
+    exec(compile(open("prometheus_hoard/remote/workshop.py", encoding="utf-8").read(), "workshop", "exec"), {})  # noqa: S102 - the script as it is sent
+    assert [f["name"] for f in json.loads(capsys.readouterr().out)["files"]] == ["pieza.stl"]
+    # and whatever else keeps its files from being read, it ends
+    tasks, now = loaded.tasks, [time.time()]
+    tasks.kinds, tasks.clock = kind(tmp_path), lambda: now[0]
+    call("workshop_open", {"nodes": ["spark2"]})
+    finish(loaded)
+    helper = loaded.workshop.helper
+
+    def broken(node, op, *a, **kw):
+        if op == "outputs":
+            raise SparkError("remote_failed", "FileNotFoundError")
+        return helper(node, op, *a, **kw)
+
+    monkeypatch.setattr(loaded.workshop, "helper", broken)
+    t = tasks.get(call("workshop_task_start", {"kind": "eco", "node": "spark2"})["id"])
+    deadline = time.time() + 15
+    while time.time() < deadline and not t.get("unread_since"):
+        time.sleep(0.05)
+        tasks.tick()
+    assert t["state"] == "running"
+    now[0] += 200
+    tasks.tick()
+    assert t["state"] == "failed" and "no se pueden leer sus ficheros" in t["error"]["es"]

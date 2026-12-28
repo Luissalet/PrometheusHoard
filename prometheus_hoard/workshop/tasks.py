@@ -35,6 +35,7 @@ RISK_WAIT_S = 60.0
 NO_ROOM = re.compile(r"out of memory|OutOfMemory|MemoryAllocation|Cannot allocate memory", re.I)
 ROOM_TRIES, ROOM_WAIT_S = 3, 90.0       # memory is shared with whatever else runs on the Spark: a task that did not fit waits and tries again
 LATE_S = 600.0                  # a Spark whose last job ended longer ago than this is told to be left alone: whoever sends one after another pauses for seconds
+UNREAD_S = 180.0                # how long the files of a finished job are asked for while its Spark answers everything else
 SAFE = re.compile(r"[^\w.()\- ]+", re.UNICODE)
 
 
@@ -421,6 +422,9 @@ class Tasks:
             found = self.workshop.helper(task["node"], "outputs", task=task["id"])
         except SparkError as exc:
             log.info("outputs of %s: %s", task["id"], exc.message)
+            since = task.setdefault("unread_since", self.clock())
+            if self.cluster.node(task["node"]).online and self.clock() - since > UNREAD_S:      # it answers, and not this: a job that is over does not keep its cores
+                self._finish(task, "failed", error=text(f"Terminó, pero no se pueden leer sus ficheros: {exc.message}", f"It ended, but its files cannot be read: {exc.message}"))
             return                                       # the Spark did not answer now: the next look asks again
         files = [f for f in found["files"] if not f["name"].endswith(".keep")]
         result = found.get("result") if isinstance(found.get("result"), dict) else {}

@@ -52,6 +52,8 @@ A Spark with its GPU at full clock and every core at full switches itself off, s
 
 `workshop_task_start {kind, inputs, params, node}` queues one. It waits for a Spark that is a workshop and has room (one GPU job per Spark, memory and cores counted); when none is, one without a model is opened for it, never a reserved one, and nothing is unloaded. Its files are carried there, the kind is installed the first time and it runs as a detached job. Programs and weights that another Spark already has are brought from it. A job that did not fit in memory waits and tries again.
 
+A job that has ended frees its cores even when its files cannot be read: after three minutes of asking (`UNREAD_S`) it is told as failed, with the reason. Links that lead nowhere are not files.
+
 Inputs: `{upload}` from `POST /api/workshop/files`, `"spark2:/path"`, a URL, or `{name, b64}`.
 
 | Kind | What it does | GPU |
