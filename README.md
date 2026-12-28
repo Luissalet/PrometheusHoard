@@ -53,6 +53,7 @@ It is one app of the Hoard family. Run it on its own or from the Hoard Hub. It p
 - **Brake against heat**: a small program inside each Spark lowers its clocks as the board gets hot, and pauses the heavy work of the workshop in the last step, before the machine switches itself off.
 - **Relay**: if the Spark of Faustus goes off and nobody can press its button, another one goes on after ten minutes with a copy a few seconds old, and when the first one is back it brings home what was written meanwhile. The Hub and its apps go too while they are on a trip there. There are never two at once: before starting, each one asks the others who is in charge. It can be rehearsed without touching anything real, and moved from one to another on purpose. Details in [the relay](docs/RELAY.md). **Copies** also gives the Sparks in line an address of their own, one link each that you accept once, so the phone still gets in while the first one is off.
 - **Nightly copy**: the data of the apps that live on a Spark goes to another one, only what changed, and each copy is proved by rebuilding its databases. An app goes back to any of the last nights and what there was is kept beside it.
+- **The PC of the house** (`house_pc`): with Tesla's Hoard on it, a Spark checks every minute that there is a way in, also that its screen comes out as video, tells the phone when there is not, wakes it over the network when it has a cable, and leaves it signed orders to start its remote control or Windows again.
 - **Before leaving** (`house_ready`): what has to be true to go away, measured at that moment, and what to do about what is not.
 
 **Power and desktop**
@@ -121,7 +122,7 @@ The app reads the host computer's SSH configuration (`~/.ssh/config` and its `In
 | Models and jobs | `models_list`, `model_download`, `model_copy`, `model_delete`, `jobs_list`, `job_get`, `job_cancel`, `hf_token_set` |
 | Files | `files_list`, `files_search`, `file_info`, `file_read`, `file_write`, `file_rename`, `files_copy`, `files_move`, `files_transfer`, `file_receive`, `files_delete`, `folder_create`, `trash_list`, `trash_restore`, `trash_empty` |
 | Power and desktop | `power`, `spark_exec`, `desktop_status`, `desktop_start`, `desktop_stop`, `desktop_install`, `desktop_clipboard_get`, `desktop_clipboard_set` |
-| The house | `house_status`, `house_act`, `house_ready`, `house_hold`, `house_reload_model`, `house_copy_now`, `house_copies`, `house_restore`, `house_boot_copy`, `house_install`, `house_uninstall`, `house_phone_test`, `house_phone_seen` |
+| The house | `house_status`, `house_act`, `house_ready`, `house_hold`, `house_reload_model`, `house_copy_now`, `house_copies`, `house_restore`, `house_boot_copy`, `house_install`, `house_uninstall`, `house_phone_test`, `house_phone_seen`, `house_pc`, `house_pc_order` |
 | Settings | `settings_get`, `settings_set` |
 
 - **Copilot**: a floating Faustus button opens the assistant in a side panel. It is told which Spark, deployments and settings are open and any unsaved fields (the model-hub token and file contents are never sent); the view reloads in place after each turn and settings send only the fields you changed (`nodes_patch`, `nodes_remove`).

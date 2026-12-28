@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any
 
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse
@@ -41,6 +42,12 @@ def status(request: Request):
 @router.get("/api/house/ready")
 def ready(request: Request):
     return services(request).house.ready()
+
+
+@router.post("/api/house/pc")
+def pc(request: Request, body: dict[str, Any]):
+    """The watch of the PC comes every minute: ``Pc.pc_beat``."""
+    return services(request).house.pc_beat(body)
 
 
 @router.get("/api/relay")

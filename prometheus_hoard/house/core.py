@@ -6,7 +6,7 @@ the middle changes nothing. Whoever brings something up keeps doing it: systemd 
 return to the model. The house acts on what none of them sees (a service that is up and does not answer, a model that writes nonsense) and when
 they give up.
 
-``checks.py`` reads and judges, ``serving.py`` looks after the model, ``night.py`` does the copy, the line of the day and the lookouts, ``views.py`` is what the page
+``checks.py`` reads and judges, ``serving.py`` looks after the model, ``pc.py`` after the PC somebody handles from far away, ``night.py`` does the copy, the line of the day and the lookouts, ``views.py`` is what the page
 and the tools show. Away or at home: with the PC's Hub around, the Hub says things as always. Without it for two hours, or on a trip, the phone does."""
 
 from __future__ import annotations
@@ -28,6 +28,7 @@ from . import model, webpush
 from .checks import Checks
 from .copies import Copies
 from .night import Night
+from .pc import Pc
 from .phone import Phone
 from .serving import Serving
 from .views import Views
@@ -41,7 +42,7 @@ WAITS = (0.0, 300.0, 900.0)
 KEEP_LOG, KEEP_NOTICES = 400, 60
 
 
-class House(Checks, Serving, Night, Views):
+class House(Checks, Serving, Night, Pc, Views):
     def __init__(self, services: Any, path: Path, *, clock: Callable[[], float] = time.time, sleep: Callable[[float], None] = time.sleep,
                  asker: Callable[..., dict[str, Any]] = model.ask, sender: Callable[..., dict[str, Any]] = webpush.tell, here: str = "", hub: Any = fam_notify):
         self.s = services
@@ -56,6 +57,8 @@ class House(Checks, Serving, Night, Views):
         self._busy: dict[str, dict[str, Any]] = {}              # what is being repaired, asked or copied now
         self._list: Optional[dict[str, Any]] = None
         self._ask_at = self._pulse_far = 0.0
+        self._pc_job: Optional[Callable[[], None]] = None        # a visit to the PC that is under way, and what the last one found
+        self._pc_new: Optional[dict[str, Any]] = None
         self._lock = threading.RLock()
         self._stop, self._wake = threading.Event(), threading.Event()
         self._thread: Optional[threading.Thread] = None
@@ -114,7 +117,7 @@ class House(Checks, Serving, Night, Views):
         if not self.opt("watch"):
             return
         now = self.clock()
-        for step in (self._presence, self._look, self._sparks, self._judge, self._heat, self._model, self._nightly, self._report, self._pulse, self._deliver, self._diary):
+        for step in (self._presence, self._look, self._sparks, self._judge, self._heat, self._pc, self._model, self._nightly, self._report, self._pulse, self._deliver, self._diary):
             try:
                 step(now)
             except Exception:  # noqa: BLE001 - one part that breaks must not stop the others
@@ -285,15 +288,18 @@ class House(Checks, Serving, Night, Views):
             text = pick(happened(row, now), self.lang()) if row else pick(note["title"], self.lang())
             self.phone.send(pick(t("Arreglado", "Solved"), self.lang()), text, self.url(note), key=note["id"], urgency="normal")
 
-    def url(self, note: Optional[dict[str, Any]] = None, act: str = "") -> str:
-        """The address of the page from outside: the private one when there is one."""
+    def base(self) -> str:
+        """The address of this app from outside: the private one when there is one."""
         base = ""
         for look in self.looks.values():
             for d in (look.get("door") or {}).get("doors") or []:
                 if str(d.get("to", "")).rstrip("/").endswith(f":{self.s.config.port}"):
                     base = f"https://{d['host']}" + ("" if d["port"] == 443 else f":{d['port']}")
-        base = base or str(self.s.settings["router_public_url"] or "").rstrip("/") or f"http://127.0.0.1:{self.s.config.port}"
-        return base + "/vigilancia" + (f"?aviso={note['id']}" + (f"&hacer={act}" if act else "") if note else "")
+        return base or str(self.s.settings["router_public_url"] or "").rstrip("/") or f"http://127.0.0.1:{self.s.config.port}"
+
+    def url(self, note: Optional[dict[str, Any]] = None, act: str = "") -> str:
+        """The address of the page from outside."""
+        return self.base() + "/vigilancia" + (f"?aviso={note['id']}" + (f"&hacer={act}" if act else "") if note else "")
 
     def _deliver(self, now: float) -> None:
         if self.held(now):
@@ -302,7 +308,8 @@ class House(Checks, Serving, Night, Views):
             if now < note.get("retry", 0):
                 continue
             title, body, heard = pick(note["title"], self.lang()), pick(note["body"], self.lang()), False
-            if self.hub is not None and not self.on_trip():
+            # The Hub lives on that PC: about it, it is the phone that has to know, whoever is at home.
+            if self.hub is not None and not self.on_trip() and note["kind"] != "pc":
                 res = self.hub.notify(title, body, priority="high", url=self.url(note), group="house", dedupe_key=f"house:{note['id']}")
                 heard = bool(res.get("ok") and res.get("delivered") and not self.away())
                 note["way"] = "hub" if heard else ""
@@ -384,4 +391,6 @@ class House(Checks, Serving, Night, Views):
             return self.s.power.act(a["node"], "restart", confirm=True)
         if what == "install":
             return self.install()
+        if what == "pc":
+            return self.pc_order(a["what"])
         raise SparkError("invalid", f"Unknown action {what!r}.")

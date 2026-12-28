@@ -69,6 +69,7 @@ class Views:
                 add("relay-door", bool(doors), t(f"Con la {home} apagada, el móvil entra por la {join(doors, 'es')}" if doors else f"Con la {home} apagada, el móvil no podría abrir Faustus",
                                                  f"With {home} off, the phone goes in through {join(doors, 'en')}" if doors else f"With {home} off, the phone could not open Faustus"),
                     t("Dale una dirección a la Spark que sigue. Te toca aceptarla una vez", "Give the Spark that goes on an address. You accept it once") if not doors else None, "" if doors else "relay_address")
+        self.pc_ready(add, now)
         cools = {n.id: (self.looks.get(n.id) or {}).get("cool") or {} for n in self.nodes()}
         bare = [self.name(k) for k, c in cools.items() if not c.get("alive")]
         weak = [self.name(k) for k, c in cools.items() if c.get("alive") and c.get("clocks") is False]
@@ -154,5 +155,5 @@ class Views:
                 "copy": {"on": bool(self.opt("copy")), "at": self.opt("copy_at"), "good": copy.get("good"), "running": "copy" in self._busy, "keeper": self.name(copy["keeper"]) if copy.get("keeper") else "", "seconds": last.get("seconds"),
                          "apps": [{k: a.get(k) for k in ("app", "title", "stamp", "ok", "error", "files", "bytes", "sent", "dbs", "proof", "bad", "hurt", "node")} for a in last.get("apps") or []]},
                 "door": [{"node": nid, **{k: look["door"].get(k) for k in ("state", "online", "name", "expires", "phones", "doors")}} for nid, look in self.looks.items() if look.get("door")],
-                "net": next((look["net"] for look in self.looks.values() if look.get("net")), None), "lookouts": self.data["lookouts"], "brakes": self.data["brakes"],
+                "net": next((look["net"] for look in self.looks.values() if look.get("net")), None), "lookouts": self.data["lookouts"], "brakes": self.data["brakes"], "pc": self.pc_view(),
                 "report": {"when": self.opt("report"), "at": self.opt("report_at"), "last": self.data["report"].get("line"), "sent": self.data["report"].get("ok"), "today": self.line()}}

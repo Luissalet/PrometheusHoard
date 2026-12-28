@@ -11,6 +11,7 @@ const ES = {
   r_ok: "Puedes irte", r_left1: "Falta una cosa", r_left: "Faltan {n} cosas", r_again: "Medir otra vez", test: "Mandar prueba", test_sent: "Enviada a {p}. Tócala en el móvil", test_fail: "No se ha podido enviar: {e}", test_seen: "La prueba ha llegado y se ha abierto desde aquí", copy: "Copiar ahora", install: "Poner",
   c_last: "Última copia, {t}, en la {k}", c_none: "Aún no hay ninguna copia", c_run: "Copiando", c_app: "App", c_night: "Hecha", c_size: "Datos", c_sent: "Viajó", c_state: "Restaurable", c_yes: "Comprobada", c_no: "No", c_hurt: "{p} ya estaba dañada", c_left: "Sin poder leer: {p}", c_back: "Volver", c_all: "Todas las noches", c_ask: "{a} vuelve a como estaba {t}. Se para un momento y lo de ahora se guarda aparte.", c_restoring: "Volviendo a la copia. Sigue en Modelos, Trabajos",
   st_mode: "Avisos", mode_auto: "Automático", mode_away: "Al móvil", mode_home: "En casa", st_report: "Parte del día", rep_away: "Si estoy fuera", rep_always: "Siempre", rep_never: "Nunca", st_at: "Hora", st_copy: "Copia de cada noche", st_ask: "Preguntar al modelo cada", min: "min", st_watch: "Vigilar", st_keep: "Noches que se guardan", saved: "Guardado", st_programs: "Programas en las Sparks", st_brake: "Frenar antes de apagarse por calor", st_brakes: "Freno en {b}", st_looks: "Vigías en {l}", none: "ninguna", put: "Poner o actualizar", put_done: "Puestos", take: "Quitar", ago_now: "ahora mismo", ago: "hace {t}", at: "a las {t}",
+  pc_ok: "Se puede entrar", pc_ill: "Encendido, pero no deja entrar", pc_off: "Apagado, suspendido o sin red", pc_lost: "Sin red aquí: no se puede saber", pc_unknown: "Aún no ha contestado", pc_seen: "Visto {t}", pc_film: "vídeo en {n} ms", pc_wake: "Encenderlo", pc_hand: "Arrancar su control", pc_restart: "Reiniciar Windows", pc_ask: "Windows se cierra y vuelve a arrancar. Lo que no esté guardado se pierde.", pc_woken: "Señal enviada. Si hay cable, arranca en uno o dos minutos", pc_ordered: "Orden dejada. La recoge en menos de un minuto", pc_deaf: "Orden dejada, pero su vigilante no da señales", pc_waits: "Orden pendiente", pc_take: "Órdenes para el {p}", st_pc: "Dirección del PC", st_pc_name: "Cómo llamarlo",
   rl: "Relevo", rl_set: "Preparar", rl_try: "Ensayar", rl_go: "Pasar a la {s}", rl_back: "Volver a la {s}", rl_copy: "Copia de {t}", rl_no: "Sin copia todavía", rl_off: "No contesta", rl_has: "Tiene Faustus y Hermes", rl_tried: "Ensayo correcto, {t}", rl_bad: "El ensayo falló, {t}", rl_well: "Ha arrancado en {s} s con {n} bases sanas", rl_ask: "Faustus y Hermes se paran alrededor de un minuto y siguen en la {s}. No se pierde nada.", rl_wait: "En marcha. Tarda uno o dos minutos",
   rl_door: "Dirección para el móvil", rl_doors: "Abre cada enlace una vez y acepta. Desde entonces el móvil entra en Faustus y Hermes aunque la {h} esté apagada.", rl_accept: "Aceptar la {s}", rl_give: "Dársela", rl_opens: "Falta que aceptes los enlaces", rl_has_door: "El móvil entra en {u}", rl_doored: "Las Sparks de relevo ya tienen dirección",
 };
@@ -23,6 +24,7 @@ const EN = {
   r_ok: "You can leave", r_left1: "One thing left", r_left: "{n} things left", r_again: "Measure again", test: "Send a test", test_sent: "Sent to {p}. Tap it on the phone", test_fail: "It could not be sent: {e}", test_seen: "The test arrived and opened from here", copy: "Copy now", install: "Install",
   c_last: "Last copy, {t}, on {k}", c_none: "There is no copy yet", c_run: "Copying", c_app: "App", c_night: "Made", c_size: "Data", c_sent: "Sent", c_state: "Restorable", c_yes: "Proved", c_no: "No", c_hurt: "{p} was already damaged", c_left: "Could not be read: {p}", c_back: "Go back", c_all: "Every night", c_ask: "{a} goes back to how it was {t}. It stops for a moment and what there is now is set aside.", c_restoring: "Going back to the copy. Follow it in Models, Jobs",
   st_mode: "Notices", mode_auto: "Automatic", mode_away: "To the phone", mode_home: "At home", st_report: "Line of the day", rep_away: "When away", rep_always: "Always", rep_never: "Never", st_at: "Time", st_copy: "Copy every night", st_ask: "Ask the model every", min: "min", st_watch: "Watch", st_keep: "Nights kept", saved: "Saved", st_programs: "Programs on the Sparks", st_brake: "Slow down before the heat turns them off", st_brakes: "Brake on {b}", st_looks: "Lookouts on {l}", none: "none", put: "Install or update", put_done: "Installed", take: "Remove", ago_now: "just now", ago: "{t} ago", at: "at {t}",
+  pc_ok: "There is a way in", pc_ill: "On, but it lets nobody in", pc_off: "Off, asleep or without a network", pc_lost: "No network here: it cannot be known", pc_unknown: "It has not answered yet", pc_seen: "Seen {t}", pc_film: "video in {n} ms", pc_wake: "Switch it on", pc_hand: "Start its control again", pc_restart: "Restart Windows", pc_ask: "Windows closes and starts again. What is not saved is lost.", pc_woken: "Signal sent. With a cable it starts in a minute or two", pc_ordered: "Order left. It takes it within a minute", pc_deaf: "Order left, but its watch gives no sign", pc_waits: "Order waiting", pc_take: "Orders for the {p}", st_pc: "Address of the PC", st_pc_name: "What to call it",
   rl: "Relay", rl_set: "Set up", rl_try: "Rehearse", rl_go: "Move to {s}", rl_back: "Back to {s}", rl_copy: "Copy from {t}", rl_no: "No copy yet", rl_off: "Does not answer", rl_has: "Has Faustus and Hermes", rl_tried: "Rehearsed, {t}", rl_bad: "The rehearsal failed, {t}", rl_well: "It started in {s} s with {n} sound databases", rl_ask: "Faustus and Hermes stop for about a minute and go on in {s}. Nothing is lost.", rl_wait: "Under way. It takes a minute or two",
   rl_door: "Address for the phone", rl_doors: "Open each link once and accept. From then on the phone reaches Faustus and Hermes even with {h} off.", rl_accept: "Accept {s}", rl_give: "Give it one", rl_opens: "The links wait for you to accept", rl_has_door: "The phone opens {u}", rl_doored: "The Sparks in line already have an address",
 };
@@ -30,7 +32,7 @@ const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
 const KEEP = "hoard-house-last";
 
 export function mount(root, { lang = "es", call, query } = {}) {
-  let T = lang === "en" ? EN : ES, st = null, ready = null, nights = null, relay = null, doors = null, tab = "now", error = "", offline = null, ask = null, toast = null, timer = 0, closed = false, busy = "", shown = "";
+  let pcOpen = false, T = lang === "en" ? EN : ES, st = null, ready = null, nights = null, relay = null, doors = null, tab = "now", error = "", offline = null, ask = null, toast = null, timer = 0, closed = false, busy = "", shown = "";
   root.classList.add("vg");
   const w = (k, v = {}) => (T[k] ?? k).replace(/\{(\w+)\}/g, (_, n) => v[n] ?? "");
   const pick = (t) => (t && typeof t === "object" ? t[lang] || t.es || "" : t || "");
@@ -98,8 +100,18 @@ export function mount(root, { lang = "es", call, query } = {}) {
     return `<ol class="vg-log">${st.log.slice(0, 40).map((h) => { const d = dayOf(h.t), head = d === day ? "" : `<li class="vg-dia">${esc(d)}</li>`; day = d; return `${head}<li><time>${clock(h.t)}</time><span>${esc(pick(h.text).replace(/ (a las|at|el \S+ a las|on \S+ at) \d\d:\d\d/, ""))}</span></li>`; }).join("")}</ol>`;
   }
 
+  // The PC somebody handles from far away. Its orders are under the line, folded: they are for the day something is wrong.
+  function pcRow() {
+    const p = st.pc;
+    if (!p) return "";
+    const key = (what, text) => `<button class="h-btn h-btn-s" data-pc="${what}"${busy === `pc-${what}` ? ' disabled aria-busy="true"' : ""}>${esc(text)}</button>`;
+    const keys = `${p.wakes.length && p.state !== "ok" ? key("wake", w("pc_wake")) : ""}${p.orders ? key("hand", w("pc_hand")) + key("restart", w("pc_restart")) : ""}`;
+    return row(p.name, w(`pc_${p.state}`), [p.order && !p.order.taken && w("pc_waits"), p.state === "ok" ? p.film && w("pc_film", { n: p.film.ms }) : p.seen && w("pc_seen", { t: ago(p.seen) }), p.state === "ok" && w("ms", { n: p.ms })], ["ill", "off"].includes(p.state) ? "x" : "")
+      + (keys ? `<details class="vg-pc"${pcOpen || p.state === "ill" || p.state === "off" ? " open" : ""}><summary>${esc(w("pc_take", { p: p.name }))}</summary><div class="vg-teclas">${keys}</div></details>` : "");
+  }
+
   const viewNow = () => `${st.notices.map(notice).join("")}
-    <section>${modelRow()}${st.apps.map(appRow).join("")}${relay?.installed ? row(w("rl"), pick(relay.sentence), []) : ""}</section><section>${st.sparks.map(sparkRow).join("")}</section>
+    <section>${pcRow()}${modelRow()}${st.apps.map(appRow).join("")}${relay?.installed ? row(w("rl"), pick(relay.sentence), []) : ""}</section><section>${st.sparks.map(sparkRow).join("")}</section>
     <section><h2>${w("log")}</h2>${logList()}</section>`;
 
   function viewReady() {
@@ -147,6 +159,8 @@ export function mount(root, { lang = "es", call, query } = {}) {
       <label><span>${w("st_keep")}</span><input type="number" class="h-campo" min="1" max="60" data-field="house_copy_keep" value="${esc(s.house_copy_keep)}"></label>
       <label><span>${w("st_ask")}</span><input type="number" class="h-campo" min="2" max="240" data-field="house_ask_min" value="${esc(s.house_ask_min)}"><em>${w("min")}</em></label>
       <label><span>${w("st_brake")}</span><input type="checkbox" class="h-int" data-check="house_brake"${s.house_brake ? " checked" : ""}></label>
+      <label><span>${w("st_pc")}</span><input type="url" class="h-campo vg-ancho" data-field="house_pc_url" placeholder="https://" value="${esc(s.house_pc_url)}"></label>
+      ${s.house_pc_url ? `<label><span>${w("st_pc_name")}</span><input type="text" class="h-campo" maxlength="40" data-field="house_pc_name" value="${esc(s.house_pc_name)}"></label>` : ""}
       <div><span>${w("st_programs")}</span><p>${esc(w("st_brakes", { b: names(st.brakes) }))}<br>${esc(w("st_looks", { l: names(st.lookouts) }))}</p><button class="h-btn h-btn-s" data-do="install"${busy === "install" ? ' disabled aria-busy="true"' : ""}>${w("put")}</button>${st.brakes.length ? `<button class="h-btn h-btn-0 h-btn-s" data-do="uninstall">${w("take")}</button>` : ""}</div>
     </section>`;
   }
@@ -167,7 +181,7 @@ export function mount(root, { lang = "es", call, query } = {}) {
     if (ask) html += `<div class="h-velo vg-velo" data-do="no"></div><div class="h-dialogo h-suelto vg-dialogo" role="dialog" aria-modal="true" aria-label="${esc(ask.title)}"><h2>${esc(ask.title)}</h2><p>${esc(ask.text)}</p><div class="h-pie"><button class="h-btn" data-do="no">${w("cancel")}</button><button class="h-btn h-btn-1" data-do="yes">${esc(ask.yes)}</button></div></div>`;
     if (toast) html += `<div class="h-toast h-suelto vg-toast" role="status"${toast.bad ? ' data-t="x"' : ""}>${esc(toast.text)}</div>`;
     if (html === shown) return;
-    const at = document.activeElement, mark = root.contains(at) ? ["data-tab", "data-act", "data-do", "data-set", "data-field", "data-check", "data-back"].map((k) => at.getAttribute(k) && `[${k}="${CSS.escape(at.getAttribute(k))}"]`).find(Boolean) : "";
+    const at = document.activeElement, mark = root.contains(at) ? ["data-tab", "data-act", "data-do", "data-set", "data-field", "data-check", "data-back", "data-pc"].map((k) => at.getAttribute(k) && `[${k}="${CSS.escape(at.getAttribute(k))}"]`).find(Boolean) : "";
     if (at?.matches?.("input:not([type=checkbox])") && root.contains(at) && !ask) return;      // somebody is typing
     shown = html;
     root.innerHTML = html;
@@ -203,10 +217,14 @@ export function mount(root, { lang = "es", call, query } = {}) {
     uninstall: () => confirm(w("take"), w("st_programs"), w("take"), async () => { await run("house_uninstall").catch((e) => say(e.message, true)); refresh(); }),
   };
   function click(e) {
-    const el = e.target.closest("[data-tab],[data-act],[data-do],[data-set],[data-back]");
+    const el = e.target.closest("[data-tab],[data-act],[data-do],[data-set],[data-back],[data-pc]");
     if (!el || el.disabled) return;
     const d = el.dataset;
     if (d.tab) open(d.tab);
+    else if (d.pc) {
+      const go = async () => { busy = `pc-${d.pc}`; paint(); try { const r = await run("house_pc_order", { what: d.pc, confirm: true }); say(w(d.pc === "wake" ? "pc_woken" : r.heard ? "pc_ordered" : "pc_deaf")); } catch (x) { say(x.message, true); } busy = ""; refresh(); };
+      if (d.pc === "restart") confirm(w("pc_restart"), w("pc_ask"), w("pc_restart"), go); else go();
+    }
     else if (d.act) press(...d.act.split(":"));
     else if (d.back) { const [app, stamp, made] = d.back.split(":"), name = (st.copy.apps.find((a) => a.app === app)?.title || app).replace("'s Hoard", ""); confirm(`${w("c_back")}: ${name}`, w("c_ask", { a: name, t: when(+made) }), w("c_back"), async () => { try { await run("house_restore", { app, stamp, confirm: true }); say(w("c_restoring")); } catch (x) { say(x.message, true); } refresh(); }); }
     else if (d.set) { const [k, v] = d.set.split("="); set({ [k]: v === "true" ? true : v }); }
@@ -215,7 +233,7 @@ export function mount(root, { lang = "es", call, query } = {}) {
   function change(e) {
     const { check, field } = e.target.dataset;
     if (check) set({ [check]: e.target.checked });
-    if (field) { const v = e.target.type === "number" ? Number(e.target.value) : e.target.value; e.target.blur(); if (v) set({ [field]: v }); }
+    if (field) { const v = e.target.type === "number" ? Number(e.target.value) : e.target.value; e.target.blur(); if (v || field === "house_pc_url") set({ [field]: v }); }
   }
   const open = (name) => {
     tab = name; paint();
@@ -224,6 +242,7 @@ export function mount(root, { lang = "es", call, query } = {}) {
   };
   const keys = (e) => { if (e.key === "Escape" && ask) { e.stopPropagation(); does.no(); } };
   const wake = () => { if (!document.hidden) refresh(); };
+  root.addEventListener("toggle", (e) => { if (e.target.matches?.(".vg-pc")) pcOpen = e.target.open; }, true);
   root.addEventListener("click", click); root.addEventListener("change", change); root.addEventListener("keydown", keys); document.addEventListener("visibilitychange", wake);
 
   // What a notice on the phone opens: its button does it here, once.

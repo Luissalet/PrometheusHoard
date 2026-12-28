@@ -14,11 +14,21 @@ Prometheus looks after the Sparks, the model and the services of the family that
 | Disk | Free space, free files and the pace of the last three days | Deletes what comes back by itself: image builds, unnamed images, old logs, package caches |
 | Memory | Less than 1.2 GB available | Sends cold pages of the services to swap; nothing stops |
 | Internet and the private address | Router, names, internet and Tailscale, each on its own; every published door opened with its certificate | Nothing for the internet; restarts the private network; publishes again a door that has gone |
+| The PC (when `house_pc_url` is set) | Its remote control is asked every minute through the private network, as the person would come in; every ten, for a picture of its screen turned into video and for the live line. When it does not answer: is the machine on the private network? is this Spark on it? | Wakes it when it has a cable: now, after 4, 15 and 60 minutes. What fails inside the PC is mended by its own watch |
 | What expires | The key of the Spark and of the phones, the certificates | Tells 30, 14 and 7 days before |
 
 ## The page
 
 `/vigilancia` on Prometheus, light enough for a phone with bad coverage. How everything is and what happened, what has to be true before leaving, the copies with a button to go back to each one, and the settings. A notice opens it at the button it carries. Any page of the family can hold it: `import { mount } from "/house/ui.js"`. The same is in the `house_*` tools and in `GET /api/house` and `GET /api/house/ready`.
+
+## The PC
+
+Somebody handles the PC of the house from far away with Tesla's Hoard, and nobody is at home to press its button. `house/pc.py` tells three things apart: there is a way in; the PC is on and lets nobody in; it is off, asleep or without a network. When it is this Spark that has no network, nothing is said.
+
+- The phone is told after five or six minutes, always and directly: the Hub that carries the other notices lives on that very PC.
+- **Orders.** The watch of the PC comes every minute to `POST /api/house/pc`, says how it is, and takes the order that waits: start its remote control again (`hand`, `page`), its private network (`tailscale`) or Windows (`restart`). They are signed with a key the PC gave, last ten minutes, and are obeyed once. They work when nothing else of the PC answers.
+- **Waking it** needs a network cable on the PC and that the packet reaches its network. When the Sparks are behind a switch of their own, `house_pc_wake_to` adds the address that crosses it.
+- `house_pc` reads it and sets the address; `house_pc_order` gives the orders. The page has a line for it with its buttons, and the list before leaving four more rows.
 
 ## Calling
 

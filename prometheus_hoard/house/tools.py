@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any, Optional
+from typing import Any, Literal, Optional
 
 from pydantic import BaseModel, Field
 
@@ -50,6 +50,17 @@ class SeenArgs(BaseModel):
     key: str = Field(..., min_length=1, max_length=40)
 
 
+class PcArgs(BaseModel):
+    url: Optional[str] = Field(None, max_length=200, description="The address of the remote control of the PC on the private network, https://name:port. Empty stops watching it. Without it, it is only read.")
+    name: Optional[str] = Field(None, max_length=40, description="What to call it in the notices (PC).")
+    wake_to: Optional[list[str]] = Field(None, max_length=8, description="More addresses to send the wake-on-LAN packet to, when the Sparks and the PC are on different networks.")
+
+
+class PcOrderArgs(BaseModel):
+    what: Literal["wake", "hand", "page", "tailscale", "restart"] = Field(..., description="wake: switch it on. hand, page, tailscale: start again that part of its remote control. restart: restart Windows.")
+    confirm: bool = Field(False, description="Required for restart: whatever is not saved on that PC is lost.")
+
+
 class ReloadArgs(BaseModel):
     recipe: str = Field("", max_length=64, description="Empty: the one that has to be answering.")
 
@@ -58,6 +69,20 @@ def _restore(s: Any, a: RestoreArgs) -> Any:
     if not a.confirm:
         raise SparkError("confirm_required", f"{a.app} stops for a minute and its data go back to the copy; what there is now is set aside, not deleted.", hint="Repeat with confirm=true if the user asked for it.")
     return s.house.restore(a.app, a.stamp, a.only)
+
+
+def _pc(s: Any, a: PcArgs) -> Any:
+    changes = {f"house_pc_{k}": v for k, v in a.model_dump(exclude_none=True).items()}
+    if changes:
+        s.settings.update(changes)
+        s.house._wake.set()
+    return {"pc": s.house.pc_view()}
+
+
+def _pc_order(s: Any, a: PcOrderArgs) -> Any:
+    if a.what == "restart" and not a.confirm:
+        raise SparkError("confirm_required", "Windows closes on that PC and starts again: what is not saved is lost.", hint="Repeat with confirm=true if the user asked for it.")
+    return s.house.pc_order(a.what)
 
 
 def _boot(s: Any, a: BootArgs) -> Any:
@@ -91,6 +116,11 @@ HOUSE_TOOLS: list[Tool] = [
          BootArgs, W, _boot, 1800.0),
     Tool("house_reload_model", _d("Load the model again and ask it something. Volver a cargar el modelo.", synonyms="el modelo no contesta, está colgado"), ReloadArgs, W,
          lambda s, a: s.house.reload(a.recipe or (s.house.data.get("wanted") or {}).get("recipe") or s.workshop.return_recipe()), 3600.0),
+    Tool("house_pc", _d("The PC somebody handles from far away: is there a way in? Vigilar el PC de casa desde una Spark.",
+                        "It is asked every minute through the private network, and every ten for a picture of its screen turned into video. off: it is off, asleep or without a network. ill: it is on and its remote control does not "
+                        "answer. watch: its own watch gives signs of life and takes orders. Without arguments it only reads.", "control remoto, Tesla, ordenador apagado, no puedo entrar"), PcArgs, W, _pc),
+    Tool("house_pc_order", _d("Switch on the PC of the house, or start its remote control or Windows again. Encender o reiniciar el PC.",
+                              "wake needs a network cable on that PC. The others are taken by its own watch within a minute, also when nothing else of it answers.", "despertar, wake on lan, reiniciar el ordenador"), PcOrderArgs, D, _pc_order),
     Tool("house_install", _d("Put the heat brake on every Spark and the lookouts on two others, or refresh them. Poner freno y vigías.",
                              "Two small programs started by cron. The brake lowers the GPU and processor clocks as a Spark gets hot, and pauses heavy work of the workshop folder in the last step; it needs sudo -n for the "
                              "clocks. The lookouts restart Prometheus if it goes silent and tell the phone if its Spark goes off.", "instalar vigilancia, freno térmico"), InstallArgs, W, lambda s, a: s.house.install(a.nodes), 300.0),

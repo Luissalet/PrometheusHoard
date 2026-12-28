@@ -48,7 +48,8 @@ def going_on(h: dict[str, Any], at: Text, name: str) -> Text:
               "app": ("{name} se colgó {at} y aún no ha vuelto" if hung else "{name} se cayó {at} y aún no ha vuelto", "{name} hung {at} and is not back yet" if hung else "{name} fell {at} and is not back yet"),
               "heat": ("La {name} se calentó {at} y el modelo descansa", "{name} got hot {at} and the model is resting"), "net": ("Internet se fue {at} y no ha vuelto", "The internet went out {at} and is not back"),
               "door": ("La dirección privada falló {at} y aún no ha vuelto", "The private address failed {at} and is not back yet"), "disk": ("La {name} se está quedando sin disco", "{name} is running out of disk"),
-              "memory": ("La {name} anda justa de memoria", "{name} is short of memory"), "copy": ("La copia falló {at}", "The copy failed {at}")}.get(h["kind"], ("{name} falló {at} y sigue así", "{name} failed {at} and it goes on"))
+              "memory": ("La {name} anda justa de memoria", "{name} is short of memory"), "copy": ("La copia falló {at}", "The copy failed {at}"),
+              "pc": ("El {name} dejó de contestar {at} y sigue sin contestar" if h.get("how") == "off" else "Se dejó de poder entrar en el {name} {at} y sigue igual", "The {name} stopped answering {at} and still does not" if h.get("how") == "off" else "The way into the {name} was lost {at} and is not back")}.get(h["kind"], ("{name} falló {at} y sigue así", "{name} failed {at} and it goes on"))
     return t(es.format(at=at["es"], name=name or h["kind"]), en.format(at=at["en"], name=name or h["kind"]))
 
 
@@ -86,6 +87,9 @@ def happened(h: dict[str, Any], now: float) -> Text:
         return t(f"La {name} se quedaba sin disco y se liberaron {gb(h['freed'])}", f"{name} was running out of disk and {gb(h['freed'])} were freed")
     if kind == "memory":
         return t(f"La {name} andaba justa de memoria {at['es']} y se recuperó", f"{name} was short of memory {at['en']} and recovered")
+    if kind == "pc":
+        return t(f"El {name} dejó de contestar {at['es']} y volvió en {took}", f"The {name} stopped answering {at['en']} and was back in {took}") if h.get("how") == "off" else \
+            t(f"No se pudo entrar en el {name} {at['es']} durante {took}", f"There was no way into the {name} {at['en']} for {took}")
     if kind == "copy":
         return t(f"La copia falló {at['es']} y salió bien después", f"The copy failed {at['en']} and worked later")
     return t(f"{name or kind} falló {at['es']} y se arregló", f"{name or kind} failed {at['en']} and was put right")

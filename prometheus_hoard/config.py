@@ -106,6 +106,9 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "house_report": "away",          # the line of the day on the phone: away, always, never
     "house_report_at": "09:00",
     "house_gpu_cap": {},             # {spark: MHz}: the top GPU clock of that Spark, instead of workshop_gpu_mhz; it is put back after every restart
+    "house_pc_url": "",              # the remote control of the PC on the private network (https://name:port): it is watched from here; empty = no PC
+    "house_pc_name": "PC",           # what to call it in the notices
+    "house_pc_wake_to": [],          # more addresses for its wake-on-LAN packet
     "energy_price_kwh": 0.0,         # price of a kWh to show what the Sparks cost in the history page; 0 = do not show
     "router_advertise": "auto",      # offer the request router (/router/v1) in the endpoint catalog: auto (models with 2+ replicas), always, never
     "router_extra": [],              # replicas that are not Spark recipes (a server on the PC): [{name, base_url, models, served}]
@@ -312,6 +315,13 @@ def normalize_house(data: dict[str, Any], ids: list[str], changes: dict[str, Any
         raise ValueError(f"house_copy_to: unknown Spark {data['house_copy_to']!r}")
     if not isinstance(data["house_copy_skip"], list) or not all(isinstance(x, str) and x.strip() for x in data["house_copy_skip"]):
         raise ValueError("house_copy_skip must be a list of names")
+    data["house_pc_url"] = str(data["house_pc_url"] or "").strip().rstrip("/")
+    if data["house_pc_url"] and not data["house_pc_url"].startswith("https://"):
+        raise ValueError("house_pc_url must start with https://")
+    data["house_pc_name"] = str(data["house_pc_name"] or "").strip()[:40] or "PC"
+    if not isinstance(data["house_pc_wake_to"], list):
+        raise ValueError("house_pc_wake_to must be a list of addresses")
+    data["house_pc_wake_to"] = [str(ipaddress.ip_address(str(x).strip())) for x in data["house_pc_wake_to"] if str(x).strip()]
     caps = data["house_gpu_cap"]
     if not isinstance(caps, dict) or any(k not in ids for k in caps):
         raise ValueError("house_gpu_cap must be {spark id: MHz}")
